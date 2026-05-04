@@ -99,6 +99,11 @@ export class TorneosController {
     return this.service.obtenerRankingPublico(torneoId);
   }
 
+  @Get('public/:id/bracket')
+  async bracketPublico(@Param('id') torneoId: string) {
+    return this.service.obtenerBracketPvpPublico(torneoId);
+  }
+
   @Get()
   @ApiBearerAuth()
   @UseGuards(RobleAuthGuard)
@@ -326,6 +331,24 @@ export class TorneosController {
     const usuarioId = this.getUserId(req);
     const userRole = this.getUserRole(req);
     return this.service.obtenerRanking(
+      req.accessToken,
+      torneoId,
+      usuarioId,
+      userRole,
+    );
+  }
+
+  @Get(':id/bracket')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async bracket(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Param('id') torneoId: string,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+    const userRole = this.getUserRole(req);
+    return this.service.obtenerBracketPvp(
       req.accessToken,
       torneoId,
       usuarioId,

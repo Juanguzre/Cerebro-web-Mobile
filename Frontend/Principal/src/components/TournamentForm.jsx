@@ -4,11 +4,18 @@ import {
   fromDateTimeLocal,
   getTournamentFormDefaults,
   parseTournamentDateValue,
+  pvpBracketSizeOptions,
+  pvpDifficultyOptions,
   splitTournamentConfig,
   sudokuDifficultyOptions,
   toDateTimeLocal,
   tournamentRecurrenceOptions,
+  tournamentTypeOptions,
 } from '../lib/tournaments.js'
+
+function normalizeTournamentType(value) {
+  return String(value || '').trim().toUpperCase() === 'PVP' ? 'PVP' : 'SERIE'
+}
 
 function buildInitialFormState(initialTournament) {
   const defaults = getTournamentFormDefaults()
@@ -24,19 +31,23 @@ function buildInitialFormState(initialTournament) {
     }
   }
 
-  const { common, extras } = splitTournamentConfig(initialTournament.configuracion)
+  const tournamentType = normalizeTournamentType(initialTournament.tipo || defaults.tipo)
+  const { common, extras } = splitTournamentConfig(initialTournament.configuracion, tournamentType)
 
   return {
     nombre: String(initialTournament.nombre || ''),
     descripcion: String(initialTournament.descripcion || ''),
     esPublico: initialTournament.esPublico !== false,
-    tipo: 'SERIE',
+    tipo: tournamentType,
     fechaInicioLocal: toDateTimeLocal(initialTournament.fechaInicio) || defaults.fechaInicioLocal,
     fechaFinLocal: toDateTimeLocal(initialTournament.fechaFin) || defaults.fechaFinLocal,
     recurrencia: String(initialTournament.recurrencia || 'NINGUNA').toUpperCase(),
     duracionMaximaMin: common.duracionMaximaMin || defaults.duracionMaximaMin,
     numeroTableros: common.numeroTableros || defaults.numeroTableros,
     dificultad: common.dificultad || defaults.dificultad,
+    bracketMode: common.bracketMode || defaults.bracketMode,
+    bracketSize: common.bracketSize || defaults.bracketSize,
+    difficultyKey: common.difficultyKey || defaults.difficultyKey,
     configExtras: extras,
     originalFechaInicioRaw: String(initialTournament.fechaInicio || ''),
     originalFechaFinRaw: String(initialTournament.fechaFin || ''),
@@ -78,9 +89,7 @@ function TournamentForm({
 
     const nombre = String(formData.nombre || '').trim()
     const descripcion = String(formData.descripcion || '').trim()
-    const duracionMaximaMin = Number(formData.duracionMaximaMin)
-    const numeroTableros = Number(formData.numeroTableros)
-    const dificultad = String(formData.dificultad || '').trim()
+    const tournamentType = normalizeTournamentType(formData.tipo)
 
     if (!nombre) {
       setErrorMessage('El torneo necesita un nombre.')
@@ -88,30 +97,49 @@ function TournamentForm({
     }
 
     if (!descripcion) {
-      setErrorMessage('El torneo necesita una descripción.')
+      setErrorMessage('El torneo necesita una descripcion.')
       return
     }
 
-    if (!Number.isFinite(duracionMaximaMin) || duracionMaximaMin <= 0) {
-      setErrorMessage('Debes definir una duracion maxima valida en minutos.')
-      return
-    }
+    if (tournamentType === 'PVP') {
+      const bracketSize = Number(formData.bracketSize)
+      const difficultyKey = String(formData.difficultyKey || '').trim()
 
-    if (!Number.isFinite(numeroTableros) || numeroTableros <= 0) {
-      setErrorMessage('Debes definir una cantidad valida de tableros.')
-      return
-    }
+      if (![4, 8, 16].includes(bracketSize)) {
+        setErrorMessage('Debes seleccionar un bracket valido de 4, 8 o 16 jugadores.')
+        return
+      }
 
-    if (!dificultad) {
-      setErrorMessage('Debes seleccionar una dificultad para la serie.')
-      return
+      if (!difficultyKey) {
+        setErrorMessage('Debes seleccionar una dificultad PvP.')
+        return
+      }
+    } else {
+      const duracionMaximaMin = Number(formData.duracionMaximaMin)
+      const numeroTableros = Number(formData.numeroTableros)
+      const dificultad = String(formData.dificultad || '').trim()
+
+      if (!Number.isFinite(duracionMaximaMin) || duracionMaximaMin <= 0) {
+        setErrorMessage('Debes definir una duracion maxima valida en minutos.')
+        return
+      }
+
+      if (!Number.isFinite(numeroTableros) || numeroTableros <= 0) {
+        setErrorMessage('Debes definir una cantidad valida de tableros.')
+        return
+      }
+
+      if (!dificultad) {
+        setErrorMessage('Debes seleccionar una dificultad para la serie.')
+        return
+      }
     }
 
     const payload = {
       nombre,
       descripcion,
       esPublico: Boolean(formData.esPublico),
-      tipo: 'SERIE',
+      tipo: tournamentType,
       fechaInicio: fromDateTimeLocal(formData.fechaInicioLocal, {
         keepOriginal: !formData.fechaInicioDirty,
         originalRaw: formData.originalFechaInicioRaw,
@@ -121,11 +149,18 @@ function TournamentForm({
         originalRaw: formData.originalFechaFinRaw,
       }),
       recurrencia: String(formData.recurrencia || 'NINGUNA').trim().toUpperCase(),
-      configuracion: buildTournamentConfig({
-        duracionMaximaMin: formData.duracionMaximaMin,
-        numeroTableros: formData.numeroTableros,
-        dificultad: formData.dificultad,
-      }, formData.configExtras),
+      configuracion: buildTournamentConfig(
+        tournamentType,
+        {
+          duracionMaximaMin: formData.duracionMaximaMin,
+          numeroTableros: formData.numeroTableros,
+          dificultad: formData.dificultad,
+          bracketMode: formData.bracketMode,
+          bracketSize: formData.bracketSize,
+          difficultyKey: formData.difficultyKey,
+        },
+        formData.configExtras,
+      ),
     }
 
     const fechaInicio = parseTournamentDateValue(payload.fechaInicio, { kind: 'schedule' })
@@ -149,6 +184,7 @@ function TournamentForm({
   }
 
   const isEditMode = mode === 'edit'
+  const currentType = normalizeTournamentType(formData.tipo)
 
   return (
     <form className="tournament-form" onSubmit={handleSubmit}>
@@ -160,7 +196,7 @@ function TournamentForm({
             name="nombre"
             value={formData.nombre}
             onChange={handleInputChange}
-            placeholder="Ej. Serie relampago de Sudoku"
+            placeholder="Ej. Torneo relampago"
             disabled={busy}
             required
           />
@@ -168,7 +204,18 @@ function TournamentForm({
 
         <div className="auth-field">
           <span>Formato</span>
-          <div className="tournament-static-field">Serie Sudoku por tiempo total</div>
+          <select
+            name="tipo"
+            value={formData.tipo}
+            onChange={handleInputChange}
+            disabled={busy}
+          >
+            {tournamentTypeOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <label className="auth-field tournament-form-field-full">
@@ -242,7 +289,7 @@ function TournamentForm({
           <small>
             {formData.esPublico
               ? 'Cualquier usuario autenticado puede inscribirse.'
-              : 'El backend generará un código de acceso automáticamente.'}
+              : 'El backend generara un codigo de acceso automaticamente.'}
           </small>
         </div>
       </div>
@@ -251,69 +298,128 @@ function TournamentForm({
         <div className="section-heading tournament-inline-heading">
           <div>
             <p className="section-kicker">Reglas base</p>
-            <h3>{isEditMode ? 'Ajusta la serie oficial' : 'Define la serie oficial'}</h3>
+            <h3>
+              {currentType === 'PVP'
+                ? isEditMode
+                  ? 'Ajusta el bracket PvP'
+                  : 'Define el bracket PvP'
+                : isEditMode
+                  ? 'Ajusta la serie oficial'
+                  : 'Define la serie oficial'}
+            </h3>
           </div>
         </div>
 
-        <div className="tournament-form-grid">
-          <label className="auth-field">
-            <span>Duracion maxima (min)</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              name="duracionMaximaMin"
-              value={formData.duracionMaximaMin}
-              onChange={handleInputChange}
-              placeholder="Ej. 20"
-              disabled={busy}
-              required
-            />
-          </label>
-
-          <label className="auth-field">
-            <span>Numero de tableros</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              name="numeroTableros"
-              value={formData.numeroTableros}
-              onChange={handleInputChange}
-              placeholder="Ej. 3"
-              disabled={busy}
-              required
-            />
-          </label>
-
-          <label className="auth-field">
-            <span>Dificultad</span>
-            <select
-              name="dificultad"
-              value={formData.dificultad}
-              onChange={handleInputChange}
-              disabled={busy}
-              required
-            >
-              {sudokuDifficultyOptions
-                .filter((option) => option.value)
-                .map((option) => (
+        {currentType === 'PVP' ? (
+          <div className="tournament-form-grid">
+            <label className="auth-field">
+              <span>Dificultad PvP</span>
+              <select
+                name="difficultyKey"
+                value={formData.difficultyKey}
+                onChange={handleInputChange}
+                disabled={busy}
+                required
+              >
+                {pvpDifficultyOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
-            </select>
-          </label>
+              </select>
+            </label>
 
-          <div className="auth-field tournament-form-field-full">
-            <span>Reglas fijas</span>
-            <div className="tournament-static-field tournament-static-field--stacked">
-              <strong>Todos juegan la misma serie de Sudokus.</strong>
-              <span>Las pistas estan deshabilitadas.</span>
-              <span>No se configura límite de participantes en esta versión.</span>
+            <label className="auth-field">
+              <span>Cupos del bracket</span>
+              <select
+                name="bracketSize"
+                value={formData.bracketSize}
+                onChange={handleInputChange}
+                disabled={busy}
+                required
+              >
+                {pvpBracketSizeOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="auth-field">
+              <span>Formato de llave</span>
+              <div className="tournament-static-field">Eliminacion simple</div>
+            </div>
+
+            <div className="auth-field tournament-form-field-full">
+              <span>Reglas fijas</span>
+              <div className="tournament-static-field tournament-static-field--stacked">
+                <strong>Esta fase prepara el torneo PvP.</strong>
+                <span>Los brackets y cruces se activaran en el siguiente tramo.</span>
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="tournament-form-grid">
+            <label className="auth-field">
+              <span>Duracion maxima (min)</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                name="duracionMaximaMin"
+                value={formData.duracionMaximaMin}
+                onChange={handleInputChange}
+                placeholder="Ej. 20"
+                disabled={busy}
+                required
+              />
+            </label>
+
+            <label className="auth-field">
+              <span>Numero de tableros</span>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                name="numeroTableros"
+                value={formData.numeroTableros}
+                onChange={handleInputChange}
+                placeholder="Ej. 3"
+                disabled={busy}
+                required
+              />
+            </label>
+
+            <label className="auth-field">
+              <span>Dificultad</span>
+              <select
+                name="dificultad"
+                value={formData.dificultad}
+                onChange={handleInputChange}
+                disabled={busy}
+                required
+              >
+                {sudokuDifficultyOptions
+                  .filter((option) => option.value)
+                  .map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+
+            <div className="auth-field tournament-form-field-full">
+              <span>Reglas fijas</span>
+              <div className="tournament-static-field tournament-static-field--stacked">
+                <strong>Todos juegan la misma serie de Sudokus.</strong>
+                <span>Las pistas estan deshabilitadas.</span>
+                <span>No se configura limite de participantes en esta version.</span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {errorMessage ? <p className="status error">{errorMessage}</p> : null}

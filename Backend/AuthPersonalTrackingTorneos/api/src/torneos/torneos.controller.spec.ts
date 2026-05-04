@@ -17,6 +17,8 @@ describe('TorneosController', () => {
       | 'listarParticipantes'
       | 'obtenerRanking'
       | 'obtenerRankingPublico'
+      | 'obtenerBracketPvp'
+      | 'obtenerBracketPvpPublico'
     >
   >;
   let bootstrapService: jest.Mocked<
@@ -35,6 +37,8 @@ describe('TorneosController', () => {
       listarParticipantes: jest.fn(),
       obtenerRanking: jest.fn(),
       obtenerRankingPublico: jest.fn(),
+      obtenerBracketPvp: jest.fn(),
+      obtenerBracketPvpPublico: jest.fn(),
     };
 
     bootstrapService = {
@@ -201,6 +205,16 @@ describe('TorneosController', () => {
     expect(result).toEqual([{ usuarioId: 'user-1' }]);
   });
 
+  it('delegates public bracket without bootstrap', async () => {
+    service.obtenerBracketPvpPublico.mockResolvedValue({ rounds: [] } as never);
+
+    const result = await controller.bracketPublico('torneo-publico');
+
+    expect(bootstrapService.ensureInitialized).not.toHaveBeenCalled();
+    expect(service.obtenerBracketPvpPublico).toHaveBeenCalledWith('torneo-publico');
+    expect(result).toEqual({ rounds: [] });
+  });
+
   it('delegates authenticated participants with current user context', async () => {
     service.listarParticipantes.mockResolvedValue([{ usuarioId: 'user-1' }] as never);
 
@@ -259,6 +273,36 @@ describe('TorneosController', () => {
       'player',
     );
     expect(result).toEqual([{ usuarioId: 'user-1', puntaje: 50 }]);
+  });
+
+  it('delegates authenticated bracket with current user context', async () => {
+    service.obtenerBracketPvp.mockResolvedValue({ rounds: [] } as never);
+
+    const req = {
+      accessToken: 'token-bracket',
+      robleUser: {
+        sub: 'creator-1',
+        role: 'player',
+        name: 'Creator',
+        email: 'creator@example.com',
+      },
+    } as never;
+
+    const result = await controller.bracket(req, 'torneo-pvp');
+
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-bracket',
+      'creator-1',
+      'Creator',
+      'creator@example.com',
+    );
+    expect(service.obtenerBracketPvp).toHaveBeenCalledWith(
+      'token-bracket',
+      'torneo-pvp',
+      'creator-1',
+      'player',
+    );
+    expect(result).toEqual({ rounds: [] });
   });
 
 });

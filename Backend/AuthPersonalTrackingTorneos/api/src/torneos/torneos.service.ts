@@ -126,20 +126,100 @@ type HistorialParticipacionRecord = TorneoRecord & {
   miFechaRegistro: string | null;
 };
 
+type PvpBracketSlot = 'A' | 'B';
+
+type PvpBracketMatchRecord = {
+  _id?: string;
+  torneoId: string;
+  rondaNumero: number;
+  rondaTitulo: string;
+  matchNumero: number;
+  estado: string;
+  jugadorAId: string | null;
+  jugadorANombre?: string | null;
+  jugadorBId: string | null;
+  jugadorBNombre?: string | null;
+  ganadorId: string | null;
+  ganadorNombre?: string | null;
+  siguienteRondaNumero: number | null;
+  siguienteMatchNumero: number | null;
+  siguienteSlot: PvpBracketSlot | null;
+  pvpMatchId: string | null;
+  fechaCreacion: string;
+  fechaActualizacion: string;
+};
+
+type PvpBracketMatchView = {
+  matchId: string | null;
+  roundNumber: number;
+  roundTitle: string;
+  matchNumber: number;
+  status: string;
+  playerA: {
+    userId: string | null;
+    name: string;
+  };
+  playerB: {
+    userId: string | null;
+    name: string;
+  };
+  winner: {
+    userId: string | null;
+    name: string;
+  } | null;
+  nextMatch: {
+    roundNumber: number;
+    matchNumber: number;
+    slot: PvpBracketSlot;
+  } | null;
+  pvpMatchId: string | null;
+};
+
+type PvpBracketRoundView = {
+  roundNumber: number;
+  title: string;
+  matches: PvpBracketMatchView[];
+};
+
+type PvpBracketView = {
+  torneoId: string;
+  tournamentType: string;
+  bracketMode: string;
+  bracketSize: number;
+  generatedAt: string | null;
+  rounds: PvpBracketRoundView[];
+};
+
 @Injectable()
 export class TorneosService {
   private readonly TABLE_TORNEOS = 'Torneos';
   private readonly TABLE_PARTICIPANTES = 'Participantes';
   private readonly TABLE_RESULTADOS = 'ResultadosTorneo';
   private readonly TABLE_SESIONES = 'SesionesTorneo';
+  private readonly TABLE_PVP_BRACKET = 'BracketTorneoPvp';
   private readonly SESSION_STATUS_INICIADA = 'INICIADA';
   private readonly SESSION_STATUS_FINALIZADA = 'FINALIZADA';
   private readonly SESSION_STATUS_ABANDONADA = 'ABANDONADA';
   private readonly SESSION_STATUS_EXPIRADA = 'EXPIRADA';
   private readonly TOURNAMENT_GAME_SUDOKU = 'sudoku';
   private readonly TOURNAMENT_TYPE_SERIE = 'SERIE';
+  private readonly TOURNAMENT_TYPE_PVP = 'PVP';
   private readonly DEFAULT_TOURNAMENT_DURATION_MINUTES = 15;
   private readonly DEFAULT_TOURNAMENT_BOARD_COUNT = 1;
+  private readonly DEFAULT_PVP_BRACKET_SIZE = 8;
+  private readonly DEFAULT_PVP_DIFFICULTY_KEY = 'medio';
+  private readonly DEFAULT_PVP_BRACKET_MODE = 'ELIMINACION_SIMPLE';
+  private readonly PVP_BRACKET_SIZES = [4, 8, 16] as const;
+  private readonly PVP_BRACKET_STATUS_PENDING = 'PENDIENTE';
+  private readonly PVP_BRACKET_STATUS_READY = 'LISTO';
+  private readonly PVP_DIFFICULTY_LABEL_BY_KEY: Record<string, string> = {
+    'muy-facil': 'Principiante',
+    facil: 'Iniciado',
+    medio: 'Intermedio',
+    dificil: 'Avanzado',
+    experto: 'Experto',
+    maestro: 'Profesional',
+  };
 
   constructor(private readonly roble: RobleService) {}
 
@@ -190,12 +270,66 @@ export class TorneosService {
     return parsed;
   }
 
-  private sanitizeTournamentConfig(
+  private parseTournamentType(
     value: unknown,
-    options: { strict?: boolean } = {},
+    options: { fallback?: string; strict?: boolean } = {},
+  ): string {
+    const normalized = this.toUpperSafe(value);
+    if (!normalized) {
+      return options.fallback ?? this.TOURNAMENT_TYPE_SERIE;
+    }
+
+    if (
+      normalized === this.TOURNAMENT_TYPE_SERIE ||
+      normalized === this.TOURNAMENT_TYPE_PVP
+    ) {
+      return normalized;
+    }
+
+    if (options.strict) {
+      throw new BadRequestException(
+        'El tipo de torneo debe ser SERIE o PVP.',
+      );
+    }
+
+    return options.fallback ?? this.TOURNAMENT_TYPE_SERIE;
+  }
+
+  private getTournamentType(torneo: Pick<TorneoRecord, 'tipo'>): string {
+    return this.parseTournamentType(torneo.tipo);
+  }
+
+  private isPvpTournament(torneo: Pick<TorneoRecord, 'tipo'>): boolean {
+    return this.getTournamentType(torneo) === this.TOURNAMENT_TYPE_PVP;
+  }
+
+  private resolvePvpDifficultyKey(value: unknown): string | null {
+    const raw = String(value ?? '').trim();
+    if (!raw) return null;
+
+    const directKey = raw.toLowerCase();
+    if (this.PVP_DIFFICULTY_LABEL_BY_KEY[directKey]) {
+      return directKey;
+    }
+
+    const byLabel = Object.entries(this.PVP_DIFFICULTY_LABEL_BY_KEY).find(
+      ([, label]) => label.toLowerCase() === raw.toLowerCase(),
+    );
+    return byLabel?.[0] ?? null;
+  }
+
+  private resolvePvpBracketSize(value: unknown): number | null {
+    const parsed = this.resolvePositiveLimit(value);
+    if (parsed === null) return null;
+    return this.PVP_BRACKET_SIZES.includes(parsed as (typeof this.PVP_BRACKET_SIZES)[number])
+      ? parsed
+      : null;
+  }
+
+  private sanitizeSerieTournamentConfig(
+    config: Record<string, unknown>,
+    strictMode: boolean,
   ): Record<string, unknown> {
-    const config = this.isPlainObject(value) ? value : {};
-    const strictMode = options.strict === true;
     const rawDifficulty = String(config.dificultad ?? '').trim();
     const resolvedDurationMinutes = this.resolvePositiveLimit(
       config.duracionMaximaMin,
@@ -234,6 +368,69 @@ export class TorneosService {
     };
   }
 
+  private sanitizePvpTournamentConfig(
+    config: Record<string, unknown>,
+    strictMode: boolean,
+  ): Record<string, unknown> {
+    const resolvedDifficultyKey = this.resolvePvpDifficultyKey(
+      config.difficultyKey ?? config.dificultad,
+    );
+    const resolvedBracketSize = this.resolvePvpBracketSize(
+      config.bracketSize ?? config.maxParticipantes ?? config.cupos,
+    );
+    const bracketMode = this.toUpperSafe(
+      config.bracketMode ?? config.formato ?? this.DEFAULT_PVP_BRACKET_MODE,
+    );
+
+    if (strictMode && !resolvedDifficultyKey) {
+      throw new BadRequestException(
+        'Debes seleccionar una dificultad valida para el torneo PvP.',
+      );
+    }
+
+    if (strictMode && resolvedBracketSize === null) {
+      throw new BadRequestException(
+        'Debes configurar un bracket valido de 4, 8 o 16 jugadores.',
+      );
+    }
+
+    if (
+      strictMode &&
+      bracketMode &&
+      bracketMode !== this.DEFAULT_PVP_BRACKET_MODE
+    ) {
+      throw new BadRequestException(
+        'Por ahora solo se soporta eliminacion simple en torneos PvP.',
+      );
+    }
+
+    return {
+      bracketMode: this.DEFAULT_PVP_BRACKET_MODE,
+      bracketSize: resolvedBracketSize ?? this.DEFAULT_PVP_BRACKET_SIZE,
+      difficultyKey:
+        resolvedDifficultyKey ?? this.DEFAULT_PVP_DIFFICULTY_KEY,
+      esOficial: config.esOficial === true,
+    };
+  }
+
+  private sanitizeTournamentConfig(
+    value: unknown,
+    options: { strict?: boolean; tournamentType?: unknown } = {},
+  ): Record<string, unknown> {
+    const config = this.isPlainObject(value) ? value : {};
+    const strictMode = options.strict === true;
+    const tournamentType = this.parseTournamentType(
+      options.tournamentType,
+      { fallback: this.TOURNAMENT_TYPE_SERIE },
+    );
+
+    if (tournamentType === this.TOURNAMENT_TYPE_PVP) {
+      return this.sanitizePvpTournamentConfig(config, strictMode);
+    }
+
+    return this.sanitizeSerieTournamentConfig(config, strictMode);
+  }
+
   private buildTournamentBoardDefinitions(
     seriesSeed: string,
     boardCount: number,
@@ -266,7 +463,16 @@ export class TorneosService {
   }
 
   private getTournamentRules(torneo: TorneoRecord): SudokuTournamentRules {
-    const config = this.sanitizeTournamentConfig(this.getTournamentConfig(torneo));
+    const tournamentType = this.getTournamentType(torneo);
+    if (tournamentType !== this.TOURNAMENT_TYPE_SERIE) {
+      throw new BadRequestException(
+        'Los torneos PvP aun no habilitan sesiones de Sudoku.',
+      );
+    }
+
+    const config = this.sanitizeTournamentConfig(this.getTournamentConfig(torneo), {
+      tournamentType,
+    });
     const difficulty = resolveSudokuTournamentDifficulty(config.dificultad);
     const timeLimitMinutes =
       this.resolvePositiveLimit(config.duracionMaximaMin) ??
@@ -298,8 +504,343 @@ export class TorneosService {
       attemptLimit: 1,
       boardCount,
       boards: this.buildTournamentBoardDefinitions(seriesSeed, boardCount),
-      torneoTipo: this.TOURNAMENT_TYPE_SERIE,
+      torneoTipo: tournamentType,
     };
+  }
+
+  private async getTournamentParticipantCount(
+    accessToken: string,
+    torneoId: string,
+  ): Promise<number> {
+    const participantes = await this.roble.read<ParticipanteRecord>(
+      accessToken,
+      this.TABLE_PARTICIPANTES,
+      { torneoId },
+    );
+    return participantes.length;
+  }
+
+  private getPvpBracketRoundTitle(playersInRound: number, roundNumber: number): string {
+    if (playersInRound === 16) return 'Octavos de final';
+    if (playersInRound === 8) return 'Cuartos de final';
+    if (playersInRound === 4) return 'Semifinal';
+    if (playersInRound === 2) return 'Final';
+    return `Ronda ${roundNumber}`;
+  }
+
+  private getPvpBracketPlayerName(
+    userId: string | null,
+    userName?: string | null,
+  ): string {
+    const normalizedUserId = this.normalizeUserId(userId);
+    const normalizedUserName = this.normalizeDisplayName(userName, normalizedUserId);
+    if (normalizedUserName) return normalizedUserName;
+    if (normalizedUserId) return normalizedUserId;
+    return 'Por definir';
+  }
+
+  private buildEmptyPvpBracketView(
+    torneo: TorneoRecord,
+    config?: Record<string, unknown>,
+  ): PvpBracketView {
+    const resolvedConfig =
+      config ??
+      this.sanitizeTournamentConfig(torneo.configuracion, {
+        tournamentType: torneo.tipo,
+      });
+    return {
+      torneoId: String(torneo._id || '').trim(),
+      tournamentType: this.getTournamentType(torneo),
+      bracketMode:
+        String(resolvedConfig.bracketMode || '').trim().toUpperCase() ||
+        this.DEFAULT_PVP_BRACKET_MODE,
+      bracketSize:
+        this.resolvePvpBracketSize(resolvedConfig.bracketSize) ??
+        this.DEFAULT_PVP_BRACKET_SIZE,
+      generatedAt: null,
+      rounds: [],
+    };
+  }
+
+  private sortPvpBracketMatches(
+    rows: PvpBracketMatchRecord[],
+  ): PvpBracketMatchRecord[] {
+    return [...rows].sort((left, right) => {
+      if (left.rondaNumero !== right.rondaNumero) {
+        return left.rondaNumero - right.rondaNumero;
+      }
+      return left.matchNumero - right.matchNumero;
+    });
+  }
+
+  private async listPvpBracketMatches(
+    accessToken: string,
+    torneoId: string,
+  ): Promise<PvpBracketMatchRecord[]> {
+    const rows = await this.roble.read<PvpBracketMatchRecord>(
+      accessToken,
+      this.TABLE_PVP_BRACKET,
+      { torneoId },
+    );
+    return this.sortPvpBracketMatches(rows);
+  }
+
+  private async listPvpBracketMatchesPublic(
+    torneoId: string,
+  ): Promise<PvpBracketMatchRecord[]> {
+    const rows = await this.roble.readWithPublicToken<PvpBracketMatchRecord>(
+      this.TABLE_PVP_BRACKET,
+      { torneoId },
+    );
+    return this.sortPvpBracketMatches(rows);
+  }
+
+  private async attachPvpBracketNames(
+    rows: PvpBracketMatchRecord[],
+    options: { accessToken?: string; usePublicToken?: boolean } = {},
+  ): Promise<PvpBracketMatchRecord[]> {
+    if (!rows.length) return rows;
+
+    const userIds = new Set<string>();
+    rows.forEach((row) => {
+      [row.jugadorAId, row.jugadorBId, row.ganadorId].forEach((userId) => {
+        const normalizedUserId = this.normalizeUserId(userId);
+        if (normalizedUserId) userIds.add(normalizedUserId);
+      });
+    });
+
+    const userNames = await this.resolveUserNamesById(userIds, options);
+    return rows.map((row) => {
+      const jugadorAId = this.normalizeUserId(row.jugadorAId) || null;
+      const jugadorBId = this.normalizeUserId(row.jugadorBId) || null;
+      const ganadorId = this.normalizeUserId(row.ganadorId) || null;
+      return {
+        ...row,
+        jugadorANombre:
+          userNames.get(jugadorAId ?? '') ||
+          this.normalizeDisplayName(row.jugadorANombre, jugadorAId),
+        jugadorBNombre:
+          userNames.get(jugadorBId ?? '') ||
+          this.normalizeDisplayName(row.jugadorBNombre, jugadorBId),
+        ganadorNombre:
+          userNames.get(ganadorId ?? '') ||
+          this.normalizeDisplayName(row.ganadorNombre, ganadorId),
+      };
+    });
+  }
+
+  private buildPvpBracketView(
+    torneo: TorneoRecord,
+    rows: PvpBracketMatchRecord[],
+  ): PvpBracketView {
+    const config = this.sanitizeTournamentConfig(torneo.configuracion, {
+      tournamentType: torneo.tipo,
+    });
+    const orderedRows = this.sortPvpBracketMatches(rows);
+    const roundsMap = new Map<number, PvpBracketRoundView>();
+
+    orderedRows.forEach((row) => {
+      if (!roundsMap.has(row.rondaNumero)) {
+        roundsMap.set(row.rondaNumero, {
+          roundNumber: row.rondaNumero,
+          title: row.rondaTitulo,
+          matches: [],
+        });
+      }
+
+      roundsMap.get(row.rondaNumero)?.matches.push({
+        matchId: row._id ?? null,
+        roundNumber: row.rondaNumero,
+        roundTitle: row.rondaTitulo,
+        matchNumber: row.matchNumero,
+        status: row.estado,
+        playerA: {
+          userId: this.normalizeUserId(row.jugadorAId) || null,
+          name: this.getPvpBracketPlayerName(row.jugadorAId, row.jugadorANombre),
+        },
+        playerB: {
+          userId: this.normalizeUserId(row.jugadorBId) || null,
+          name: this.getPvpBracketPlayerName(row.jugadorBId, row.jugadorBNombre),
+        },
+        winner:
+          this.normalizeUserId(row.ganadorId) || row.ganadorNombre
+            ? {
+                userId: this.normalizeUserId(row.ganadorId) || null,
+                name: this.getPvpBracketPlayerName(
+                  row.ganadorId,
+                  row.ganadorNombre,
+                ),
+              }
+            : null,
+        nextMatch:
+          row.siguienteRondaNumero && row.siguienteMatchNumero && row.siguienteSlot
+            ? {
+                roundNumber: row.siguienteRondaNumero,
+                matchNumber: row.siguienteMatchNumero,
+                slot: row.siguienteSlot,
+              }
+            : null,
+        pvpMatchId: row.pvpMatchId ?? null,
+      });
+    });
+
+    return {
+      torneoId: String(torneo._id || '').trim(),
+      tournamentType: this.getTournamentType(torneo),
+      bracketMode:
+        String(config.bracketMode || '').trim().toUpperCase() ||
+        this.DEFAULT_PVP_BRACKET_MODE,
+      bracketSize:
+        this.resolvePvpBracketSize(config.bracketSize) ??
+        this.DEFAULT_PVP_BRACKET_SIZE,
+      generatedAt: orderedRows[0]?.fechaCreacion ?? null,
+      rounds: Array.from(roundsMap.values()).sort(
+        (left, right) => left.roundNumber - right.roundNumber,
+      ),
+    };
+  }
+
+  private async getSortedTournamentParticipants(
+    accessToken: string,
+    torneoId: string,
+  ): Promise<ParticipanteRecord[]> {
+    const participantes = await this.roble.read<ParticipanteRecord>(
+      accessToken,
+      this.TABLE_PARTICIPANTES,
+      { torneoId },
+    );
+    const enriched = await this.attachUserNames(participantes, { accessToken });
+    return [...enriched].sort((left, right) => {
+      const leftTime = new Date(left.fechaUnion).getTime();
+      const rightTime = new Date(right.fechaUnion).getTime();
+      if (leftTime !== rightTime) {
+        return leftTime - rightTime;
+      }
+      return this.normalizeUserId(left.usuarioId).localeCompare(
+        this.normalizeUserId(right.usuarioId),
+        'es',
+      );
+    });
+  }
+
+  private buildGeneratedPvpBracketMatches(
+    torneoId: string,
+    bracketSize: number,
+    participantes: ParticipanteRecord[],
+  ): PvpBracketMatchRecord[] {
+    const totalRounds = Math.log2(bracketSize);
+    const createdAt = new Date().toISOString();
+    const rows: PvpBracketMatchRecord[] = [];
+
+    for (let roundNumber = 1; roundNumber <= totalRounds; roundNumber += 1) {
+      const playersInRound = bracketSize / 2 ** (roundNumber - 1);
+      const matchesInRound = playersInRound / 2;
+      const roundTitle = this.getPvpBracketRoundTitle(playersInRound, roundNumber);
+
+      for (let matchNumber = 1; matchNumber <= matchesInRound; matchNumber += 1) {
+        const playerA =
+          roundNumber === 1 ? participantes[(matchNumber - 1) * 2] : undefined;
+        const playerB =
+          roundNumber === 1 ? participantes[(matchNumber - 1) * 2 + 1] : undefined;
+
+        rows.push({
+          torneoId,
+          rondaNumero: roundNumber,
+          rondaTitulo: roundTitle,
+          matchNumero: matchNumber,
+          estado:
+            roundNumber === 1
+              ? this.PVP_BRACKET_STATUS_READY
+              : this.PVP_BRACKET_STATUS_PENDING,
+          jugadorAId: playerA?.usuarioId ?? null,
+          jugadorANombre: playerA?.usuarioNombre ?? null,
+          jugadorBId: playerB?.usuarioId ?? null,
+          jugadorBNombre: playerB?.usuarioNombre ?? null,
+          ganadorId: null,
+          ganadorNombre: null,
+          siguienteRondaNumero:
+            roundNumber < totalRounds ? roundNumber + 1 : null,
+          siguienteMatchNumero:
+            roundNumber < totalRounds ? Math.ceil(matchNumber / 2) : null,
+          siguienteSlot:
+            roundNumber < totalRounds
+              ? matchNumber % 2 === 1
+                ? 'A'
+                : 'B'
+              : null,
+          pvpMatchId: null,
+          fechaCreacion: createdAt,
+          fechaActualizacion: createdAt,
+        });
+      }
+    }
+
+    return rows;
+  }
+
+  private async ensurePvpBracketForTournament(
+    accessToken: string,
+    torneo: TorneoRecord,
+  ): Promise<PvpBracketView | null> {
+    if (!this.isPvpTournament(torneo) || !torneo._id) {
+      return null;
+    }
+
+    const existing = await this.listPvpBracketMatches(accessToken, torneo._id);
+    if (existing.length) {
+      const enriched = await this.attachPvpBracketNames(existing, { accessToken });
+      return this.buildPvpBracketView(torneo, enriched);
+    }
+
+    const config = this.sanitizeTournamentConfig(torneo.configuracion, {
+      strict: true,
+      tournamentType: torneo.tipo,
+    });
+    const bracketSize =
+      this.resolvePvpBracketSize(config.bracketSize) ??
+      this.DEFAULT_PVP_BRACKET_SIZE;
+    const bracketMode =
+      String(config.bracketMode || '').trim().toUpperCase() ||
+      this.DEFAULT_PVP_BRACKET_MODE;
+
+    if (bracketMode !== this.DEFAULT_PVP_BRACKET_MODE) {
+      throw new BadRequestException(
+        'Por ahora solo se soporta eliminacion simple en torneos PvP.',
+      );
+    }
+
+    const participantes = await this.getSortedTournamentParticipants(
+      accessToken,
+      torneo._id,
+    );
+
+    if (participantes.length !== bracketSize) {
+      throw new BadRequestException(
+        `El torneo PvP necesita exactamente ${bracketSize} participantes para generar la llave.`,
+      );
+    }
+
+    const generatedRows = this.buildGeneratedPvpBracketMatches(
+      torneo._id,
+      bracketSize,
+      participantes,
+    );
+    const insertResult = await this.roble.insert<PvpBracketMatchRecord>(
+      accessToken,
+      this.TABLE_PVP_BRACKET,
+      generatedRows,
+    );
+
+    if (insertResult.inserted.length !== generatedRows.length) {
+      throw new BadRequestException(
+        'No fue posible generar la llave completa del torneo PvP.',
+      );
+    }
+
+    const enriched = await this.attachPvpBracketNames(insertResult.inserted, {
+      accessToken,
+    });
+    return this.buildPvpBracketView(torneo, enriched);
   }
 
   private getSessionElapsedSeconds(
@@ -1096,6 +1637,49 @@ export class TorneosService {
     return EstadoTorneo.PROGRAMADO;
   }
 
+  private async finalizeTournamentStateChange(
+    accessToken: string,
+    previousTournament: TorneoRecord,
+    updatedTournament: TorneoRecord,
+    options: { failSilently?: boolean } = {},
+  ): Promise<TorneoRecord> {
+    const previousState = this.toEstadoTorneo(previousTournament.estado);
+    const updatedState = this.toEstadoTorneo(updatedTournament.estado);
+
+    if (
+      previousState === updatedState ||
+      updatedState !== EstadoTorneo.ACTIVO ||
+      !this.isPvpTournament(updatedTournament)
+    ) {
+      return updatedTournament;
+    }
+
+    try {
+      await this.ensurePvpBracketForTournament(accessToken, updatedTournament);
+      return updatedTournament;
+    } catch (error) {
+      if (updatedTournament._id && previousState) {
+        try {
+          await this.roble.update<TorneoRecord>(
+            accessToken,
+            this.TABLE_TORNEOS,
+            '_id',
+            updatedTournament._id,
+            { estado: previousState },
+          );
+        } catch {
+          // Si el rollback falla, preferimos propagar el error original.
+        }
+      }
+
+      if (options.failSilently) {
+        return previousTournament;
+      }
+
+      throw error;
+    }
+  }
+
   private async syncEstadoPorFecha(
     accessToken: string,
     torneo: TorneoRecord,
@@ -1121,7 +1705,9 @@ export class TorneosService {
       },
     );
 
-    return actualizado;
+    return this.finalizeTournamentStateChange(accessToken, torneo, actualizado, {
+      failSilently: true,
+    });
   }
 
   async obtenerTorneoDetalle(
@@ -1234,10 +1820,15 @@ export class TorneosService {
       torneo._id,
       { estado: estadoDestino },
     );
-    const [enriched] = await this.attachCreatorNames([actualizado], {
+    const actualizadoFinal = await this.finalizeTournamentStateChange(
+      accessToken,
+      torneo,
+      actualizado,
+    );
+    const [enriched] = await this.attachCreatorNames([actualizadoFinal], {
       accessToken,
     });
-    return enriched ?? actualizado;
+    return enriched ?? actualizadoFinal;
   }
 
   async editarTorneo(
@@ -1276,9 +1867,14 @@ export class TorneosService {
     }
 
     if (estadoActual === EstadoTorneo.ACTIVO && !this.isAdminRole(userRole)) {
-      const tipoActual = this.toUpperSafe(torneo.tipo);
+      const tipoActual = this.getTournamentType(torneo);
       const tipoNuevo =
-        dto.tipo !== undefined ? this.TOURNAMENT_TYPE_SERIE : undefined;
+        dto.tipo !== undefined
+          ? this.parseTournamentType(dto.tipo, {
+              fallback: tipoActual,
+              strict: true,
+            })
+          : undefined;
       const cambioTipo = Boolean(tipoNuevo && tipoNuevo !== tipoActual);
       const cambioFechaInicio =
         dto.fechaInicio !== undefined &&
@@ -1301,11 +1897,18 @@ export class TorneosService {
     }
 
     const updates: Record<string, unknown> = {};
+    const tipoObjetivo =
+      dto.tipo !== undefined
+        ? this.parseTournamentType(dto.tipo, {
+            fallback: this.getTournamentType(torneo),
+            strict: true,
+          })
+        : this.getTournamentType(torneo);
 
     if (dto.nombre !== undefined) updates.nombre = dto.nombre;
     if (dto.descripcion !== undefined) updates.descripcion = dto.descripcion;
     if (dto.tipo !== undefined) {
-      updates.tipo = this.TOURNAMENT_TYPE_SERIE;
+      updates.tipo = tipoObjetivo;
     }
 
     if (dto.fechaInicio !== undefined) updates.fechaInicio = dto.fechaInicio;
@@ -1319,7 +1922,16 @@ export class TorneosService {
     if (dto.configuracion !== undefined) {
       updates.configuracion = this.sanitizeTournamentConfig(dto.configuracion, {
         strict: true,
+        tournamentType: tipoObjetivo,
       });
+    } else if (dto.tipo !== undefined) {
+      updates.configuracion = this.sanitizeTournamentConfig(
+        torneo.configuracion,
+        {
+          strict: true,
+          tournamentType: tipoObjetivo,
+        },
+      );
     }
 
     if (dto.esPublico !== undefined) {
@@ -1474,8 +2086,10 @@ export class TorneosService {
   ): Promise<TorneoRecord> {
     const esPublico = dto.esPublico;
     const codigoAcceso = esPublico ? undefined : generarCodigoAcceso(6);
+    const tournamentType = this.parseTournamentType(dto.tipo, { strict: true });
     const configuracion = this.sanitizeTournamentConfig(dto.configuracion, {
       strict: true,
+      tournamentType,
     });
     const torneo: TorneoRecord = {
       nombre: dto.nombre,
@@ -1484,7 +2098,7 @@ export class TorneosService {
       codigoAcceso: dto.codigoAcceso ?? null,
       esPublico: dto.esPublico,
       estado: EstadoTorneo.BORRADOR,
-      tipo: this.TOURNAMENT_TYPE_SERIE,
+      tipo: tournamentType,
       fechaInicio: dto.fechaInicio,
       fechaFin: dto.fechaFin,
       recurrencia: this.toUpperSafe(dto.recurrencia ?? 'NINGUNA'),
@@ -1584,6 +2198,12 @@ export class TorneosService {
       );
     }
 
+    if (estado === EstadoTorneo.ACTIVO && this.isPvpTournament(torneo)) {
+      throw new BadRequestException(
+        'Las inscripciones del torneo PvP se cierran cuando la llave pasa a estado ACTIVO.',
+      );
+    }
+
     // Evitamos duplicado de inscripción
     const ya = await this.usuarioYaInscrito(accessToken, torneoId, usuarioId);
     if (ya) {
@@ -1592,6 +2212,24 @@ export class TorneosService {
     if (ya) throw new Error('El usuario ya está inscrito en este torneo');
 
     // Validamos el código de acceso si el torneo es privado
+    if (this.isPvpTournament(torneo)) {
+      const config = this.sanitizeTournamentConfig(torneo.configuracion, {
+        tournamentType: torneo.tipo,
+      });
+      const bracketSize = this.resolvePvpBracketSize(config.bracketSize);
+      if (bracketSize !== null) {
+        const currentParticipants = await this.getTournamentParticipantCount(
+          accessToken,
+          torneoId,
+        );
+        if (currentParticipants >= bracketSize) {
+          throw new BadRequestException(
+            `Este torneo PvP ya completo el cupo de ${bracketSize} participantes.`,
+          );
+        }
+      }
+    }
+
     if (torneo.esPublico === false) {
       if (!codigoAcceso) {
         throw new BadRequestException(
@@ -1688,6 +2326,11 @@ export class TorneosService {
     }
 
     const torneo = await this.syncEstadoPorFecha(accessToken, torneoBase);
+    if (this.isPvpTournament(torneo)) {
+      throw new BadRequestException(
+        'Este torneo es de tipo PvP. Las partidas por bracket se habilitaran en la siguiente fase.',
+      );
+    }
     const estado = this.toEstadoTorneo(torneo.estado);
     if (estado !== EstadoTorneo.ACTIVO) {
       throw new BadRequestException(
@@ -1793,6 +2436,11 @@ export class TorneosService {
     }
 
     const torneo = await this.syncEstadoPorFecha(accessToken, torneoBase);
+    if (this.isPvpTournament(torneo)) {
+      throw new BadRequestException(
+        'Este torneo es de tipo PvP y no acepta cierre de sesiones Sudoku.',
+      );
+    }
     const estadoTorneo = this.toEstadoTorneo(torneo.estado);
     if (estadoTorneo === EstadoTorneo.CANCELADO) {
       throw new BadRequestException(
@@ -2077,6 +2725,75 @@ export class TorneosService {
     return this.attachUserNames(this.sortRankingRows(resultados), {
       usePublicToken: true,
     });
+  }
+
+  async obtenerBracketPvp(
+    accessToken: string,
+    torneoId: string,
+    usuarioId: string,
+    userRole: string,
+  ): Promise<PvpBracketView> {
+    const torneo = await this.getAuthenticatedReadableTournament(
+      accessToken,
+      torneoId,
+      usuarioId,
+      userRole,
+    );
+
+    if (!this.isPvpTournament(torneo)) {
+      throw new BadRequestException(
+        'Este torneo no usa bracket PvP.',
+      );
+    }
+
+    const estado = this.toEstadoTorneo(torneo.estado);
+    if (estado === EstadoTorneo.ACTIVO) {
+      const generated = await this.ensurePvpBracketForTournament(
+        accessToken,
+        torneo,
+      );
+      if (generated) {
+        return generated;
+      }
+    }
+
+    const rows = torneo._id
+      ? await this.listPvpBracketMatches(accessToken, torneo._id)
+      : [];
+    if (!rows.length) {
+      return this.buildEmptyPvpBracketView(torneo);
+    }
+
+    const enriched = await this.attachPvpBracketNames(rows, { accessToken });
+    return this.buildPvpBracketView(torneo, enriched);
+  }
+
+  async obtenerBracketPvpPublico(torneoId: string): Promise<PvpBracketView> {
+    const torneo = await this.obtenerTorneoPublicoPorId(torneoId);
+    if (!torneo) {
+      throw new NotFoundException('Torneo no existe');
+    }
+
+    const visible = this.withComputedEstado(torneo);
+    if (!this.canSeeTournamentInList(visible)) {
+      throw new NotFoundException('Torneo no disponible');
+    }
+
+    if (!this.isPvpTournament(visible)) {
+      throw new BadRequestException('Este torneo no usa bracket PvP.');
+    }
+
+    const rows = visible._id
+      ? await this.listPvpBracketMatchesPublic(visible._id)
+      : [];
+    if (!rows.length) {
+      return this.buildEmptyPvpBracketView(visible);
+    }
+
+    const enriched = await this.attachPvpBracketNames(rows, {
+      usePublicToken: true,
+    });
+    return this.buildPvpBracketView(visible, enriched);
   }
 
   async listarHistorialParticipacion(

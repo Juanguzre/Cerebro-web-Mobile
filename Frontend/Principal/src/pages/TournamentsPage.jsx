@@ -146,7 +146,7 @@ function TournamentsPage() {
 
   function renderTournamentCard(tournament, sectionKey) {
     const isOwner = canManageTournament(tournament, user)
-    const configSummary = summarizeTournamentConfig(tournament.configuracion)
+    const configSummary = summarizeTournamentConfig(tournament.configuracion, tournament.tipo)
     const shouldSignalTournamentAction =
       isAvailableOfficialTournament(tournament) && tournament?.inscrito !== true && !isOwner
 

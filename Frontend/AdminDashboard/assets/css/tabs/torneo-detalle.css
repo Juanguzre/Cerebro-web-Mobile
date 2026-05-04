@@ -318,6 +318,56 @@ button {
   font-size: 0.92rem;
 }
 
+.bracket-admin-list,
+.bracket-admin-round,
+.bracket-admin-match {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.bracket-admin-list {
+  margin-top: 0.8rem;
+}
+
+.bracket-admin-round {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0.85rem;
+  background: #f8fbff;
+}
+
+.bracket-admin-round-head,
+.bracket-admin-match-head,
+.bracket-admin-player-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.bracket-admin-round-head span,
+.bracket-admin-match-head span,
+.bracket-admin-vs {
+  color: var(--muted);
+}
+
+.bracket-admin-match-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.bracket-admin-match {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem;
+  background: #fff;
+}
+
+.bracket-admin-player-row {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
 .history-table td {
   color: var(--text);
 }

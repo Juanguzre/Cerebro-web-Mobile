@@ -9,6 +9,7 @@ export const tournamentStateOptions = [
 
 export const tournamentTypeOptions = [
   { value: 'SERIE', label: 'Serie Sudoku' },
+  { value: 'PVP', label: 'PvP por brackets' },
 ]
 
 export const tournamentRecurrenceOptions = [
@@ -28,11 +29,29 @@ export const sudokuDifficultyOptions = [
   { value: 'Profesional', label: 'Profesional' },
 ]
 
-const COMMON_CONFIG_KEYS = [
+export const pvpDifficultyOptions = [
+  { value: 'muy-facil', label: 'Principiante' },
+  { value: 'facil', label: 'Iniciado' },
+  { value: 'medio', label: 'Intermedio' },
+  { value: 'dificil', label: 'Avanzado' },
+  { value: 'experto', label: 'Experto' },
+  { value: 'maestro', label: 'Profesional' },
+]
+
+export const pvpBracketSizeOptions = [
+  { value: '4', label: '4 jugadores' },
+  { value: '8', label: '8 jugadores' },
+  { value: '16', label: '16 jugadores' },
+]
+
+const SERIE_CONFIG_KEYS = [
   'duracionMaximaMin',
   'dificultad',
   'numeroTableros',
 ]
+
+const PVP_CONFIG_KEYS = ['bracketMode', 'bracketSize', 'difficultyKey']
+const ALL_MANAGED_CONFIG_KEYS = [...new Set([...SERIE_CONFIG_KEYS, ...PVP_CONFIG_KEYS])]
 
 const LEGACY_CONFIG_KEYS = [
   'maxParticipantes',
@@ -48,23 +67,49 @@ const LEGACY_CONFIG_KEYS = [
 
 const HIDDEN_CONFIG_KEYS = ['esOficial']
 
-const CONFIG_ENTRY_DEFINITIONS = [
-  {
-    key: 'duracionMaximaMin',
-    label: 'Duracion maxima',
-    format: (value) => `${value} min`,
-  },
-  {
-    key: 'dificultad',
-    label: 'Dificultad',
-    format: (value) => String(value),
-  },
-  {
-    key: 'numeroTableros',
-    label: 'Numero de tableros',
-    format: (value) => String(value),
-  },
-]
+const PVP_DIFFICULTY_LABEL_BY_KEY = Object.fromEntries(
+  pvpDifficultyOptions.map((option) => [option.value, option.label]),
+)
+
+const CONFIG_ENTRY_DEFINITIONS_BY_TYPE = {
+  SERIE: [
+    {
+      key: 'duracionMaximaMin',
+      label: 'Duracion maxima',
+      format: (value) => `${value} min`,
+    },
+    {
+      key: 'dificultad',
+      label: 'Dificultad',
+      format: (value) => String(value),
+    },
+    {
+      key: 'numeroTableros',
+      label: 'Numero de tableros',
+      format: (value) => String(value),
+    },
+  ],
+  PVP: [
+    {
+      key: 'bracketMode',
+      label: 'Bracket',
+      format: (value) =>
+        String(value || '').trim().toUpperCase() === 'ELIMINACION_SIMPLE'
+          ? 'Eliminacion simple'
+          : String(value),
+    },
+    {
+      key: 'bracketSize',
+      label: 'Cupos',
+      format: (value) => `${value} jugadores`,
+    },
+    {
+      key: 'difficultyKey',
+      label: 'Dificultad PvP',
+      format: (value) => PVP_DIFFICULTY_LABEL_BY_KEY[String(value || '').trim()] || String(value),
+    },
+  ],
+}
 
 const LEGACY_TOURNAMENT_TYPE_LABELS = {
   PUNTOS: 'Puntos',
@@ -100,6 +145,14 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+function normalizeTournamentType(value) {
+  return String(value || '').trim().toUpperCase() === 'PVP' ? 'PVP' : 'SERIE'
+}
+
+function getConfigDefinitionsByType(tournamentType) {
+  return CONFIG_ENTRY_DEFINITIONS_BY_TYPE[normalizeTournamentType(tournamentType)] || []
+}
+
 function formatLabelFromValue(value) {
   const normalized = String(value || '').trim().toUpperCase()
   const option =
@@ -129,6 +182,9 @@ export function getTournamentFormDefaults() {
     duracionMaximaMin: '20',
     numeroTableros: '3',
     dificultad: 'Intermedio',
+    bracketMode: 'ELIMINACION_SIMPLE',
+    bracketSize: '8',
+    difficultyKey: 'medio',
   }
 }
 
@@ -310,9 +366,10 @@ export function buildTournamentInviteLink(tournamentId, codigoAcceso = '') {
   return inviteUrl.toString()
 }
 
-export function splitTournamentConfig(configuracion) {
+export function splitTournamentConfig(configuracion, tournamentType = 'SERIE') {
   const config = isPlainObject(configuracion) ? configuracion : {}
   const extras = {}
+  const normalizedType = normalizeTournamentType(tournamentType)
 
   const common = {
     duracionMaximaMin:
@@ -327,21 +384,59 @@ export function splitTournamentConfig(configuracion) {
       Object.prototype.hasOwnProperty.call(config, 'numeroTableros') && config.numeroTableros !== null
         ? String(config.numeroTableros)
         : '',
+    bracketMode:
+      Object.prototype.hasOwnProperty.call(config, 'bracketMode') && config.bracketMode !== null
+        ? String(config.bracketMode)
+        : 'ELIMINACION_SIMPLE',
+    bracketSize:
+      Object.prototype.hasOwnProperty.call(config, 'bracketSize') && config.bracketSize !== null
+        ? String(config.bracketSize)
+        : '8',
+    difficultyKey:
+      Object.prototype.hasOwnProperty.call(config, 'difficultyKey') && config.difficultyKey !== null
+        ? String(config.difficultyKey)
+        : 'medio',
   }
 
   Object.entries(config).forEach(([key, value]) => {
-    if (!COMMON_CONFIG_KEYS.includes(key) && !LEGACY_CONFIG_KEYS.includes(key)) {
+    if (!ALL_MANAGED_CONFIG_KEYS.includes(key) && !LEGACY_CONFIG_KEYS.includes(key)) {
       extras[key] = value
     }
   })
 
+  if (normalizedType === 'PVP' && !common.bracketMode) {
+    common.bracketMode = 'ELIMINACION_SIMPLE'
+  }
+
   return { common, extras }
 }
 
-export function buildTournamentConfig(commonValues, extraValues = {}) {
-  const common = commonValues || {}
-  const extras = isPlainObject(extraValues) ? extraValues : {}
+export function buildTournamentConfig(tournamentTypeOrCommon, commonValuesOrExtras = {}, maybeExtraValues = {}) {
+  const hasExplicitType = typeof tournamentTypeOrCommon === 'string'
+  const tournamentType = normalizeTournamentType(hasExplicitType ? tournamentTypeOrCommon : 'SERIE')
+  const common = hasExplicitType ? commonValuesOrExtras || {} : tournamentTypeOrCommon || {}
+  const extras = isPlainObject(hasExplicitType ? maybeExtraValues : commonValuesOrExtras)
+    ? (hasExplicitType ? maybeExtraValues : commonValuesOrExtras)
+    : {}
   const config = { ...extras }
+
+  if (tournamentType === 'PVP') {
+    const bracketSize = Number(common.bracketSize)
+    const difficultyKey = String(common.difficultyKey || '').trim()
+    const bracketMode = String(common.bracketMode || 'ELIMINACION_SIMPLE').trim().toUpperCase()
+
+    config.bracketMode = bracketMode || 'ELIMINACION_SIMPLE'
+
+    if (String(common.bracketSize || '').trim() && Number.isFinite(bracketSize)) {
+      config.bracketSize = bracketSize
+    }
+    if (difficultyKey) {
+      config.difficultyKey = difficultyKey
+    }
+
+    return config
+  }
+
   const duracionMaximaMin = Number(common.duracionMaximaMin)
   const numeroTableros = Number(common.numeroTableros)
 
@@ -358,8 +453,8 @@ export function buildTournamentConfig(commonValues, extraValues = {}) {
   return config
 }
 
-export function summarizeTournamentConfig(configuracion) {
-  return describeTournamentConfig(configuracion)
+export function summarizeTournamentConfig(configuracion, tournamentType = 'SERIE') {
+  return describeTournamentConfig(configuracion, tournamentType)
     .map((item) => `${item.label}: ${item.value}`)
     .slice(0, 4)
 }
@@ -381,11 +476,12 @@ function formatGenericConfigValue(value) {
   return String(value)
 }
 
-export function describeTournamentConfig(configuracion) {
+export function describeTournamentConfig(configuracion, tournamentType = 'SERIE') {
   const config = isPlainObject(configuracion) ? configuracion : {}
   const entries = []
+  const definitions = getConfigDefinitionsByType(tournamentType)
 
-  CONFIG_ENTRY_DEFINITIONS.forEach((definition) => {
+  definitions.forEach((definition) => {
     if (!Object.prototype.hasOwnProperty.call(config, definition.key)) {
       return
     }
@@ -404,7 +500,7 @@ export function describeTournamentConfig(configuracion) {
 
   Object.entries(config)
     .filter(([key, value]) => {
-      if (COMMON_CONFIG_KEYS.includes(key)) return false
+      if (ALL_MANAGED_CONFIG_KEYS.includes(key)) return false
       if (HIDDEN_CONFIG_KEYS.includes(key)) return false
       if (value === undefined || value === null || value === '') return false
       return true

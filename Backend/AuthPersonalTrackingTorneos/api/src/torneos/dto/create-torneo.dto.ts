@@ -38,7 +38,7 @@ export class CreateTorneoDto {
 
   @ApiProperty({
     example: 'SERIE',
-    description: 'Tipo unico de torneo soportado actualmente: SERIE',
+    description: 'Tipo de torneo: SERIE o PVP',
   })
   @IsString()
   tipo!: string;
@@ -76,7 +76,7 @@ export class CreateTorneoDto {
       numeroTableros: 3,
     },
     description:
-      'Configuracion de la serie Sudoku. Debe incluir duracionMaximaMin, dificultad y numeroTableros.',
+      'Configuracion del torneo. Para SERIE usa duracionMaximaMin, dificultad y numeroTableros. Para PVP usa bracketMode, bracketSize y difficultyKey.',
     required: false,
   })
   configuracion?: Record<string, unknown>;

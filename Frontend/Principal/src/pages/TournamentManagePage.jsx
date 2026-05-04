@@ -37,6 +37,7 @@ function TournamentManagePage() {
   const [tournament, setTournament] = useState(null)
   const [participants, setParticipants] = useState([])
   const [ranking, setRanking] = useState([])
+  const [bracket, setBracket] = useState(null)
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState('')
   const [pageStatus, setPageStatus] = useState('')
@@ -59,6 +60,7 @@ function TournamentManagePage() {
       setTournament(null)
       setParticipants([])
       setRanking([])
+      setBracket(null)
       setPageError('')
       setLoading(false)
       return
@@ -66,23 +68,37 @@ function TournamentManagePage() {
 
     setLoading(true)
     setPageError('')
+    setParticipants([])
+    setRanking([])
+    setBracket(null)
 
     try {
-      const [tournamentPayload, participantsPayload, rankingPayload] = await Promise.all([
-        accessToken
-          ? apiClient.getTournament(tournamentId, accessToken)
-          : apiClient.getPublicTournament(tournamentId),
+      const tournamentPayload = accessToken
+        ? await apiClient.getTournament(tournamentId, accessToken)
+        : await apiClient.getPublicTournament(tournamentId)
+      const tournamentData = tournamentPayload || null
+      const currentType = String(tournamentData?.tipo || '').trim().toUpperCase()
+
+      const [participantsPayload, rankingPayload, bracketPayload] = await Promise.all([
         accessToken
           ? apiClient.getTournamentParticipants(tournamentId, accessToken).catch(() => [])
           : apiClient.getPublicTournamentParticipants(tournamentId).catch(() => []),
-        accessToken
-          ? apiClient.getTournamentRanking(tournamentId, accessToken).catch(() => [])
-          : apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
+        currentType === 'PVP'
+          ? Promise.resolve([])
+          : accessToken
+            ? apiClient.getTournamentRanking(tournamentId, accessToken).catch(() => [])
+            : apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
+        currentType === 'PVP'
+          ? accessToken
+            ? apiClient.getTournamentBracket(tournamentId, accessToken).catch(() => null)
+            : apiClient.getPublicTournamentBracket(tournamentId).catch(() => null)
+          : Promise.resolve(null),
       ])
 
-      setTournament(tournamentPayload)
+      setTournament(tournamentData)
       setParticipants(participantsPayload || [])
       setRanking(rankingPayload || [])
+      setBracket(bracketPayload || null)
     } catch (error) {
       setPageError(error.message || 'No se pudo cargar el torneo.')
     } finally {
@@ -105,10 +121,11 @@ function TournamentManagePage() {
   const isParticipant = participants.some((participant) => String(participant?.usuarioId || '').trim() === currentUserId)
   const allowedTransitions = getAllowedTournamentTransitions(tournament?.estado)
   const visibleTransitions = allowedTransitions.filter((state) => state !== 'CANCELADO')
-  const configSummary = summarizeTournamentConfig(tournament?.configuracion)
-  const configDetails = describeTournamentConfig(tournament?.configuracion)
+  const configSummary = summarizeTournamentConfig(tournament?.configuracion, tournament?.tipo)
+  const configDetails = describeTournamentConfig(tournament?.configuracion, tournament?.tipo)
   const currentState = String(tournament?.estado || '').trim().toUpperCase()
   const currentType = String(tournament?.tipo || '').trim().toUpperCase()
+  const bracketRounds = Array.isArray(bracket?.rounds) ? bracket.rounds : []
   const isClosedState = currentState === 'FINALIZADO' || currentState === 'CANCELADO'
   const shouldSignalOfficialJoin = isAvailableOfficialTournament(tournament) && !isParticipant && !isClosedState
   const canPlayTournament = isAuthenticated && isParticipant && currentState === 'ACTIVO' && currentType !== 'PVP'
@@ -595,6 +612,88 @@ function TournamentManagePage() {
             </div>
           )}
         </article>
+
+        {currentType === 'PVP' ? (
+          <article className="board-card tournament-panel">
+            <div className="section-heading tournament-panel-heading">
+              <div>
+                <p className="section-kicker">Bracket</p>
+                <h2>Llave del torneo PvP</h2>
+              </div>
+              <span className="chip">{bracketRounds.length}</span>
+            </div>
+
+            {bracketRounds.length ? (
+              <div className="tournament-bracket">
+                <div className="tournament-chip-row">
+                  <span className="stat-chip">
+                    Bracket: {String(bracket?.bracketMode || 'ELIMINACION_SIMPLE').replaceAll('_', ' ').toLowerCase()}
+                  </span>
+                  <span className="stat-chip">Cupos: {bracket?.bracketSize || '-'}</span>
+                </div>
+
+                <div className="tournament-bracket-rounds">
+                  {bracketRounds.map((round) => (
+                    <section key={round.roundNumber} className="tournament-bracket-round">
+                      <header className="tournament-bracket-round-head">
+                        <strong>{round.title}</strong>
+                        <span>Ronda {round.roundNumber}</span>
+                      </header>
+
+                      <div className="tournament-bracket-match-list">
+                        {round.matches.map((match) => (
+                          <article
+                            key={match.matchId || `${round.roundNumber}-${match.matchNumber}`}
+                            className="tournament-bracket-match"
+                          >
+                            <div className="tournament-bracket-match-head">
+                              <span>Match {match.matchNumber}</span>
+                              <span className="tournament-badge tournament-badge--outline">
+                                {String(match.status || 'PENDIENTE').toLowerCase()}
+                              </span>
+                            </div>
+                            <div className="tournament-bracket-player-row">
+                              <span
+                                className={
+                                  match.winner?.userId &&
+                                  match.winner.userId === match.playerA.userId
+                                    ? 'tournament-bracket-player tournament-bracket-player--winner'
+                                    : 'tournament-bracket-player'
+                                }
+                              >
+                                {match.playerA.name}
+                              </span>
+                              <span className="tournament-bracket-vs">vs</span>
+                              <span
+                                className={
+                                  match.winner?.userId &&
+                                  match.winner.userId === match.playerB.userId
+                                    ? 'tournament-bracket-player tournament-bracket-player--winner'
+                                    : 'tournament-bracket-player'
+                                }
+                              >
+                                {match.playerB.name}
+                              </span>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="tournament-empty tournament-empty--compact">
+                <h3>La llave aun no esta lista</h3>
+                <p>
+                  {currentState === 'ACTIVO'
+                    ? 'Estamos preparando los cruces del torneo PvP.'
+                    : 'La llave se generara automaticamente cuando el torneo pase a ACTIVO y complete su cupo.'}
+                </p>
+              </div>
+            )}
+          </article>
+        ) : null}
 
         <article className="board-card tournament-panel">
           <div className="section-heading tournament-panel-heading">

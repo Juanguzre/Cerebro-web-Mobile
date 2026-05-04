@@ -451,8 +451,23 @@ export const apiClient = {
     })
   },
 
+  getTournamentBracket(tournamentId, accessToken) {
+    return request(`torneos/${tournamentId}/bracket`, {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    })
+  },
+
   getPublicTournamentRanking(tournamentId) {
     return request(`torneos/public/${tournamentId}/ranking`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    })
+  },
+
+  getPublicTournamentBracket(tournamentId) {
+    return request(`torneos/public/${tournamentId}/bracket`, {
       method: 'GET',
       baseUrl: 'auth',
     })

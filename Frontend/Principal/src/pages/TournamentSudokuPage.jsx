@@ -57,7 +57,7 @@ function TournamentSudokuPageContent() {
     accessToken,
   })
 
-  const configSummary = summarizeTournamentConfig(tournament?.configuracion)
+  const configSummary = summarizeTournamentConfig(tournament?.configuracion, tournament?.tipo)
   const timerCopy =
     timeLimitSeconds === null
       ? formatSudokuTime(elapsedSeconds)
