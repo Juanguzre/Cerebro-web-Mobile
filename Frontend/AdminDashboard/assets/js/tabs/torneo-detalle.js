@@ -92,10 +92,38 @@ function formatElapsedSeconds(value) {
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
 
+function formatNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? String(number) : "0";
+}
+
 function getDisplayName(row) {
   const displayName = String(row?.usuarioNombre || "").trim();
   const userId = String(row?.usuarioId || "").trim();
   return displayName || userId || "Usuario";
+}
+
+function getDiagnosticLabel(value) {
+  const status = String(value || "").trim().toUpperCase();
+  const labels = {
+    CON_RESULTADO: "Con resultado",
+    INSCRITO_SIN_SESION: "Sin sesion",
+    SESION_INICIADA_SIN_RESULTADO: "Sesion abierta",
+    SESION_FINALIZADA_SIN_RESULTADO: "Finalizada sin resultado",
+    SESION_EXPIRADA_SIN_RESULTADO: "Expirada",
+    SESION_ABANDONADA_SIN_RESULTADO: "Abandonada",
+    SESION_SIN_RESULTADO: "Sesion sin resultado",
+  };
+  return labels[status] || status || "Sin diagnostico";
+}
+
+function getDiagnosticTone(value) {
+  const status = String(value || "").trim().toUpperCase();
+  if (status === "CON_RESULTADO") return "ok";
+  if (status === "INSCRITO_SIN_SESION" || status === "SESION_INICIADA_SIN_RESULTADO") {
+    return "warn";
+  }
+  return "danger";
 }
 
 function setSectionVisibility(sectionId, visible) {
@@ -158,6 +186,157 @@ function renderRanking(ranking) {
       `;
     })
     .join("");
+}
+
+function renderDiagnosticSummary(summary) {
+  const target = byId("sesionesDiagnosticoSummary");
+  if (!target) return;
+
+  const safeSummary = isPlainObject(summary) ? summary : {};
+  const stats = [
+    ["Inscritos", safeSummary.inscritos],
+    ["Resultados", safeSummary.resultados],
+    ["Sin resultado", safeSummary.sinResultado],
+    ["Sin sesion", safeSummary.sinSesion],
+    ["Sesion abierta", safeSummary.conSesionIniciada],
+    ["Finalizadas", safeSummary.conSesionFinalizada],
+    ["Expiradas", safeSummary.conSesionExpirada],
+    ["Huerfanas", safeSummary.sesionesHuerfanas],
+  ];
+
+  target.innerHTML = stats
+    .map(
+      ([label, value]) => `
+        <div class="diagnostic-stat">
+          <span>${escapeHtml(label)}</span>
+          <strong>${escapeHtml(formatNumber(value))}</strong>
+        </div>
+      `,
+    )
+    .join("");
+}
+
+function getLatestSessionActivity(sessions) {
+  const rows = Array.isArray(sessions) ? sessions : [];
+  let latest = "";
+  for (const session of rows) {
+    const candidate = String(session?.fechaFin || session?.fechaInicio || "").trim();
+    if (!candidate) continue;
+    if (!latest || new Date(candidate).getTime() > new Date(latest).getTime()) {
+      latest = candidate;
+    }
+  }
+  return latest;
+}
+
+function renderSessionList(sessions) {
+  const rows = Array.isArray(sessions) ? sessions : [];
+  if (!rows.length) return '<span class="history-empty">Sin sesiones</span>';
+
+  return `
+    <div class="diagnostic-mini-list">
+      ${rows
+        .map(
+          (session) => `
+            <span>${escapeHtml(session?.estado || "SIN_ESTADO")} - intento ${escapeHtml(
+              session?.intentoNumero ?? "-",
+            )} - ${escapeHtml(formatElapsedSeconds(session?.tiempoTranscurrido))}</span>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderResultCell(result) {
+  if (!result) return '<span class="history-empty">Sin resultado oficial</span>';
+  return `
+    <div class="diagnostic-mini-list">
+      <span>Puntaje: ${escapeHtml(result.puntaje ?? "-")}</span>
+      <span>Tiempo: ${escapeHtml(formatElapsedSeconds(result.tiempo))}</span>
+    </div>
+  `;
+}
+
+function renderSessionDiagnostic(payload) {
+  const body = byId("sesionesDiagnosticoBody");
+  const count = byId("sesionesDiagnosticoCount");
+  if (!body) return;
+
+  const audit = isPlainObject(payload) ? payload : {};
+  const rows = Array.isArray(audit.participantes) ? audit.participantes : [];
+  if (count) count.textContent = String(rows.length);
+  renderDiagnosticSummary(audit.resumen);
+
+  const directError = String(audit.error || "").trim();
+  const tableErrors = isPlainObject(audit.errores)
+    ? Object.entries(audit.errores).filter(([, value]) => String(value || "").trim())
+    : [];
+
+  if (directError) {
+    body.innerHTML = `
+      <tr>
+        <td colspan="5" class="history-empty">
+          No fue posible cargar el diagnostico: ${escapeHtml(directError)}
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  if (!rows.length) {
+    const errorText = tableErrors.length
+      ? `No hay datos completos. Errores: ${tableErrors
+          .map(([key, value]) => `${key}: ${value}`)
+          .join(" | ")}`
+      : "No hay datos de sesiones para este torneo.";
+    body.innerHTML = `<tr><td colspan="5" class="history-empty">${escapeHtml(errorText)}</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = rows
+    .map((row) => {
+      const latestActivity =
+        row?.resultado?.fechaRegistro || getLatestSessionActivity(row?.sesiones) || row?.fechaUnion;
+      const tone = getDiagnosticTone(row?.estadoDiagnostico);
+      return `
+        <tr>
+          <td>${escapeHtml(getDisplayName(row))}</td>
+          <td>
+            <span class="diagnostic-badge diagnostic-badge--${tone}">
+              ${escapeHtml(getDiagnosticLabel(row?.estadoDiagnostico))}
+            </span>
+            <p class="diagnostic-detail">${escapeHtml(row?.detalleDiagnostico || "")}</p>
+          </td>
+          <td>${renderSessionList(row?.sesiones)}</td>
+          <td>${renderResultCell(row?.resultado)}</td>
+          <td>${escapeHtml(formatSystemDate(latestActivity))}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function mergeDiagnosticParticipantNames(diagnostic, participants) {
+  const audit = isPlainObject(diagnostic) ? diagnostic : {};
+  const rows = Array.isArray(audit.participantes) ? audit.participantes : [];
+  const participantsById = new Map(
+    (Array.isArray(participants) ? participants : [])
+      .map((row) => [String(row?.usuarioId || "").trim(), row])
+      .filter(([id]) => Boolean(id)),
+  );
+
+  return {
+    ...audit,
+    participantes: rows.map((row) => {
+      const userId = String(row?.usuarioId || "").trim();
+      const participant = participantsById.get(userId);
+      return {
+        ...row,
+        usuarioNombre: row?.usuarioNombre || participant?.usuarioNombre || null,
+      };
+    }),
+  };
 }
 
 function toDateTimeLocal(value) {
@@ -508,6 +687,7 @@ function setCreateModeUi() {
   if (estadoSection) estadoSection.style.display = "none";
   setSectionVisibility("participantesSection", false);
   setSectionVisibility("rankingSection", false);
+  setSectionVisibility("sesionesDiagnosticoSection", false);
   setStatus("Completa el formulario para crear un torneo SERIE.");
 }
 
@@ -521,6 +701,7 @@ function setEditModeUi() {
   if (estadoSection) estadoSection.style.display = "";
   setSectionVisibility("participantesSection", true);
   setSectionVisibility("rankingSection", true);
+  setSectionVisibility("sesionesDiagnosticoSection", true);
 }
 
 function parseOptionalNumberField(id, fieldName) {
@@ -668,10 +849,16 @@ async function loadTorneo(options = {}) {
 
   try {
     const encodedId = encodeURIComponent(torneoId);
-    const [torneoResult, participantesResult, rankingResult] = await Promise.allSettled([
+    const [
+      torneoResult,
+      participantesResult,
+      rankingResult,
+      sesionesDiagnosticoResult,
+    ] = await Promise.allSettled([
       getJson(`${endpoints.torneos}/${encodedId}`),
       getJson(`${endpoints.torneos}/${encodedId}/participantes`),
       getJson(`${endpoints.torneos}/${encodedId}/ranking`),
+      getJson(`${endpoints.torneos}/${encodedId}/sesiones/diagnostico`),
     ]);
 
     if (torneoResult.status !== "fulfilled") {
@@ -688,15 +875,25 @@ async function loadTorneo(options = {}) {
       rankingResult.status === "fulfilled"
         ? rankingResult.value?.data || rankingResult.value || []
         : [];
+    const sesionesDiagnostico =
+      sesionesDiagnosticoResult.status === "fulfilled"
+        ? sesionesDiagnosticoResult.value?.data || sesionesDiagnosticoResult.value || {}
+        : { error: sesionesDiagnosticoResult.reason?.message || "Endpoint no disponible" };
+    const sesionesDiagnosticoConNombres = mergeDiagnosticParticipantNames(
+      sesionesDiagnostico,
+      participantes,
+    );
 
     fillForm(torneo);
     renderParticipants(participantes);
     renderRanking(ranking);
+    renderSessionDiagnostic(sesionesDiagnosticoConNombres);
 
     if (!silent) {
       const warnings = [];
       if (participantesResult.status !== "fulfilled") warnings.push("participantes");
       if (rankingResult.status !== "fulfilled") warnings.push("ranking");
+      if (sesionesDiagnosticoResult.status !== "fulfilled") warnings.push("diagnostico de sesiones");
 
       if (warnings.length) {
         setStatus(
@@ -710,6 +907,7 @@ async function loadTorneo(options = {}) {
   } catch (error) {
     renderParticipants([]);
     renderRanking([]);
+    renderSessionDiagnostic({});
     if (!silent) setStatus(`Error al cargar torneo: ${error.message}`);
     return null;
   }

@@ -132,6 +132,25 @@ export class TorneosController {
     );
   }
 
+  @Get(':id/sesiones/diagnostico')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async diagnosticoSesiones(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Param('id') torneoId: string,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+    const userRole = this.getUserRole(req);
+
+    return this.service.diagnosticarSesionesTorneo(
+      req.accessToken,
+      torneoId,
+      usuarioId,
+      userRole,
+    );
+  }
+
   @Get(':id')
   @ApiBearerAuth()
   @UseGuards(RobleAuthGuard)
