@@ -35,6 +35,16 @@ type TorneoRankingRecord = {
   fechaRegistro?: string;
 };
 
+type TorneoSessionAuditResponse = {
+  torneoId?: string;
+  generadoEn?: string;
+  errores?: Record<string, unknown>;
+  resumen?: Record<string, unknown>;
+  participantes?: unknown[];
+  sesionesHuerfanas?: unknown[];
+  resultadosHuerfanos?: unknown[];
+};
+
 type RankingRecord = {
   usuarioId?: string;
   fechaActualizacion?: string;
@@ -585,6 +595,33 @@ export class AdminService {
       return payloadRecord.data as TorneoRankingRecord[];
     }
     return [] as TorneoRankingRecord[];
+  }
+
+  async getTorneoSesionesDiagnostico(accessToken: string, torneoId: string) {
+    const payload = await this.requestContenedor1(
+      `torneos/${torneoId}/sesiones/diagnostico`,
+      'GET',
+      undefined,
+      { accessToken },
+    );
+    const payloadRecord = payload as { data?: unknown } | null;
+    if (
+      payloadRecord?.data &&
+      typeof payloadRecord.data === 'object' &&
+      !Array.isArray(payloadRecord.data)
+    ) {
+      return payloadRecord.data as TorneoSessionAuditResponse;
+    }
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      return payload as TorneoSessionAuditResponse;
+    }
+    return {
+      torneoId,
+      resumen: {},
+      participantes: [],
+      sesionesHuerfanas: [],
+      resultadosHuerfanos: [],
+    } as TorneoSessionAuditResponse;
   }
 
   async updateTorneo(

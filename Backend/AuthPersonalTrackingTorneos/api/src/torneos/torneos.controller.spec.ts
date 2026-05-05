@@ -15,6 +15,7 @@ describe('TorneosController', () => {
       | 'unirseATorneo'
       | 'actualizarEstadoTorneo'
       | 'listarParticipantes'
+      | 'diagnosticarSesionesTorneo'
       | 'obtenerRanking'
       | 'obtenerRankingPublico'
     >
@@ -33,6 +34,7 @@ describe('TorneosController', () => {
       unirseATorneo: jest.fn(),
       actualizarEstadoTorneo: jest.fn(),
       listarParticipantes: jest.fn(),
+      diagnosticarSesionesTorneo: jest.fn(),
       obtenerRanking: jest.fn(),
       obtenerRankingPublico: jest.fn(),
     };
@@ -259,6 +261,42 @@ describe('TorneosController', () => {
       'player',
     );
     expect(result).toEqual([{ usuarioId: 'user-1', puntaje: 50 }]);
+  });
+
+  it('delegates session diagnostics with current user context', async () => {
+    service.diagnosticarSesionesTorneo.mockResolvedValue({
+      torneoId: 'torneo-finalizado',
+      resumen: { inscritos: 33, resultados: 11 },
+    } as never);
+
+    const req = {
+      accessToken: 'token-diagnostic',
+      robleUser: {
+        sub: 'creator-1',
+        role: 'admin',
+        name: 'Creator',
+        email: 'creator@example.com',
+      },
+    } as never;
+
+    const result = await controller.diagnosticoSesiones(req, 'torneo-finalizado');
+
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-diagnostic',
+      'creator-1',
+      'Creator',
+      'creator@example.com',
+    );
+    expect(service.diagnosticarSesionesTorneo).toHaveBeenCalledWith(
+      'token-diagnostic',
+      'torneo-finalizado',
+      'creator-1',
+      'admin',
+    );
+    expect(result).toEqual({
+      torneoId: 'torneo-finalizado',
+      resumen: { inscritos: 33, resultados: 11 },
+    });
   });
 
 });
