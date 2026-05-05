@@ -19,22 +19,11 @@ let originalFechaFinRaw = "";
 let fechaInicioDirty = false;
 let fechaFinDirty = false;
 
-const TOURNAMENT_TYPE_SERIE = "SERIE";
-const TOURNAMENT_TYPE_PVP = "PVP";
-const PVP_DIFFICULTY_LABEL_BY_KEY = {
-  "muy-facil": "Principiante",
-  facil: "Iniciado",
-  medio: "Intermedio",
-  dificil: "Avanzado",
-  experto: "Experto",
-  maestro: "Profesional",
-};
-const SERIE_CONFIG_KEYS = [
+const COMMON_CONFIG_KEYS = [
   "duracionMaximaMin",
   "dificultad",
   "numeroTableros",
 ];
-const PVP_CONFIG_KEYS = ["bracketMode", "bracketSize", "difficultyKey"];
 
 function byId(id) {
   return document.getElementById(id);
@@ -103,10 +92,38 @@ function formatElapsedSeconds(value) {
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
 
+function formatNumber(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? String(number) : "0";
+}
+
 function getDisplayName(row) {
   const displayName = String(row?.usuarioNombre || "").trim();
   const userId = String(row?.usuarioId || "").trim();
   return displayName || userId || "Usuario";
+}
+
+function getDiagnosticLabel(value) {
+  const status = String(value || "").trim().toUpperCase();
+  const labels = {
+    CON_RESULTADO: "Con resultado",
+    INSCRITO_SIN_SESION: "Sin sesion",
+    SESION_INICIADA_SIN_RESULTADO: "Sesion abierta",
+    SESION_FINALIZADA_SIN_RESULTADO: "Finalizada sin resultado",
+    SESION_EXPIRADA_SIN_RESULTADO: "Expirada",
+    SESION_ABANDONADA_SIN_RESULTADO: "Abandonada",
+    SESION_SIN_RESULTADO: "Sesion sin resultado",
+  };
+  return labels[status] || status || "Sin diagnostico";
+}
+
+function getDiagnosticTone(value) {
+  const status = String(value || "").trim().toUpperCase();
+  if (status === "CON_RESULTADO") return "ok";
+  if (status === "INSCRITO_SIN_SESION" || status === "SESION_INICIADA_SIN_RESULTADO") {
+    return "warn";
+  }
+  return "danger";
 }
 
 function setSectionVisibility(sectionId, visible) {
@@ -171,62 +188,155 @@ function renderRanking(ranking) {
     .join("");
 }
 
-function renderBracket(bracket) {
-  const body = byId("bracketBody");
-  const count = byId("bracketCount");
-  const meta = byId("bracketMeta");
+function renderDiagnosticSummary(summary) {
+  const target = byId("sesionesDiagnosticoSummary");
+  if (!target) return;
+
+  const safeSummary = isPlainObject(summary) ? summary : {};
+  const stats = [
+    ["Inscritos", safeSummary.inscritos],
+    ["Resultados", safeSummary.resultados],
+    ["Sin resultado", safeSummary.sinResultado],
+    ["Sin sesion", safeSummary.sinSesion],
+    ["Sesion abierta", safeSummary.conSesionIniciada],
+    ["Finalizadas", safeSummary.conSesionFinalizada],
+    ["Expiradas", safeSummary.conSesionExpirada],
+    ["Huerfanas", safeSummary.sesionesHuerfanas],
+  ];
+
+  target.innerHTML = stats
+    .map(
+      ([label, value]) => `
+        <div class="diagnostic-stat">
+          <span>${escapeHtml(label)}</span>
+          <strong>${escapeHtml(formatNumber(value))}</strong>
+        </div>
+      `,
+    )
+    .join("");
+}
+
+function getLatestSessionActivity(sessions) {
+  const rows = Array.isArray(sessions) ? sessions : [];
+  let latest = "";
+  for (const session of rows) {
+    const candidate = String(session?.fechaFin || session?.fechaInicio || "").trim();
+    if (!candidate) continue;
+    if (!latest || new Date(candidate).getTime() > new Date(latest).getTime()) {
+      latest = candidate;
+    }
+  }
+  return latest;
+}
+
+function renderSessionList(sessions) {
+  const rows = Array.isArray(sessions) ? sessions : [];
+  if (!rows.length) return '<span class="history-empty">Sin sesiones</span>';
+
+  return `
+    <div class="diagnostic-mini-list">
+      ${rows
+        .map(
+          (session) => `
+            <span>${escapeHtml(session?.estado || "SIN_ESTADO")} - intento ${escapeHtml(
+              session?.intentoNumero ?? "-",
+            )} - ${escapeHtml(formatElapsedSeconds(session?.tiempoTranscurrido))}</span>
+          `,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderResultCell(result) {
+  if (!result) return '<span class="history-empty">Sin resultado oficial</span>';
+  return `
+    <div class="diagnostic-mini-list">
+      <span>Puntaje: ${escapeHtml(result.puntaje ?? "-")}</span>
+      <span>Tiempo: ${escapeHtml(formatElapsedSeconds(result.tiempo))}</span>
+    </div>
+  `;
+}
+
+function renderSessionDiagnostic(payload) {
+  const body = byId("sesionesDiagnosticoBody");
+  const count = byId("sesionesDiagnosticoCount");
   if (!body) return;
 
-  const rounds = Array.isArray(bracket?.rounds) ? bracket.rounds : [];
-  if (count) count.textContent = String(rounds.length);
-  if (meta) {
-    const mode = String(bracket?.bracketMode || "ELIMINACION_SIMPLE")
-      .replaceAll("_", " ")
-      .toLowerCase();
-    const size = bracket?.bracketSize || "-";
-    meta.textContent = rounds.length
-      ? `Bracket ${mode}. Cupos configurados: ${size}.`
-      : "La llave se generara cuando el torneo PvP pase a ACTIVO y complete su cupo.";
-  }
+  const audit = isPlainObject(payload) ? payload : {};
+  const rows = Array.isArray(audit.participantes) ? audit.participantes : [];
+  if (count) count.textContent = String(rows.length);
+  renderDiagnosticSummary(audit.resumen);
 
-  if (!rounds.length) {
-    body.innerHTML =
-      '<div class="history-empty">No hay bracket generado todavia.</div>';
+  const directError = String(audit.error || "").trim();
+  const tableErrors = isPlainObject(audit.errores)
+    ? Object.entries(audit.errores).filter(([, value]) => String(value || "").trim())
+    : [];
+
+  if (directError) {
+    body.innerHTML = `
+      <tr>
+        <td colspan="5" class="history-empty">
+          No fue posible cargar el diagnostico: ${escapeHtml(directError)}
+        </td>
+      </tr>
+    `;
     return;
   }
 
-  body.innerHTML = rounds
-    .map((round) => {
-      const matches = Array.isArray(round?.matches) ? round.matches : [];
+  if (!rows.length) {
+    const errorText = tableErrors.length
+      ? `No hay datos completos. Errores: ${tableErrors
+          .map(([key, value]) => `${key}: ${value}`)
+          .join(" | ")}`
+      : "No hay datos de sesiones para este torneo.";
+    body.innerHTML = `<tr><td colspan="5" class="history-empty">${escapeHtml(errorText)}</td></tr>`;
+    return;
+  }
+
+  body.innerHTML = rows
+    .map((row) => {
+      const latestActivity =
+        row?.resultado?.fechaRegistro || getLatestSessionActivity(row?.sesiones) || row?.fechaUnion;
+      const tone = getDiagnosticTone(row?.estadoDiagnostico);
       return `
-        <section class="bracket-admin-round">
-          <header class="bracket-admin-round-head">
-            <strong>${escapeHtml(round?.title || `Ronda ${round?.roundNumber || ""}`)}</strong>
-            <span>Ronda ${escapeHtml(round?.roundNumber ?? "-")}</span>
-          </header>
-          <div class="bracket-admin-match-list">
-            ${matches
-              .map(
-                (match) => `
-                  <article class="bracket-admin-match">
-                    <div class="bracket-admin-match-head">
-                      <span>Match ${escapeHtml(match?.matchNumber ?? "-")}</span>
-                      <span>${escapeHtml(String(match?.status || "PENDIENTE").toLowerCase())}</span>
-                    </div>
-                    <div class="bracket-admin-player-row">
-                      <span>${escapeHtml(match?.playerA?.name || "Por definir")}</span>
-                      <span class="bracket-admin-vs">vs</span>
-                      <span>${escapeHtml(match?.playerB?.name || "Por definir")}</span>
-                    </div>
-                  </article>
-                `,
-              )
-              .join("")}
-          </div>
-        </section>
+        <tr>
+          <td>${escapeHtml(getDisplayName(row))}</td>
+          <td>
+            <span class="diagnostic-badge diagnostic-badge--${tone}">
+              ${escapeHtml(getDiagnosticLabel(row?.estadoDiagnostico))}
+            </span>
+            <p class="diagnostic-detail">${escapeHtml(row?.detalleDiagnostico || "")}</p>
+          </td>
+          <td>${renderSessionList(row?.sesiones)}</td>
+          <td>${renderResultCell(row?.resultado)}</td>
+          <td>${escapeHtml(formatSystemDate(latestActivity))}</td>
+        </tr>
       `;
     })
     .join("");
+}
+
+function mergeDiagnosticParticipantNames(diagnostic, participants) {
+  const audit = isPlainObject(diagnostic) ? diagnostic : {};
+  const rows = Array.isArray(audit.participantes) ? audit.participantes : [];
+  const participantsById = new Map(
+    (Array.isArray(participants) ? participants : [])
+      .map((row) => [String(row?.usuarioId || "").trim(), row])
+      .filter(([id]) => Boolean(id)),
+  );
+
+  return {
+    ...audit,
+    participantes: rows.map((row) => {
+      const userId = String(row?.usuarioId || "").trim();
+      const participant = participantsById.get(userId);
+      return {
+        ...row,
+        usuarioNombre: row?.usuarioNombre || participant?.usuarioNombre || null,
+      };
+    }),
+  };
 }
 
 function toDateTimeLocal(value) {
@@ -302,34 +412,6 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function normalizeTournamentType(value) {
-  return String(value || "").trim().toUpperCase() === TOURNAMENT_TYPE_PVP
-    ? TOURNAMENT_TYPE_PVP
-    : TOURNAMENT_TYPE_SERIE;
-}
-
-function syncConfigBuilderUi(tournamentType) {
-  const normalizedType = normalizeTournamentType(tournamentType);
-  const serieFields = byId("serieConfigFields");
-  const pvpFields = byId("pvpConfigFields");
-  const helpText = byId("configHelpText");
-
-  if (serieFields) {
-    serieFields.style.display =
-      normalizedType === TOURNAMENT_TYPE_SERIE ? "" : "none";
-  }
-  if (pvpFields) {
-    pvpFields.style.display =
-      normalizedType === TOURNAMENT_TYPE_PVP ? "" : "none";
-  }
-  if (helpText) {
-    helpText.textContent =
-      normalizedType === TOURNAMENT_TYPE_PVP
-        ? "Configura la dificultad PvP y el tamano del bracket. Esta primera fase prepara el torneo, pero aun no genera cruces."
-        : "Usa las mismas reglas del front principal: duracion maxima, dificultad y numero de tableros.";
-  }
-}
-
 function cloneConfig(value) {
   if (!isPlainObject(value)) return {};
   try {
@@ -346,7 +428,7 @@ function getCreateDefaults() {
 
   return {
     nombre: "",
-    tipo: TOURNAMENT_TYPE_SERIE,
+    tipo: "SERIE",
     estado: "BORRADOR",
     creadorId: "",
     descripcion: "",
@@ -358,9 +440,6 @@ function getCreateDefaults() {
       duracionMaximaMin: 20,
       dificultad: "Intermedio",
       numeroTableros: 3,
-      bracketMode: "ELIMINACION_SIMPLE",
-      bracketSize: 8,
-      difficultyKey: "medio",
     },
   };
 }
@@ -447,15 +526,10 @@ function addExtraRuleRow(initial = {}) {
   rows.appendChild(createExtraRuleRow(initial));
 }
 
-function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE) {
-  const normalizedType = normalizeTournamentType(tournamentType);
+function fillConfigBuilder(configuracion) {
   const config = isPlainObject(configuracion) ? configuracion : {};
   baseConfigForMerge = {};
-  managedConfigKeys = new Set(
-    normalizedType === TOURNAMENT_TYPE_PVP ? PVP_CONFIG_KEYS : SERIE_CONFIG_KEYS,
-  );
-
-  syncConfigBuilderUi(normalizedType);
+  managedConfigKeys = new Set(COMMON_CONFIG_KEYS);
 
   setValue(
     "cfgDuracionMaximaMin",
@@ -477,65 +551,27 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
       : Object.prototype.hasOwnProperty.call(config, "cantidadTableros")
         ? config.cantidadTableros
         : Object.prototype.hasOwnProperty.call(config, "tableros")
-      ? config.tableros
+          ? config.tableros
           : 3,
-  );
-  setSelectValue(
-    "cfgBracketMode",
-    Object.prototype.hasOwnProperty.call(config, "bracketMode")
-      ? String(config.bracketMode || "")
-      : "ELIMINACION_SIMPLE",
-    "ELIMINACION_SIMPLE",
-  );
-  setSelectValue(
-    "cfgBracketSize",
-    Object.prototype.hasOwnProperty.call(config, "bracketSize")
-      ? String(config.bracketSize || "")
-      : "8",
-    "8",
-  );
-  setSelectValue(
-    "cfgDifficultyKey",
-    Object.prototype.hasOwnProperty.call(config, "difficultyKey")
-      ? String(config.difficultyKey || "")
-      : "medio",
-    "medio",
   );
 
   const normalizedConfig = {
-    ...(normalizedType === TOURNAMENT_TYPE_PVP
-      ? {
-          bracketMode:
-            Object.prototype.hasOwnProperty.call(config, "bracketMode")
-              ? String(config.bracketMode || "") || "ELIMINACION_SIMPLE"
-              : "ELIMINACION_SIMPLE",
-          bracketSize:
-            Object.prototype.hasOwnProperty.call(config, "bracketSize")
-              ? config.bracketSize
-              : 8,
-          difficultyKey:
-            Object.prototype.hasOwnProperty.call(config, "difficultyKey")
-              ? String(config.difficultyKey || "") || "medio"
-              : "medio",
-        }
-      : {
-          duracionMaximaMin:
-            Object.prototype.hasOwnProperty.call(config, "duracionMaximaMin")
-              ? config.duracionMaximaMin
-              : 20,
-          dificultad:
-            Object.prototype.hasOwnProperty.call(config, "dificultad")
-              ? String(config.dificultad || "") || "Intermedio"
-              : "Intermedio",
-          numeroTableros:
-            Object.prototype.hasOwnProperty.call(config, "numeroTableros")
-              ? config.numeroTableros
-              : Object.prototype.hasOwnProperty.call(config, "cantidadTableros")
-                ? config.cantidadTableros
-                : Object.prototype.hasOwnProperty.call(config, "tableros")
-                  ? config.tableros
-                  : 3,
-        }),
+    duracionMaximaMin:
+      Object.prototype.hasOwnProperty.call(config, "duracionMaximaMin")
+        ? config.duracionMaximaMin
+        : 20,
+    dificultad:
+      Object.prototype.hasOwnProperty.call(config, "dificultad")
+        ? String(config.dificultad || "") || "Intermedio"
+        : "Intermedio",
+    numeroTableros:
+      Object.prototype.hasOwnProperty.call(config, "numeroTableros")
+        ? config.numeroTableros
+        : Object.prototype.hasOwnProperty.call(config, "cantidadTableros")
+          ? config.cantidadTableros
+          : Object.prototype.hasOwnProperty.call(config, "tableros")
+            ? config.tableros
+            : 3,
   };
 
   const json = JSON.stringify(normalizedConfig, null, 2);
@@ -545,9 +581,8 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
 
 function fillForm(torneo) {
   currentTorneo = torneo || null;
-  const tournamentType = normalizeTournamentType(torneo?.tipo);
   setValue("nombre", torneo?.nombre || "");
-  setSelectValue("tipo", tournamentType, TOURNAMENT_TYPE_SERIE);
+  setSelectValue("tipo", "SERIE", "SERIE");
   setValue("estadoActual", torneo?.estado || "");
   const creatorId = String(torneo?.creadorId || "").trim();
   const creatorName = String(torneo?.creadorNombre || "").trim();
@@ -565,14 +600,13 @@ function fillForm(torneo) {
     String(torneo?.recurrencia || "NINGUNA").trim().toUpperCase(),
     "NINGUNA",
   );
-  fillConfigBuilder(torneo?.configuracion, tournamentType);
+  fillConfigBuilder(torneo?.configuracion);
 
   const esPublico = byId("esPublico");
   if (esPublico) esPublico.checked = Boolean(torneo?.esPublico);
 
   const nuevoEstado = byId("nuevoEstado");
   if (nuevoEstado) nuevoEstado.value = torneo?.estado || "BORRADOR";
-  setSectionVisibility("bracketSection", tournamentType === TOURNAMENT_TYPE_PVP);
   setAccessCodeUi();
 }
 
@@ -653,7 +687,8 @@ function setCreateModeUi() {
   if (estadoSection) estadoSection.style.display = "none";
   setSectionVisibility("participantesSection", false);
   setSectionVisibility("rankingSection", false);
-  setStatus("Completa el formulario para crear un torneo.");
+  setSectionVisibility("sesionesDiagnosticoSection", false);
+  setStatus("Completa el formulario para crear un torneo SERIE.");
 }
 
 function setEditModeUi() {
@@ -666,6 +701,7 @@ function setEditModeUi() {
   if (estadoSection) estadoSection.style.display = "";
   setSectionVisibility("participantesSection", true);
   setSectionVisibility("rankingSection", true);
+  setSectionVisibility("sesionesDiagnosticoSection", true);
 }
 
 function parseOptionalNumberField(id, fieldName) {
@@ -698,7 +734,7 @@ function parseExtraRulesOrThrow() {
     if (!key) {
       throw new Error(`La regla extra #${index + 1} necesita una clave.`);
     }
-    if ([...SERIE_CONFIG_KEYS, ...PVP_CONFIG_KEYS].includes(key)) {
+    if (COMMON_CONFIG_KEYS.includes(key)) {
       throw new Error(`La clave "${key}" ya existe en reglas comunes.`);
     }
     if (Object.prototype.hasOwnProperty.call(output, key)) {
@@ -725,38 +761,7 @@ function parseExtraRulesOrThrow() {
   return output;
 }
 
-function buildAssistedConfigOrThrow(tournamentType) {
-  const normalizedType = normalizeTournamentType(tournamentType);
-
-  if (normalizedType === TOURNAMENT_TYPE_PVP) {
-    const bracketMode =
-      String(byId("cfgBracketMode")?.value || "").trim().toUpperCase() ||
-      "ELIMINACION_SIMPLE";
-    const bracketSize = parseOptionalNumberField(
-      "cfgBracketSize",
-      "Cupos del bracket",
-    );
-    const difficultyKey = String(byId("cfgDifficultyKey")?.value || "").trim();
-
-    if (!["ELIMINACION_SIMPLE"].includes(bracketMode)) {
-      throw new Error("Por ahora solo se soporta eliminacion simple.");
-    }
-
-    if (bracketSize === undefined || ![4, 8, 16].includes(bracketSize)) {
-      throw new Error("Cupos del bracket debe ser 4, 8 o 16.");
-    }
-
-    if (!difficultyKey || !PVP_DIFFICULTY_LABEL_BY_KEY[difficultyKey]) {
-      throw new Error("Debes seleccionar una dificultad PvP valida.");
-    }
-
-    return {
-      bracketMode,
-      bracketSize,
-      difficultyKey,
-    };
-  }
-
+function buildAssistedConfigOrThrow() {
   const duracionMaximaMin = parseOptionalNumberField(
     "cfgDuracionMaximaMin",
     "Duracion maxima",
@@ -801,18 +806,17 @@ function parseJsonConfigOrThrow(raw) {
 }
 
 function buildConfigOrThrow() {
-  const assisted = buildAssistedConfigOrThrow(byId("tipo")?.value || "");
+  const assisted = buildAssistedConfigOrThrow();
   const json = JSON.stringify(assisted, null, 2);
   setValue("configuracion", json);
   return assisted;
 }
 
 function buildPayloadFromForm() {
-  const tournamentType = normalizeTournamentType(byId("tipo")?.value || "");
   const payload = {
     nombre: (byId("nombre")?.value || "").trim(),
     descripcion: (byId("descripcion")?.value || "").trim(),
-    tipo: tournamentType,
+    tipo: "SERIE",
     esPublico: Boolean(byId("esPublico")?.checked),
     fechaInicio: fromDateTimeLocal(byId("fechaInicio")?.value || "", {
       keepOriginal: !fechaInicioDirty,
@@ -845,10 +849,16 @@ async function loadTorneo(options = {}) {
 
   try {
     const encodedId = encodeURIComponent(torneoId);
-    const [torneoResult, participantesResult, rankingResult] = await Promise.allSettled([
+    const [
+      torneoResult,
+      participantesResult,
+      rankingResult,
+      sesionesDiagnosticoResult,
+    ] = await Promise.allSettled([
       getJson(`${endpoints.torneos}/${encodedId}`),
       getJson(`${endpoints.torneos}/${encodedId}/participantes`),
       getJson(`${endpoints.torneos}/${encodedId}/ranking`),
+      getJson(`${endpoints.torneos}/${encodedId}/sesiones/diagnostico`),
     ]);
 
     if (torneoResult.status !== "fulfilled") {
@@ -857,12 +867,6 @@ async function loadTorneo(options = {}) {
 
     const torneoPayload = torneoResult.value;
     const torneo = torneoPayload?.data || torneoPayload;
-    const bracketResult =
-      normalizeTournamentType(torneo?.tipo) === TOURNAMENT_TYPE_PVP
-        ? await Promise.allSettled([
-            getJson(`${endpoints.torneos}/${encodedId}/bracket`),
-          ]).then((results) => results[0])
-        : null;
     const participantes =
       participantesResult.status === "fulfilled"
         ? participantesResult.value?.data || participantesResult.value || []
@@ -871,26 +875,25 @@ async function loadTorneo(options = {}) {
       rankingResult.status === "fulfilled"
         ? rankingResult.value?.data || rankingResult.value || []
         : [];
-    const bracket =
-      bracketResult?.status === "fulfilled"
-        ? bracketResult.value?.data || bracketResult.value || null
-        : null;
+    const sesionesDiagnostico =
+      sesionesDiagnosticoResult.status === "fulfilled"
+        ? sesionesDiagnosticoResult.value?.data || sesionesDiagnosticoResult.value || {}
+        : { error: sesionesDiagnosticoResult.reason?.message || "Endpoint no disponible" };
+    const sesionesDiagnosticoConNombres = mergeDiagnosticParticipantNames(
+      sesionesDiagnostico,
+      participantes,
+    );
 
     fillForm(torneo);
     renderParticipants(participantes);
     renderRanking(ranking);
-    renderBracket(bracket);
+    renderSessionDiagnostic(sesionesDiagnosticoConNombres);
 
     if (!silent) {
       const warnings = [];
       if (participantesResult.status !== "fulfilled") warnings.push("participantes");
       if (rankingResult.status !== "fulfilled") warnings.push("ranking");
-      if (
-        normalizeTournamentType(torneo?.tipo) === TOURNAMENT_TYPE_PVP &&
-        bracketResult?.status !== "fulfilled"
-      ) {
-        warnings.push("bracket");
-      }
+      if (sesionesDiagnosticoResult.status !== "fulfilled") warnings.push("diagnostico de sesiones");
 
       if (warnings.length) {
         setStatus(
@@ -904,6 +907,7 @@ async function loadTorneo(options = {}) {
   } catch (error) {
     renderParticipants([]);
     renderRanking([]);
+    renderSessionDiagnostic({});
     if (!silent) setStatus(`Error al cargar torneo: ${error.message}`);
     return null;
   }
@@ -986,14 +990,6 @@ async function onUpdateEstado() {
   }
 }
 
-function onTournamentTypeChange() {
-  const nextType = normalizeTournamentType(byId("tipo")?.value || "");
-  const currentType = normalizeTournamentType(currentTorneo?.tipo);
-  const sourceConfig =
-    currentType === nextType ? currentTorneo?.configuracion : {};
-  fillConfigBuilder(sourceConfig, nextType);
-}
-
 window.addEventListener("load", () => {
   const session = window.AdminAuth.requireSession();
   if (!session) return;
@@ -1010,7 +1006,6 @@ window.addEventListener("load", () => {
   const cfgPermitirEmpates = byId("cfgPermitirEmpates");
   const copyCodigoBtn = byId("copyCodigoBtn");
   const esPublico = byId("esPublico");
-  const tipoInput = byId("tipo");
   const fechaInicioInput = byId("fechaInicio");
   const fechaFinInput = byId("fechaFin");
 
@@ -1026,7 +1021,6 @@ window.addEventListener("load", () => {
   }
   if (copyCodigoBtn) copyCodigoBtn.addEventListener("click", onCopyCodigoAcceso);
   if (esPublico) esPublico.addEventListener("change", setAccessCodeUi);
-  if (tipoInput) tipoInput.addEventListener("change", onTournamentTypeChange);
   if (fechaInicioInput) {
     const markInicioDirty = () => {
       fechaInicioDirty = true;

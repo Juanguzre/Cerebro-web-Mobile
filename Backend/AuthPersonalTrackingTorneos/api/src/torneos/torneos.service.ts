@@ -79,6 +79,39 @@ type SesionTorneoRecord = {
   pistasUsadas: number | null;
 };
 
+type TorneoSessionAuditRow = {
+  usuarioId: string;
+  usuarioNombre?: string | null;
+  fechaUnion: string | null;
+  sesiones: SesionTorneoRecord[];
+  resultado: ResultadoRecord | null;
+  estadoDiagnostico: string;
+  detalleDiagnostico: string;
+};
+
+type TorneoSessionAuditResponse = {
+  torneoId: string;
+  generadoEn: string;
+  errores: Record<string, string>;
+  resumen: {
+    inscritos: number;
+    resultados: number;
+    sesiones: number;
+    conResultado: number;
+    sinResultado: number;
+    sinSesion: number;
+    conSesionIniciada: number;
+    conSesionFinalizada: number;
+    conSesionExpirada: number;
+    conSesionAbandonada: number;
+    sesionesHuerfanas: number;
+    resultadosHuerfanos: number;
+  };
+  participantes: TorneoSessionAuditRow[];
+  sesionesHuerfanas: SesionTorneoRecord[];
+  resultadosHuerfanos: ResultadoRecord[];
+};
+
 type SudokuTournamentBoardDefinition = {
   index: number;
   seed: string;
@@ -1478,6 +1511,97 @@ export class TorneosService {
     });
   }
 
+  private sortTournamentSessions(
+    sessions: SesionTorneoRecord[],
+  ): SesionTorneoRecord[] {
+    return [...sessions].sort((a, b) => {
+      const leftStart = new Date(a.fechaInicio).getTime();
+      const rightStart = new Date(b.fechaInicio).getTime();
+      const safeLeftStart = Number.isFinite(leftStart) ? leftStart : 0;
+      const safeRightStart = Number.isFinite(rightStart) ? rightStart : 0;
+      return safeLeftStart - safeRightStart;
+    });
+  }
+
+  private resolveAuditDiagnosis(
+    sessions: SesionTorneoRecord[],
+    result: ResultadoRecord | null,
+  ): { estadoDiagnostico: string; detalleDiagnostico: string } {
+    if (result) {
+      return {
+        estadoDiagnostico: 'CON_RESULTADO',
+        detalleDiagnostico: 'Tiene resultado oficial en ranking.',
+      };
+    }
+
+    if (!sessions.length) {
+      return {
+        estadoDiagnostico: 'INSCRITO_SIN_SESION',
+        detalleDiagnostico: 'Esta inscrito, pero no hay sesion de torneo creada.',
+      };
+    }
+
+    const statuses = new Set(
+      sessions.map((session) => String(session.estado ?? '').trim().toUpperCase()),
+    );
+
+    if (statuses.has(this.SESSION_STATUS_FINALIZADA)) {
+      return {
+        estadoDiagnostico: 'SESION_FINALIZADA_SIN_RESULTADO',
+        detalleDiagnostico:
+          'Hay una sesion finalizada, pero no existe fila en ResultadosTorneo.',
+      };
+    }
+
+    if (statuses.has(this.SESSION_STATUS_INICIADA)) {
+      return {
+        estadoDiagnostico: 'SESION_INICIADA_SIN_RESULTADO',
+        detalleDiagnostico:
+          'El participante inicio el torneo, pero la sesion sigue abierta o no envio resultado.',
+      };
+    }
+
+    if (statuses.has(this.SESSION_STATUS_EXPIRADA)) {
+      return {
+        estadoDiagnostico: 'SESION_EXPIRADA_SIN_RESULTADO',
+        detalleDiagnostico:
+          'La sesion expiro. El flujo actual no crea resultado oficial para sesiones expiradas.',
+      };
+    }
+
+    if (statuses.has(this.SESSION_STATUS_ABANDONADA)) {
+      return {
+        estadoDiagnostico: 'SESION_ABANDONADA_SIN_RESULTADO',
+        detalleDiagnostico: 'La sesion fue marcada como abandonada.',
+      };
+    }
+
+    return {
+      estadoDiagnostico: 'SESION_SIN_RESULTADO',
+      detalleDiagnostico: 'Hay sesiones registradas, pero ninguna produjo resultado oficial.',
+    };
+  }
+
+  private getErrorMessage(error: unknown): string {
+    if (error instanceof Error) {
+      return error.message;
+    }
+    return String(error);
+  }
+
+  private async readAuditTableSafe<T>(
+    accessToken: string,
+    tableName: string,
+    filters: Record<string, string | number>,
+  ): Promise<{ rows: T[]; error: string | null }> {
+    try {
+      const rows = await this.roble.read<T>(accessToken, tableName, filters);
+      return { rows, error: null };
+    } catch (error) {
+      return { rows: [], error: this.getErrorMessage(error) };
+    }
+  }
+
   private async buscarSesionPorId(
     accessToken: string,
     torneoId: string,
@@ -2293,6 +2417,151 @@ export class TorneosService {
       { torneoId },
     );
     return this.attachUserNames(participantes, { accessToken });
+  }
+
+  async diagnosticarSesionesTorneo(
+    accessToken: string,
+    torneoId: string,
+    usuarioId: string,
+    userRole: string,
+  ): Promise<TorneoSessionAuditResponse> {
+    await this.getAuthenticatedReadableTournament(
+      accessToken,
+      torneoId,
+      usuarioId,
+      userRole,
+    );
+
+    const [
+      participantesResult,
+      sesionesResult,
+      resultadosResult,
+    ] = await Promise.all([
+      this.readAuditTableSafe<ParticipanteRecord>(
+        accessToken,
+        this.TABLE_PARTICIPANTES,
+        { torneoId },
+      ),
+      this.readAuditTableSafe<SesionTorneoRecord>(
+        accessToken,
+        this.TABLE_SESIONES,
+        { torneoId },
+      ),
+      this.readAuditTableSafe<ResultadoRecord>(
+        accessToken,
+        this.TABLE_RESULTADOS,
+        { torneoId },
+      ),
+    ]);
+
+    const participantes = participantesResult.rows;
+    const sesiones = sesionesResult.rows;
+    const resultados = resultadosResult.rows;
+    const errores = {
+      ...(participantesResult.error
+        ? { participantes: participantesResult.error }
+        : {}),
+      ...(sesionesResult.error ? { sesiones: sesionesResult.error } : {}),
+      ...(resultadosResult.error ? { resultados: resultadosResult.error } : {}),
+    };
+
+    const participantesByUser = new Map<string, ParticipanteRecord>();
+    for (const participante of participantes) {
+      const id = this.normalizeUserId(participante.usuarioId);
+      if (id && !participantesByUser.has(id)) {
+        participantesByUser.set(id, participante);
+      }
+    }
+
+    const sesionesByUser = new Map<string, SesionTorneoRecord[]>();
+    for (const session of sesiones) {
+      const id = this.normalizeUserId(session.usuarioId);
+      if (!id) continue;
+      const current = sesionesByUser.get(id) ?? [];
+      current.push(session);
+      sesionesByUser.set(id, current);
+    }
+
+    const bestResultByUser = new Map<string, ResultadoRecord>();
+    for (const result of this.sortRankingRows(resultados)) {
+      const id = this.normalizeUserId(result.usuarioId);
+      if (id && !bestResultByUser.has(id)) {
+        bestResultByUser.set(id, result);
+      }
+    }
+
+    const participantesAudit = Array.from(participantesByUser.values())
+      .map((participante) => {
+        const id = this.normalizeUserId(participante.usuarioId);
+        const userSessions = this.sortTournamentSessions(sesionesByUser.get(id) ?? []);
+        const result = bestResultByUser.get(id) ?? null;
+        const diagnosis = this.resolveAuditDiagnosis(userSessions, result);
+
+        return {
+          usuarioId: id,
+          usuarioNombre: participante.usuarioNombre ?? result?.usuarioNombre ?? null,
+          fechaUnion: participante.fechaUnion ?? null,
+          sesiones: userSessions,
+          resultado: result,
+          ...diagnosis,
+        };
+      })
+      .sort((left, right) => {
+        if (left.estadoDiagnostico !== right.estadoDiagnostico) {
+          return left.estadoDiagnostico.localeCompare(right.estadoDiagnostico);
+        }
+        return (left.usuarioNombre || left.usuarioId).localeCompare(
+          right.usuarioNombre || right.usuarioId,
+        );
+      });
+
+    const sesionesHuerfanas = this.sortTournamentSessions(
+      sesiones.filter(
+        (session) => !participantesByUser.has(this.normalizeUserId(session.usuarioId)),
+      ),
+    );
+    const resultadosHuerfanos = this.sortRankingRows(
+      resultados.filter(
+        (result) => !participantesByUser.has(this.normalizeUserId(result.usuarioId)),
+      ),
+    );
+
+    const rowsWithoutResult = participantesAudit.filter((row) => !row.resultado);
+
+    return {
+      torneoId,
+      generadoEn: new Date().toISOString(),
+      errores,
+      resumen: {
+        inscritos: participantesAudit.length,
+        resultados: resultados.length,
+        sesiones: sesiones.length,
+        conResultado: participantesAudit.length - rowsWithoutResult.length,
+        sinResultado: rowsWithoutResult.length,
+        sinSesion: participantesAudit.filter((row) => !row.sesiones.length).length,
+        conSesionIniciada: participantesAudit.filter((row) =>
+          row.sesiones.some((session) => session.estado === this.SESSION_STATUS_INICIADA),
+        ).length,
+        conSesionFinalizada: participantesAudit.filter((row) =>
+          row.sesiones.some(
+            (session) => session.estado === this.SESSION_STATUS_FINALIZADA,
+          ),
+        ).length,
+        conSesionExpirada: participantesAudit.filter((row) =>
+          row.sesiones.some((session) => session.estado === this.SESSION_STATUS_EXPIRADA),
+        ).length,
+        conSesionAbandonada: participantesAudit.filter((row) =>
+          row.sesiones.some(
+            (session) => session.estado === this.SESSION_STATUS_ABANDONADA,
+          ),
+        ).length,
+        sesionesHuerfanas: sesionesHuerfanas.length,
+        resultadosHuerfanos: resultadosHuerfanos.length,
+      },
+      participantes: participantesAudit,
+      sesionesHuerfanas,
+      resultadosHuerfanos,
+    };
   }
 
   async listarParticipantesPublico(

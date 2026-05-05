@@ -34,6 +34,7 @@ describe('TorneosController (e2e)', () => {
     crearTorneo: jest.fn(),
     unirseATorneo: jest.fn(),
     actualizarEstadoTorneo: jest.fn(),
+    diagnosticarSesionesTorneo: jest.fn(),
   };
   const bootstrapService = {
     ensureInitialized: jest.fn(),
@@ -239,6 +240,37 @@ describe('TorneosController (e2e)', () => {
     expect(response.body).toEqual({
       _id: 'torneo-1',
       estado: 'ACTIVO',
+    });
+  });
+
+  it('returns session diagnostics for authenticated users', async () => {
+    torneosService.diagnosticarSesionesTorneo.mockResolvedValue({
+      torneoId: 'torneo-1',
+      resumen: { inscritos: 33, resultados: 11 },
+      participantes: [],
+    });
+
+    const response = await request(app.getHttpServer())
+      .get('/api/torneos/torneo-1/sesiones/diagnostico')
+      .set('Authorization', 'Bearer token-test')
+      .expect(200);
+
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-test',
+      'user-1',
+      'Alice',
+      'alice@example.com',
+    );
+    expect(torneosService.diagnosticarSesionesTorneo).toHaveBeenCalledWith(
+      'token-test',
+      'torneo-1',
+      'user-1',
+      'player',
+    );
+    expect(response.body).toEqual({
+      torneoId: 'torneo-1',
+      resumen: { inscritos: 33, resultados: 11 },
+      participantes: [],
     });
   });
 });

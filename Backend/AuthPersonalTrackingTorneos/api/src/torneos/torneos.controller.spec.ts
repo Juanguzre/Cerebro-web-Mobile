@@ -15,10 +15,9 @@ describe('TorneosController', () => {
       | 'unirseATorneo'
       | 'actualizarEstadoTorneo'
       | 'listarParticipantes'
+      | 'diagnosticarSesionesTorneo'
       | 'obtenerRanking'
       | 'obtenerRankingPublico'
-      | 'obtenerBracketPvp'
-      | 'obtenerBracketPvpPublico'
     >
   >;
   let bootstrapService: jest.Mocked<
@@ -35,10 +34,9 @@ describe('TorneosController', () => {
       unirseATorneo: jest.fn(),
       actualizarEstadoTorneo: jest.fn(),
       listarParticipantes: jest.fn(),
+      diagnosticarSesionesTorneo: jest.fn(),
       obtenerRanking: jest.fn(),
       obtenerRankingPublico: jest.fn(),
-      obtenerBracketPvp: jest.fn(),
-      obtenerBracketPvpPublico: jest.fn(),
     };
 
     bootstrapService = {
@@ -205,16 +203,6 @@ describe('TorneosController', () => {
     expect(result).toEqual([{ usuarioId: 'user-1' }]);
   });
 
-  it('delegates public bracket without bootstrap', async () => {
-    service.obtenerBracketPvpPublico.mockResolvedValue({ rounds: [] } as never);
-
-    const result = await controller.bracketPublico('torneo-publico');
-
-    expect(bootstrapService.ensureInitialized).not.toHaveBeenCalled();
-    expect(service.obtenerBracketPvpPublico).toHaveBeenCalledWith('torneo-publico');
-    expect(result).toEqual({ rounds: [] });
-  });
-
   it('delegates authenticated participants with current user context', async () => {
     service.listarParticipantes.mockResolvedValue([{ usuarioId: 'user-1' }] as never);
 
@@ -275,34 +263,40 @@ describe('TorneosController', () => {
     expect(result).toEqual([{ usuarioId: 'user-1', puntaje: 50 }]);
   });
 
-  it('delegates authenticated bracket with current user context', async () => {
-    service.obtenerBracketPvp.mockResolvedValue({ rounds: [] } as never);
+  it('delegates session diagnostics with current user context', async () => {
+    service.diagnosticarSesionesTorneo.mockResolvedValue({
+      torneoId: 'torneo-finalizado',
+      resumen: { inscritos: 33, resultados: 11 },
+    } as never);
 
     const req = {
-      accessToken: 'token-bracket',
+      accessToken: 'token-diagnostic',
       robleUser: {
         sub: 'creator-1',
-        role: 'player',
+        role: 'admin',
         name: 'Creator',
         email: 'creator@example.com',
       },
     } as never;
 
-    const result = await controller.bracket(req, 'torneo-pvp');
+    const result = await controller.diagnosticoSesiones(req, 'torneo-finalizado');
 
     expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
-      'token-bracket',
+      'token-diagnostic',
       'creator-1',
       'Creator',
       'creator@example.com',
     );
-    expect(service.obtenerBracketPvp).toHaveBeenCalledWith(
-      'token-bracket',
-      'torneo-pvp',
+    expect(service.diagnosticarSesionesTorneo).toHaveBeenCalledWith(
+      'token-diagnostic',
+      'torneo-finalizado',
       'creator-1',
-      'player',
+      'admin',
     );
-    expect(result).toEqual({ rounds: [] });
+    expect(result).toEqual({
+      torneoId: 'torneo-finalizado',
+      resumen: { inscritos: 33, resultados: 11 },
+    });
   });
 
 });
