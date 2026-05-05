@@ -27,7 +27,7 @@ jobs:
                       cd /home/proyecto/Cerebro/
                       git pull origin release
                       git status
-                      export BUILDKIT_STEP_MAX_PARALLELISM=2
+                      export BUILDKIT_STEP_MAX_PARALLELISM=1
                       docker compose build cerebro-api
                       docker compose build backend-pvp
                       docker compose build backend-admin
