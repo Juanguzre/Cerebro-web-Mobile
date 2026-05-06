@@ -23,6 +23,7 @@ import {
   getHintLimit,
 } from '../lib/sudoku.js'
 import { apiClient } from '../services/apiClient.js'
+import { createPvpRealtimeClient, PVP_REALTIME_EVENTS } from '../services/pvpRealtime.js'
 
 const MATCH_FETCH_TIMEOUT_MS = 8000
 const UNDO_HISTORY_LIMIT = 200
@@ -60,6 +61,62 @@ function countResolvedCells(puzzle, boardState) {
   )
 }
 
+function normalizeElapsedSeconds(value) {
+  const normalized = Math.trunc(Number(value))
+  return Number.isFinite(normalized) && normalized >= 0 ? normalized : 0
+}
+
+function parsePvpMatchDateMs(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) return 0
+    return value >= 1e12 ? value : value * 1000
+  }
+
+  if (value instanceof Date) {
+    const timestamp = value.getTime()
+    return Number.isFinite(timestamp) ? timestamp : 0
+  }
+
+  const normalized = String(value || '').trim()
+  if (!normalized) return 0
+
+  const aspNetMatch = normalized.match(/^\/Date\((\d+)\)\/$/)
+  if (aspNetMatch) {
+    const timestamp = Number(aspNetMatch[1])
+    return Number.isFinite(timestamp) ? timestamp : 0
+  }
+
+  if (/^\d+$/.test(normalized)) {
+    const timestamp = Number(normalized)
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return 0
+    return timestamp >= 1e12 ? timestamp : timestamp * 1000
+  }
+
+  const withTimeSeparator = normalized.includes(' ') ? normalized.replace(' ', 'T') : normalized
+  const withExpandedTimezone = withTimeSeparator.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')
+  const trimmedFractions = withExpandedTimezone.replace(/\.(\d{3})\d+/, '.$1')
+  const hasExplicitTimezone = /(?:[zZ]|[+-]\d{2}:\d{2})$/.test(trimmedFractions)
+  const needsTimezone =
+    !hasExplicitTimezone &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(trimmedFractions)
+
+  const timestamp = Date.parse(needsTimezone ? `${trimmedFractions}-05:00` : trimmedFractions)
+  return Number.isFinite(timestamp) ? timestamp : 0
+}
+
+function getMatchElapsedSeconds(nextMatch, referenceMs = Date.now()) {
+  const startedAtMs = parsePvpMatchDateMs(nextMatch?.fechaInicio)
+  if (!startedAtMs) return null
+
+  const endedAtMs = parsePvpMatchDateMs(nextMatch?.fechaFin)
+  const shouldFreeze =
+    nextMatch?.estado === 'FINISHED' || nextMatch?.estado === 'FORFEIT'
+  const effectiveReferenceMs =
+    shouldFreeze && endedAtMs ? endedAtMs : referenceMs
+
+  return normalizeElapsedSeconds(Math.floor((effectiveReferenceMs - startedAtMs) / 1000))
+}
+
 function removeCandidateFromPeerNotes(notes, row, col, num) {
   for (let currentCol = 0; currentCol < 9; currentCol += 1) {
     if (currentCol !== col) notes[row][currentCol].delete(num)
@@ -92,7 +149,12 @@ function revalidateAllNotes(puzzle, board, notes) {
   }
 }
 
-function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
+function PvpMatchPageContent({
+  confirmedBoard,
+  onConfirmedBoardChange,
+  pendingLockedCells,
+  onPendingLockedCellsChange,
+}) {
   const navigate = useNavigate()
   const { matchId } = useParams()
   const [searchParams] = useSearchParams()
@@ -101,18 +163,31 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
 
   const [match, setMatch] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [submittingMove, setSubmittingMove] = useState(false)
+  const [pendingMoveCount, setPendingMoveCount] = useState(0)
+  const [realtimeConnected, setRealtimeConnected] = useState(false)
   const [forfeiting, setForfeiting] = useState(false)
   const [errorCount, setErrorCount] = useState(0)
-  const [clockNow, setClockNow] = useState(Date.now())
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [redirectScheduled, setRedirectScheduled] = useState(false)
   const [winnerModalOpen, setWinnerModalOpen] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
   const initializedBoardRef = useRef(false)
   const pollingInFlightRef = useRef(false)
   const selectedCellRef = useRef(null)
+  const boardRef = useRef([])
+  const confirmedBoardRef = useRef([])
+  const elapsedSecondsRef = useRef(0)
+  const pendingLockedCellsRef = useRef({})
+  const moveQueueRef = useRef([])
+  const moveProcessorInFlightRef = useRef(false)
   const opponentFinishedRef = useRef(false)
   const winnerModalShownRef = useRef(false)
+  const timerBaselineRef = useRef({
+    syncedAtMs: Date.now(),
+    elapsedSeconds: 0,
+    startedAtMs: 0,
+    finishedAtMs: 0,
+  })
   const undoHistoryRef = useRef([])
 
   const {
@@ -153,15 +228,160 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
   const difficultyKey = match?.difficultyKey || requestedDifficultyKey || ''
   const difficulty = difficultyKey ? getDifficultyByKey(difficultyKey) : null
   const hintLimit = difficulty ? getHintLimit(difficulty) : null
-  const webhookReceiverUrl = config.PVP_WEBHOOK_RECEIVER_URL
 
   useEffect(() => {
     selectedCellRef.current = selectedCell
   }, [selectedCell])
 
+  useEffect(() => {
+    boardRef.current = board
+  }, [board])
+
+  useEffect(() => {
+    confirmedBoardRef.current = confirmedBoard
+  }, [confirmedBoard])
+
+  useEffect(() => {
+    elapsedSecondsRef.current = elapsedSeconds
+  }, [elapsedSeconds])
+
+  useEffect(() => {
+    pendingLockedCellsRef.current = pendingLockedCells
+  }, [pendingLockedCells])
+
   function clearUndoHistory() {
     undoHistoryRef.current = []
     setCanUndo(false)
+  }
+
+  function getElapsedFromBaseline(referenceMs = Date.now()) {
+    const baseline = timerBaselineRef.current
+    const shouldAdvance = baseline.startedAtMs > 0 && baseline.finishedAtMs === 0
+    if (!shouldAdvance) return normalizeElapsedSeconds(baseline.elapsedSeconds)
+
+    const extraElapsedSeconds = normalizeElapsedSeconds(
+      Math.floor((referenceMs - baseline.syncedAtMs) / 1000),
+    )
+    return normalizeElapsedSeconds(baseline.elapsedSeconds + extraElapsedSeconds)
+  }
+
+  function syncElapsedTimer(nextMatch, referenceMs = Date.now()) {
+    const nextState = String(nextMatch?.estado || '').trim()
+    const nextStartedAtMs = parsePvpMatchDateMs(nextMatch?.fechaInicio)
+    const nextFinishedAtMs = parsePvpMatchDateMs(nextMatch?.fechaFin)
+    const currentStartedAtMs = Number(timerBaselineRef.current.startedAtMs) || 0
+    const currentElapsedSeconds = getElapsedFromBaseline(referenceMs)
+    const isActive = nextState === 'ACTIVE'
+    const isResolved = nextState === 'FINISHED' || nextState === 'FORFEIT'
+
+    let effectiveStartedAtMs = nextStartedAtMs
+    if (isActive && currentStartedAtMs > 0) {
+      if (!effectiveStartedAtMs) {
+        effectiveStartedAtMs = currentStartedAtMs
+      } else if (effectiveStartedAtMs > currentStartedAtMs + 1000) {
+        effectiveStartedAtMs = currentStartedAtMs
+      }
+    }
+
+    if (!effectiveStartedAtMs) {
+      const nextElapsedSeconds = nextState === 'WAITING' ? 0 : currentElapsedSeconds
+      timerBaselineRef.current = {
+        syncedAtMs: referenceMs,
+        elapsedSeconds: nextElapsedSeconds,
+        startedAtMs: currentStartedAtMs,
+        finishedAtMs: isResolved ? nextFinishedAtMs : 0,
+      }
+      if (elapsedSecondsRef.current !== nextElapsedSeconds) {
+        setElapsedSeconds(nextElapsedSeconds)
+      }
+      return
+    }
+
+    const computedElapsedSeconds =
+      getMatchElapsedSeconds(
+        {
+          ...nextMatch,
+          fechaInicio: effectiveStartedAtMs,
+        },
+        referenceMs,
+      ) ?? 0
+    const nextElapsedSeconds = isActive
+      ? Math.max(computedElapsedSeconds, currentElapsedSeconds)
+      : computedElapsedSeconds
+
+    timerBaselineRef.current = {
+      syncedAtMs: referenceMs,
+      elapsedSeconds: nextElapsedSeconds,
+      startedAtMs: effectiveStartedAtMs,
+      finishedAtMs: isResolved ? nextFinishedAtMs : 0,
+    }
+
+    if (elapsedSecondsRef.current !== nextElapsedSeconds) {
+      setElapsedSeconds(nextElapsedSeconds)
+    }
+  }
+
+  function buildCellKey(row, col) {
+    return `${row}-${col}`
+  }
+
+  function isPendingLockedCell(row, col) {
+    return Boolean(pendingLockedCellsRef.current[buildCellKey(row, col)])
+  }
+
+  function lockPendingCell(row, col) {
+    const cellKey = buildCellKey(row, col)
+    if (pendingLockedCellsRef.current[cellKey]) return
+
+    const next = {
+      ...pendingLockedCellsRef.current,
+      [cellKey]: true,
+    }
+    pendingLockedCellsRef.current = next
+    onPendingLockedCellsChange(next)
+  }
+
+  function unlockPendingCell(row, col) {
+    const cellKey = buildCellKey(row, col)
+    if (!pendingLockedCellsRef.current[cellKey]) return
+
+    const next = { ...pendingLockedCellsRef.current }
+    delete next[cellKey]
+    pendingLockedCellsRef.current = next
+    onPendingLockedCellsChange(next)
+  }
+
+  function hasQueuedMoveForCell(cellKey) {
+    return moveQueueRef.current.some((queuedMove) => queuedMove.cellKey === cellKey)
+  }
+
+  function hasPendingMovesNow() {
+    return moveQueueRef.current.length > 0 || moveProcessorInFlightRef.current
+  }
+
+  function refreshPendingMoveCount() {
+    const nextCount = moveQueueRef.current.length + (moveProcessorInFlightRef.current ? 1 : 0)
+    setPendingMoveCount(nextCount)
+  }
+
+  function discardQueuedMovesForCell(row, col) {
+    const cellKey = buildCellKey(row, col)
+    const nextQueue = moveQueueRef.current.filter((queuedMove) => queuedMove.cellKey !== cellKey)
+    if (nextQueue.length === moveQueueRef.current.length) return
+    moveQueueRef.current = nextQueue
+    refreshPendingMoveCount()
+  }
+
+  function updateLocalBoardCell(row, col, value) {
+    setBoard((currentBoard) => {
+      if (!currentBoard[row]?.length) return currentBoard
+      if (currentBoard[row][col] === value) return currentBoard
+
+      const nextBoard = currentBoard.map((line) => [...line])
+      nextBoard[row][col] = value
+      boardRef.current = nextBoard
+      return nextBoard
+    })
   }
 
   function captureUndoSnapshot() {
@@ -185,7 +405,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
   }
 
   function undoLastMove() {
-    if (!isActive || submittingMove || loading) return
+    if (!isActive || hasPendingMovesNow() || loading) return
 
     const previousSnapshot = undoHistoryRef.current[undoHistoryRef.current.length - 1]
     if (!previousSnapshot) {
@@ -250,28 +470,6 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
     }
   }
 
-  async function ensureWebhookSubscription() {
-    const subscriptions = await apiClient.getPvpWebhookSubscriptions(c2AccessToken)
-    const normalizedReceiver = webhookReceiverUrl.trim().replace(/\/+$/, '')
-    const desiredEvents = ['match.started', 'player.finished', 'match.finished', 'player.forfeit', 'match.forfeit']
-
-    const alreadySubscribed = (subscriptions || []).some((subscription) => {
-      const currentUrl = String(subscription?.url || '').trim().replace(/\/+$/, '')
-      const events = Array.isArray(subscription?.eventos) ? subscription.eventos : []
-      return currentUrl === normalizedReceiver && desiredEvents.every((eventName) => events.includes(eventName))
-    })
-
-    if (alreadySubscribed) return
-
-    await apiClient.subscribePvpWebhook(
-      {
-        url: normalizedReceiver,
-        eventos: desiredEvents,
-      },
-      c2AccessToken,
-    )
-  }
-
   function applyMatchState(nextMatch, updateBoard = false) {
     setMatch(nextMatch)
 
@@ -279,6 +477,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
       const matchDifficultyKey = nextMatch?.difficultyKey || requestedDifficultyKey || ''
       const generated = generatePvpBoard(nextMatch.seed, matchDifficultyKey)
       const nextBoard = nextMatch.myGame.boardState.map((row) => [...row])
+      boardRef.current = nextBoard
       const currentSelectedCell = selectedCellRef.current
       const shouldKeepCurrentSelection =
         currentSelectedCell &&
@@ -334,6 +533,126 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
     }
   }
 
+  async function syncMatchState(options = {}) {
+    if (pollingInFlightRef.current) return null
+
+    pollingInFlightRef.current = true
+    try {
+      return await fetchMatch(options)
+    } finally {
+      pollingInFlightRef.current = false
+    }
+  }
+
+  async function processQueuedMoves() {
+    if (moveProcessorInFlightRef.current) return
+
+    moveProcessorInFlightRef.current = true
+    refreshPendingMoveCount()
+
+    try {
+      while (moveQueueRef.current.length) {
+        const nextMove = moveQueueRef.current.shift()
+        refreshPendingMoveCount()
+
+        if (!nextMove) continue
+        if (confirmedBoardRef.current[nextMove.row]?.[nextMove.col] !== 0) {
+          unlockPendingCell(nextMove.row, nextMove.col)
+          continue
+        }
+
+        try {
+          const result = await apiClient.makePvpMove(
+            matchId,
+            {
+              row: nextMove.row,
+              col: nextMove.col,
+              value: nextMove.value,
+              esCorrecta: nextMove.esCorrecta,
+            },
+            c2AccessToken,
+          )
+
+          updateLocalMyGame((currentMyGame) => ({
+            ...currentMyGame,
+            score: typeof result?.myScore === 'number' ? result.myScore : currentMyGame.score ?? 0,
+            mistakes: typeof result?.myMistakes === 'number' ? result.myMistakes : currentMyGame.mistakes ?? 0,
+          }))
+
+          if (typeof result?.myMistakes === 'number') {
+            setErrorCount(result.myMistakes)
+          }
+
+          if (result?.esCorrecta) {
+            clearUndoHistory()
+            discardQueuedMovesForCell(nextMove.row, nextMove.col)
+            unlockPendingCell(nextMove.row, nextMove.col)
+            updateLocalBoardCell(nextMove.row, nextMove.col, nextMove.value)
+            onConfirmedBoardChange((currentBoard) => {
+              const nextBoard = currentBoard.map((line) => [...line])
+              if (!nextBoard[nextMove.row]) return currentBoard
+              nextBoard[nextMove.row][nextMove.col] = nextMove.value
+              confirmedBoardRef.current = nextBoard
+              return nextBoard
+            })
+            clearCellError(nextMove.row, nextMove.col)
+          } else {
+            unlockPendingCell(nextMove.row, nextMove.col)
+            const currentValue = boardRef.current[nextMove.row]?.[nextMove.col] ?? 0
+            if (currentValue === nextMove.value && !hasQueuedMoveForCell(nextMove.cellKey)) {
+              markCellError(nextMove.row, nextMove.col, true)
+            }
+          }
+
+          if (result?.matchTerminado) {
+            setStatus(
+              result?.ganadorId && myGame?.playerId && result.ganadorId === myGame.playerId
+                ? 'Completaste tu tablero primero.'
+                : 'La partida termino.',
+              Boolean(result?.ganadorId && myGame?.playerId && result.ganadorId === myGame.playerId),
+            )
+            void syncMatchState().catch((syncError) => {
+              console.warn('No se pudo sincronizar el estado final del match:', syncError)
+            })
+          } else if (moveQueueRef.current.length === 0) {
+            setStatus(result?.esCorrecta ? 'Movimiento correcto.' : 'Movimiento incorrecto.', Boolean(result?.esCorrecta))
+          }
+        } catch (error) {
+          const currentValue = boardRef.current[nextMove.row]?.[nextMove.col] ?? 0
+          const cellLocked = confirmedBoardRef.current[nextMove.row]?.[nextMove.col] !== 0
+          const staleReplacementQueued = hasQueuedMoveForCell(nextMove.cellKey)
+
+          unlockPendingCell(nextMove.row, nextMove.col)
+
+          if (!cellLocked && !staleReplacementQueued && currentValue === nextMove.value) {
+            updateLocalBoardCell(nextMove.row, nextMove.col, nextMove.previousValue)
+            clearCellError(nextMove.row, nextMove.col)
+          }
+
+          const errorMessage = error?.message || 'No se pudo registrar la jugada.'
+          setStatus(errorMessage)
+
+          if (
+            /no eres jugador|ya fue resuelta|no esta activo|terminaste tu partida|segundo jugador/i.test(
+              String(errorMessage),
+            )
+          ) {
+            void syncMatchState().catch(() => {})
+          }
+        }
+      }
+    } finally {
+      moveProcessorInFlightRef.current = false
+      refreshPendingMoveCount()
+    }
+  }
+
+  function enqueueMove(move) {
+    moveQueueRef.current.push(move)
+    refreshPendingMoveCount()
+    void processQueuedMoves()
+  }
+
   useEffect(() => {
     let mounted = true
     const controller = new AbortController()
@@ -343,18 +662,17 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
       if (shouldAutoJoin && !requestedInviteToken && !requestedTournamentId) {
         if (mounted) {
           setLoading(false)
-          setStatus('Este enlace de invitación no es válido.')
+          setStatus('Este enlace de invitaciÃ³n no es vÃ¡lido.')
         }
         return
       }
 
       try {
         setLoading(true)
-        await ensureWebhookSubscription()
         if (shouldAutoJoin) {
           if (requestedTournamentId) {
             if (!c1AccessToken) {
-              throw new Error('No hay sesión principal disponible para unirse a este match.')
+              throw new Error('No hay sesiÃ³n principal disponible para unirse a este match.')
             }
             await ensureTournamentJoined(requestedTournamentId)
             await apiClient.joinPvpMatch(
@@ -395,7 +713,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
             setStatus(
               joinedMatch.estado === 'ACTIVE'
                 ? 'Partida activa. Ya puedes comenzar a jugar.'
-                : 'Rival unido. Esperando sincronización del match.',
+                : 'Rival unido. Preparando partida...',
               true,
             )
             return
@@ -423,33 +741,148 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
   useEffect(() => {
     if (!matchId || !c2AccessToken) return undefined
 
-    const pollingIntervalMs = match?.estado === 'ACTIVE' ? 1000 : 3000
+    const socket = createPvpRealtimeClient(c2AccessToken)
 
+    function matchesCurrentMatch(payload = {}) {
+      return String(payload?.matchId || '') === String(matchId)
+    }
+
+    function refreshFromRealtime(statusMessage) {
+      const nextStatusMessage =
+        typeof statusMessage === 'function' ? statusMessage() : statusMessage
+      if (nextStatusMessage) {
+        setStatus(nextStatusMessage, true)
+      }
+
+      syncMatchState().catch((error) => {
+        console.warn('No se pudo sincronizar el match despues de un evento en tiempo real:', error)
+      })
+    }
+
+    function handleMatchStarted(payload = {}) {
+      if (!matchesCurrentMatch(payload)) return
+
+      setMatch((current) => {
+        if (!current) return current
+
+        const nextPlayerIds = Array.isArray(payload?.jugadores)
+          ? payload.jugadores.map((playerId) => String(playerId || '').trim()).filter(Boolean)
+          : []
+        const myPlayerId = String(current.myGame?.playerId || currentUserId || '').trim()
+        const opponentPlayerId =
+          nextPlayerIds.find((playerId) => playerId && playerId !== myPlayerId) ||
+          current.opponent?.playerId ||
+          current.jugador2Id ||
+          null
+        const startedAt =
+          String(payload?.startedAt || current.fechaInicio || '').trim() || new Date().toISOString()
+
+        return {
+          ...current,
+          estado: 'ACTIVE',
+          fechaInicio: startedAt,
+          jugador2Id: opponentPlayerId,
+        }
+      })
+
+      refreshFromRealtime('Rival unido. La partida esta lista.')
+    }
+
+    function handlePlayerFinished(payload = {}) {
+      if (!matchesCurrentMatch(payload) || payload?.playerId === currentUserId) return
+      refreshFromRealtime('Tu rival termino su tablero.')
+    }
+
+    function handleMatchFinished(payload = {}) {
+      if (!matchesCurrentMatch(payload)) return
+      refreshFromRealtime()
+    }
+
+    function handleMatchForfeit(payload = {}) {
+      if (!matchesCurrentMatch(payload)) return
+      setMatch((current) => {
+        if (!current) return current
+
+        const myPlayerId = current.myGame?.playerId || currentUserId
+        const winnerId = String(payload?.ganadorId || '').trim() || current.ganadorId || null
+        const winnerDisplayName =
+          winnerId && winnerId === myPlayerId
+            ? current.myDisplayName || currentUserDisplayName || 'Jugador'
+            : current.opponent?.displayName || current.winnerDisplayName || 'Rival'
+
+        return {
+          ...current,
+          estado: 'FORFEIT',
+          ganadorId: winnerId,
+          winnerDisplayName,
+        }
+      })
+
+      refreshFromRealtime(
+        payload?.playerId === currentUserId
+          ? 'Abandonaste la partida. Cerrando match...'
+          : 'Tu rival abandono la partida. Cerrando match...',
+      )
+    }
+
+    function handleConnect() {
+      setRealtimeConnected(true)
+      syncMatchState().catch((error) => {
+        console.warn('No se pudo sincronizar el match al conectar tiempo real:', error)
+      })
+    }
+
+    function handleDisconnect() {
+      setRealtimeConnected(false)
+    }
+
+    function handleConnectError(error) {
+      setRealtimeConnected(false)
+      console.warn('No se pudo conectar el canal PvP en tiempo real:', error)
+    }
+
+    socket.on('connect', handleConnect)
+    socket.on('disconnect', handleDisconnect)
+    socket.on(PVP_REALTIME_EVENTS.MATCH_STARTED, handleMatchStarted)
+    socket.on(PVP_REALTIME_EVENTS.PLAYER_FINISHED, handlePlayerFinished)
+    socket.on(PVP_REALTIME_EVENTS.MATCH_FINISHED, handleMatchFinished)
+    socket.on(PVP_REALTIME_EVENTS.MATCH_FORFEIT, handleMatchForfeit)
+    socket.on('connect_error', handleConnectError)
+    socket.connect()
+
+    return () => {
+      socket.off('connect', handleConnect)
+      socket.off('disconnect', handleDisconnect)
+      socket.off(PVP_REALTIME_EVENTS.MATCH_STARTED, handleMatchStarted)
+      socket.off(PVP_REALTIME_EVENTS.PLAYER_FINISHED, handlePlayerFinished)
+      socket.off(PVP_REALTIME_EVENTS.MATCH_FINISHED, handleMatchFinished)
+      socket.off(PVP_REALTIME_EVENTS.MATCH_FORFEIT, handleMatchForfeit)
+      socket.off('connect_error', handleConnectError)
+      socket.disconnect()
+    }
+  }, [c2AccessToken, currentUserId, matchId])
+
+  useEffect(() => {
+    if (!matchId || !c2AccessToken) return undefined
+
+    const shouldPollForSafety = !realtimeConnected || match?.estado === 'WAITING'
+    if (!shouldPollForSafety) return undefined
+
+    const intervalMs = match?.estado === 'WAITING' ? 1000 : 3000
     const interval = window.setInterval(() => {
-      if (pollingInFlightRef.current) return
-      pollingInFlightRef.current = true
-      fetchMatch()
-        .catch(() => {})
-        .finally(() => {
-          pollingInFlightRef.current = false
-        })
-    }, pollingIntervalMs)
+      syncMatchState().catch(() => {})
+    }, intervalMs)
 
     return () => window.clearInterval(interval)
-  }, [c2AccessToken, match?.estado, matchId])
+  }, [c2AccessToken, match?.estado, matchId, realtimeConnected])
 
   useEffect(() => {
     if (!matchId || !c2AccessToken) return undefined
 
     function refetchOnResume() {
-      if (document.visibilityState === 'hidden' || pollingInFlightRef.current) return
+      if (document.visibilityState === 'hidden') return
 
-      pollingInFlightRef.current = true
-      fetchMatch()
-        .catch(() => {})
-        .finally(() => {
-          pollingInFlightRef.current = false
-        })
+      syncMatchState().catch(() => {})
     }
 
     function handleVisibilityChange() {
@@ -468,28 +901,37 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
   }, [c2AccessToken, matchId])
 
   useEffect(() => {
+    syncElapsedTimer(match)
+  }, [match?.estado, match?.fechaInicio, match?.fechaFin, matchId])
+
+  useEffect(() => {
+    if (match?.estado !== 'ACTIVE') return undefined
+
     const interval = window.setInterval(() => {
-      setClockNow(Date.now())
+      const now = Date.now()
+      const extraElapsedSeconds = normalizeElapsedSeconds(
+        Math.floor((now - timerBaselineRef.current.syncedAtMs) / 1000),
+      )
+      setElapsedSeconds(timerBaselineRef.current.elapsedSeconds + extraElapsedSeconds)
     }, 1000)
 
     return () => window.clearInterval(interval)
-  }, [])
+  }, [match?.estado, matchId])
 
   const myGame = match?.myGame || null
   const opponent = match?.opponent || null
   const myDisplayName = String(match?.myDisplayName || currentUserDisplayName || 'Jugador').trim() || 'Jugador'
   const opponentDisplayName = String(opponent?.displayName || 'Rival').trim() || 'Rival'
+  const winnerIsMyGame = Boolean(match?.ganadorId && myGame?.playerId && match.ganadorId === myGame.playerId)
   const winnerDisplayName =
-    String(
-      match?.winnerDisplayName ||
-        (match?.ganadorId && match.ganadorId === currentUserId ? myDisplayName : opponentDisplayName) ||
-        'Jugador',
-    ).trim() || 'Jugador'
-  const iAmWinner = Boolean(match?.ganadorId && currentUserId && match.ganadorId === currentUserId)
-  const startedAt = match?.fechaInicio ? new Date(match.fechaInicio).getTime() : null
-  const elapsedSeconds = startedAt ? Math.floor((clockNow - startedAt) / 1000) : 0
+    String(match?.winnerDisplayName || (winnerIsMyGame ? myDisplayName : opponentDisplayName) || 'Jugador').trim() ||
+    'Jugador'
+  const iAmWinner = winnerIsMyGame
   const isWaiting = match?.estado === 'WAITING'
   const isActive = match?.estado === 'ACTIVE'
+  const isFinished = match?.estado === 'FINISHED'
+  const isForfeit = match?.estado === 'FORFEIT'
+  const hasResolvedOutcome = isFinished || isForfeit
 
   useLiveHeartbeat(
     {
@@ -505,13 +947,28 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
   useEffect(() => {
     winnerModalShownRef.current = false
     setWinnerModalOpen(false)
+    moveQueueRef.current = []
+    moveProcessorInFlightRef.current = false
+    pendingLockedCellsRef.current = {}
+    setPendingMoveCount(0)
+    onPendingLockedCellsChange({})
     clearUndoHistory()
-  }, [matchId])
+  }, [matchId, onPendingLockedCellsChange])
 
   useEffect(() => {
     if (!match || redirectScheduled) return
     if (match.estado === 'FORFEIT') {
-      scheduleHomeRedirect('La partida terminó por abandono. Volviendo al inicio...', 250)
+      if (!match.ganadorId) return
+      if (winnerModalShownRef.current) return
+
+      winnerModalShownRef.current = true
+      if (iAmWinner) {
+        setWinnerModalOpen(true)
+        setStatus('Tu rival abandono la partida. Ganaste por abandono.', true)
+        return
+      }
+
+      scheduleHomeRedirect('Abandonaste la partida. Volviendo al inicio...', 250)
       return
     }
     if (match.estado !== 'FINISHED' || winnerModalShownRef.current) return
@@ -534,7 +991,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
     if (opponentFinishedRef.current) return
 
     opponentFinishedRef.current = true
-    setStatus('Tu rival termino su tablero. Cerrando la partida...', true)
+    setStatus('Tu rival termino su tablero.', true)
   }, [match?.estado, opponent?.finished, setStatus])
 
   function handleCloseWinnerModal() {
@@ -544,7 +1001,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
 
   async function handleCopyJoinCode() {
     if (!joinCode) {
-      setStatus('Todavía no hay un código disponible para compartir.')
+      setStatus('Todavia no hay un c\u00f3digo disponible para compartir.')
       return
     }
 
@@ -552,14 +1009,18 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
       await navigator.clipboard.writeText(joinCode)
       setStatus('Codigo PvP copiado al portapapeles.', true)
     } catch {
-      setStatus('No se pudo copiar el código. Compártelo manualmente.')
+      setStatus('No se pudo copiar el c\u00f3digo. Compartelo manualmente.')
     }
   }
 
   async function applyValue(num, asNote = false) {
-    if (!match || match.estado !== 'ACTIVE' || submittingMove) return
+    if (!match || match.estado !== 'ACTIVE') return
     if (!selectedCell) {
       setStatus('Selecciona una celda editable antes de jugar.')
+      return
+    }
+    if (isPendingLockedCell(selectedCell.row, selectedCell.col)) {
+      setStatus('Espera un instante antes de volver a editar esa celda.')
       return
     }
     if (asNote) {
@@ -577,16 +1038,19 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
       setStatus('No puedes modificar una celda fija.')
       return
     }
-    if (confirmedBoard[row]?.[col] !== 0) {
+    if (confirmedBoardRef.current[row]?.[col] !== 0) {
       setStatus('Esa celda ya fue resuelta por ti.')
       return
     }
+    if (previousValue === num) return
 
     const snapshot = captureUndoSnapshot()
+    pushUndoSnapshot(snapshot)
     const expectedCorrectness = solution[row]?.[col] === num
     const nextBoard = board.map((line) => [...line])
     nextBoard[row][col] = num
 
+    boardRef.current = nextBoard
     setBoard(nextBoard)
     clearCellError(row, col)
     setNotes((currentNotes) => {
@@ -601,63 +1065,18 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
     if (!expectedCorrectness) {
       markCellError(row, col, true)
     }
-
-    setSubmittingMove(true)
-    try {
-      const result = await apiClient.makePvpMove(
-        matchId,
-        { row, col, value: num, esCorrecta: expectedCorrectness },
-        c2AccessToken,
-      )
-      updateLocalMyGame((currentMyGame) => ({
-        ...currentMyGame,
-        score: typeof result?.myScore === 'number' ? result.myScore : currentMyGame.score ?? 0,
-        mistakes: typeof result?.myMistakes === 'number' ? result.myMistakes : currentMyGame.mistakes ?? 0,
-      }))
-      if (typeof result?.myMistakes === 'number') {
-        setErrorCount(result.myMistakes)
-      }
-
-      if (result?.esCorrecta) {
-        clearUndoHistory()
-        onConfirmedBoardChange((currentBoard) => {
-          const nextBoard = currentBoard.map((line) => [...line])
-          nextBoard[row][col] = num
-          return nextBoard
-        })
-        clearCellError(row, col)
-      } else {
-        pushUndoSnapshot(snapshot)
-        markCellError(row, col, true)
-      }
-
-      if (result?.matchTerminado) {
-        setStatus(
-          result?.ganadorId === currentUserId
-            ? 'Completaste tu tablero primero. Confirmando victoria...'
-            : 'La partida terminó. Confirmando resultado final...',
-          result?.ganadorId === currentUserId,
-        )
-      } else {
-        setStatus(result?.esCorrecta ? 'Movimiento correcto.' : 'Movimiento incorrecto.', Boolean(result?.esCorrecta))
-      }
-
-      try {
-        await fetchMatch()
-      } catch (syncError) {
-        console.warn('No se pudo refrescar el estado del match despues de la jugada:', syncError)
-      }
-    } catch (error) {
-      setBoard((currentBoard) => {
-        const nextBoard = currentBoard.map((line) => [...line])
-        nextBoard[row][col] = previousValue
-        return nextBoard
-      })
-      clearCellError(row, col)
-      setStatus(error.message || 'No se pudo registrar la jugada.')
-    } finally {
-      setSubmittingMove(false)
+    if (expectedCorrectness) {
+      lockPendingCell(row, col)
     }
+
+    enqueueMove({
+      cellKey: buildCellKey(row, col),
+      row,
+      col,
+      value: num,
+      esCorrecta: expectedCorrectness,
+      previousValue,
+    })
   }
 
   async function handleForfeit() {
@@ -666,7 +1085,22 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
     setForfeiting(true)
     try {
       await apiClient.forfeitPvpMatch(matchId, c2AccessToken)
-      setMatch((current) => (current ? { ...current, estado: 'FORFEIT' } : current))
+      setMatch((current) => {
+        if (!current) return current
+
+        const myPlayerId = current.myGame?.playerId || currentUserId
+        const opponentPlayerId =
+          current.opponent?.playerId ||
+          (current.jugador1Id === myPlayerId ? current.jugador2Id : current.jugador1Id) ||
+          null
+
+        return {
+          ...current,
+          estado: 'FORFEIT',
+          ganadorId: opponentPlayerId,
+          winnerDisplayName: current.opponent?.displayName || current.winnerDisplayName || 'Rival',
+        }
+      })
     } catch (error) {
       setStatus(error.message || 'No se pudo abandonar la partida.')
     } finally {
@@ -675,7 +1109,12 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
   }
 
   function handleClearCell() {
+    if (hasPendingMovesNow()) return
     if (!selectedCell) return
+    if (isPendingLockedCell(selectedCell.row, selectedCell.col)) {
+      setStatus('Espera un instante antes de volver a editar esa celda.')
+      return
+    }
     const snapshot = captureUndoSnapshot()
     const didClear = clearSelectedCell()
     if (didClear) {
@@ -685,7 +1124,11 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
   }
 
   function handleClearNotes() {
-    if (!selectedCell || !isActive || submittingMove || loading) return false
+    if (!selectedCell || !isActive || loading) return false
+    if (isPendingLockedCell(selectedCell.row, selectedCell.col)) {
+      setStatus('Espera un instante antes de volver a editar esa celda.')
+      return false
+    }
 
     const { row, col } = selectedCell
     if (puzzle[row]?.[col] !== 0) return false
@@ -708,12 +1151,12 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
 
   function handleHintUnavailable() {
     if (!difficulty) {
-      setStatus('Las pistas no están disponibles en PvP.')
+      setStatus('Las pistas no estÃ¡n disponibles en PvP.')
       return
     }
 
     setStatus(
-      `Las pistas no están disponibles en PvP. En single player, ${difficulty.label} permite ${hintLimit} pista(s).`,
+      `Las pistas no estÃ¡n disponibles en PvP. En single player, ${difficulty.label} permite ${hintLimit} pista(s).`,
     )
   }
   const editableCellCount = useMemo(() => countEditableCells(puzzle), [puzzle])
@@ -724,6 +1167,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
     return Math.max(serverResolved, localResolvedCellCount)
   }, [localResolvedCellCount, myGame?.correctCells])
   const progressPercentage = editableCellCount > 0 ? Math.round((resolvedCellCount / editableCellCount) * 100) : 0
+  const hasPendingMoves = pendingMoveCount > 0
 
   useSudokuKeyboardControls({
     board,
@@ -731,7 +1175,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
     selectedCell,
     setSelectedCell,
     noteMode,
-    isEnabled: isActive && !submittingMove && !loading,
+    isEnabled: isActive && !loading,
     onUndo: undoLastMove,
     onToggleNoteMode: () => setNoteMode((current) => !current),
     onApplyValue: applyValue,
@@ -766,7 +1210,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
 
             <div className="sudoku-top-right">
               <span className="timer-display">{formatSudokuTime(elapsedSeconds)}</span>
-              {match?.estado === 'FINISHED' ? <span className="stat-chip">{winnerDisplayName} gano</span> : null}
+              {hasResolvedOutcome ? <span className="stat-chip">{winnerDisplayName} gano</span> : null}
               <button className="btn btn-new-game" type="button" disabled={!isActive || forfeiting} onClick={handleForfeit}>
                 {forfeiting ? 'Abandonando...' : 'Abandonar'}
               </button>
@@ -778,9 +1222,9 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
               <h2>Esperando rival</h2>
               {!tournamentId ? (
                 <>
-                  <p>Comparte este código para que otro jugador lo escriba en su página PvP.</p>
+                  <p>{'Comparte este c\u00f3digo para que otro jugador lo escriba en su pagina PvP.'}</p>
                   <p>
-                    Tablero configurado en {difficulty?.label || 'dificultad clásica'}.
+                    Tablero configurado en {difficulty?.label || 'dificultad clÃ¡sica'}.
                     {difficulty ? ` En single player permite ${hintLimit} pista(s).` : ''}
                   </p>
                   <div className="pvp-code-box" aria-live="polite">
@@ -789,7 +1233,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
                   </div>
                   <div className="controls">
                     <button className="btn primary" type="button" onClick={handleCopyJoinCode}>
-                      Copiar código
+                      {'Copiar c\u00f3digo'}
                     </button>
                   </div>
                 </>
@@ -797,7 +1241,7 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
                 <>
                   <p>La partida pertenece a un torneo. Espera a que el rival entre desde el flujo del torneo.</p>
                   <p>
-                    Tablero configurado en {difficulty?.label || 'dificultad clásica'}.
+                    Tablero configurado en {difficulty?.label || 'dificultad clÃ¡sica'}.
                     {difficulty ? ` En single player permite ${hintLimit} pista(s).` : ''}
                   </p>
                 </>
@@ -805,8 +1249,8 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
             </div>
           ) : !match ? (
             <div className="pvp-waiting-card">
-              <h2>Sincronizando match</h2>
-              <p>Estamos esperando confirmar tu acceso a la partida.</p>
+              <h2>Cargando partida</h2>
+              <p>Estamos preparando tu acceso a la partida.</p>
             </div>
           ) : (
             <div className="sudoku-main">
@@ -820,10 +1264,10 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
                 hintCount={0}
                 getNumberHidden={(num) => correctCounts[num] >= 9}
                 getNumberDisabled={(num) => correctCounts[num] >= 9}
-                keypadDisabled={!isActive || submittingMove}
-                undoDisabled={!isActive || submittingMove || loading || !canUndo}
-                clearDisabled={!isActive || submittingMove}
-                noteDisabled={!isActive || submittingMove}
+                keypadDisabled={!isActive || loading}
+                undoDisabled={!isActive || loading || !canUndo || hasPendingMoves}
+                clearDisabled={!isActive || loading || hasPendingMoves}
+                noteDisabled={!isActive || loading}
                 showUndo
                 onApplyValue={(num) => applyValue(num, noteMode)}
                 onUndo={undoLastMove}
@@ -835,11 +1279,15 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
                 <div className="pvp-opponent-card">
                   <h3>Rival</h3>
                   <p>
-                    {match?.estado === 'FINISHED'
-                      ? `${winnerDisplayName} gano la partida al completar primero el tablero.`
-                      : opponent?.finished
-                        ? 'Tu rival ya termino su tablero. Estamos cerrando la partida.'
-                        : 'Recibiras un aviso cuando tu rival termine.'}
+                    {isForfeit
+                      ? iAmWinner
+                        ? 'Ganaste por abandono. Tu rival salio de la partida.'
+                        : 'Abandonaste la partida.'
+                      : isFinished
+                        ? `${winnerDisplayName} gano la partida al completar primero el tablero.`
+                        : opponent?.finished
+                          ? 'Tu rival ya termino su tablero. Estamos cerrando la partida.'
+                          : 'Recibiras un aviso cuando tu rival termine.'}
                   </p>
                 </div>
               </SudokuControlsPanel>
@@ -863,18 +1311,24 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
         </div>
       </section>
 
-      {winnerModalOpen && match?.estado === 'FINISHED' ? (
+      {winnerModalOpen && hasResolvedOutcome ? (
         <div className="sudoku-pause-overlay" role="alertdialog" aria-modal="true" aria-labelledby="pvp-finish-title">
           <div className="sudoku-pause-card sudoku-completion-card pvp-finish-card">
-            <p className="section-kicker">{iAmWinner ? 'Victoria PvP' : 'Partida terminada'}</p>
+            <p className="section-kicker">
+              {isForfeit ? (iAmWinner ? 'Victoria por abandono' : 'Partida abandonada') : iAmWinner ? 'Victoria PvP' : 'Partida terminada'}
+            </p>
             <h3 id="pvp-finish-title" className="sudoku-pause-title">
-              {iAmWinner ? 'Ganaste el match' : 'Tenemos un ganador'}
+              {isForfeit ? (iAmWinner ? 'Ganaste por abandono' : 'Partida abandonada') : iAmWinner ? 'Ganaste el match' : 'Tenemos un ganador'}
             </h3>
             <p className="pvp-finish-winner">{winnerDisplayName}</p>
             <p className="sudoku-pause-text">
-              {iAmWinner
-                ? 'Completaste tu tablero antes que tu rival y cerraste la partida.'
-                : `${winnerDisplayName} completo el tablero primero y se llevo la victoria.`}
+              {isForfeit
+                ? iAmWinner
+                  ? 'Tu rival abandono la partida y se te otorgo la victoria.'
+                  : `${winnerDisplayName} recibio la victoria tras tu abandono.`
+                : iAmWinner
+                  ? 'Completaste tu tablero antes que tu rival y cerraste la partida.'
+                  : `${winnerDisplayName} completo el tablero primero y se llevo la victoria.`}
             </p>
             <p className="pvp-finish-meta">
               Tu puntaje: {myGame?.score ?? 0} | Puntaje rival: {opponent?.score ?? 0}
@@ -891,6 +1345,11 @@ function PvpMatchPageContent({ confirmedBoard, onConfirmedBoardChange }) {
 
 function PvpMatchPage() {
   const [confirmedBoard, setConfirmedBoard] = useState([])
+  const [pendingLockedCells, setPendingLockedCells] = useState({})
+
+  function buildCellKey(row, col) {
+    return `${row}-${col}`
+  }
 
   function getEditableState({ row, col, puzzle }) {
     if (puzzle[row]?.[col] !== 0) {
@@ -899,13 +1358,21 @@ function PvpMatchPage() {
     if (confirmedBoard[row]?.[col] !== 0) {
       return { editable: false, message: 'Esa celda ya fue resuelta por ti.' }
     }
+    if (pendingLockedCells[buildCellKey(row, col)]) {
+      return { editable: false, message: 'Espera un instante antes de volver a editar esa celda.' }
+    }
 
     return { editable: true, message: '' }
   }
 
   return (
     <SudokuGameProvider errorMode="tracked" getEditableState={getEditableState}>
-      <PvpMatchPageContent confirmedBoard={confirmedBoard} onConfirmedBoardChange={setConfirmedBoard} />
+      <PvpMatchPageContent
+        confirmedBoard={confirmedBoard}
+        onConfirmedBoardChange={setConfirmedBoard}
+        pendingLockedCells={pendingLockedCells}
+        onPendingLockedCellsChange={setPendingLockedCells}
+      />
     </SudokuGameProvider>
   )
 }
