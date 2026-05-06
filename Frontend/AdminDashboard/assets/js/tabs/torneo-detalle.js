@@ -440,6 +440,18 @@ function formatDateAsLocalDateTime(date) {
   return `${y}-${m}-${d}T${h}:${min}`;
 }
 
+function buildTournamentInviteLink(tournamentId, codigoAcceso = "") {
+  const normalizedTournamentId = String(tournamentId || "").trim();
+  if (!normalizedTournamentId) return "";
+
+  const inviteUrl = new URL(`/torneos/${normalizedTournamentId}`, window.location.origin);
+  const normalizedCode = String(codigoAcceso || "").trim();
+  if (normalizedCode) {
+    inviteUrl.searchParams.set("codigo", normalizedCode);
+  }
+  return inviteUrl.toString();
+}
+
 function fromDateTimeLocal(value, options = {}) {
   const raw = String(value || "").trim();
   if (!raw) return undefined;
@@ -756,23 +768,28 @@ function setAccessCodeUi() {
   const esPublico = Boolean(byId("esPublico")?.checked);
   const codigoInput = byId("codigoAcceso");
   const copyBtn = byId("copyCodigoBtn");
+  const copyInviteBtn = byId("copyInviteBtn");
   const hint = byId("codigoAccesoHint");
-  if (!codigoInput || !copyBtn || !hint) return;
+  if (!codigoInput || !copyBtn || !copyInviteBtn || !hint) return;
 
   const codigo = String(codigoInput.value || "").trim();
   if (esPublico) {
     copyBtn.disabled = true;
+    copyInviteBtn.disabled = true;
     hint.textContent = "No aplica para torneos publicos.";
     return;
   }
 
   if (codigo) {
     copyBtn.disabled = false;
-    hint.textContent = "Comparte este codigo para permitir acceso al torneo privado.";
+    copyInviteBtn.disabled = !String(torneoId || "").trim();
+    hint.textContent =
+      "Comparte preferiblemente la invitacion. El codigo tambien sirve desde el panel de torneos.";
     return;
   }
 
   copyBtn.disabled = true;
+  copyInviteBtn.disabled = true;
   hint.textContent = isCreateMode
     ? "Se generara automaticamente al crear el torneo privado."
     : "No hay codigo disponible aun. Guarda cambios para generar uno.";
@@ -816,6 +833,40 @@ async function onCopyCodigoAcceso() {
     setStatus("Codigo de acceso copiado al portapapeles.");
   } catch {
     setStatus("No se pudo copiar automaticamente. Copialo manualmente.");
+  }
+}
+
+async function onCopyInviteLink() {
+  const esPublico = Boolean(byId("esPublico")?.checked);
+  if (esPublico) {
+    setStatus("El torneo es publico, no necesita invitacion privada.");
+    return;
+  }
+
+  const normalizedTournamentId = String(torneoId || "").trim();
+  if (!normalizedTournamentId) {
+    setStatus("Guarda el torneo primero para generar una invitacion.");
+    return;
+  }
+
+  const codigo = String(byId("codigoAcceso")?.value || "").trim();
+  if (!codigo) {
+    setStatus("No hay codigo de acceso disponible para construir la invitacion.");
+    return;
+  }
+
+  const inviteLink = buildTournamentInviteLink(normalizedTournamentId, codigo);
+  if (!inviteLink) {
+    setStatus("No se pudo construir la invitacion del torneo.");
+    return;
+  }
+
+  try {
+    const copied = await copyTextToClipboard(inviteLink);
+    if (!copied) throw new Error("No se pudo copiar");
+    setStatus("Invitacion copiada al portapapeles.");
+  } catch {
+    setStatus("No se pudo copiar automaticamente. Copiala manualmente.");
   }
 }
 
@@ -1210,6 +1261,7 @@ window.addEventListener("load", () => {
   const addExtraRuleBtn = byId("addExtraRuleBtn");
   const cfgPermitirEmpates = byId("cfgPermitirEmpates");
   const copyCodigoBtn = byId("copyCodigoBtn");
+  const copyInviteBtn = byId("copyInviteBtn");
   const esPublico = byId("esPublico");
   const tipoInput = byId("tipo");
   const fechaInicioInput = byId("fechaInicio");
@@ -1226,6 +1278,7 @@ window.addEventListener("load", () => {
     });
   }
   if (copyCodigoBtn) copyCodigoBtn.addEventListener("click", onCopyCodigoAcceso);
+  if (copyInviteBtn) copyInviteBtn.addEventListener("click", onCopyInviteLink);
   if (esPublico) esPublico.addEventListener("change", setAccessCodeUi);
   if (tipoInput) tipoInput.addEventListener("change", onTournamentTypeChange);
   if (fechaInicioInput) {

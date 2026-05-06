@@ -421,6 +421,15 @@ export const apiClient = {
     })
   },
 
+  resolveTournamentByAccessCode(payload, accessToken) {
+    return request('torneos/resolver-codigo', {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    })
+  },
+
   getPublicTournament(tournamentId) {
     return request(`torneos/public/${tournamentId}`, {
       method: 'GET',

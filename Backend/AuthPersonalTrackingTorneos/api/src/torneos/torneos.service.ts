@@ -296,6 +296,18 @@ export class TorneosService {
     return this.isPlainObject(torneo.configuracion) ? torneo.configuracion : {};
   }
 
+  private sanitizeTournamentConfigForViewer(
+    torneo: Pick<TorneoRecord, 'configuracion'>,
+  ): Record<string, unknown> | null {
+    if (!this.isPlainObject(torneo.configuracion)) {
+      return torneo.configuracion ?? null;
+    }
+
+    const sanitizedConfig = { ...torneo.configuracion };
+    delete sanitizedConfig[this.PVP_BRACKET_SNAPSHOT_KEY];
+    return sanitizedConfig;
+  }
+
   private resolvePositiveLimit(value: unknown): number | null {
     const parsed = this.toSafeInteger(value);
     if (parsed === null || parsed <= 0) {
@@ -667,6 +679,35 @@ export class TorneosService {
     return participantes.length;
   }
 
+  private getPvpBracketSizeForTournament(
+    torneo: Pick<TorneoRecord, 'tipo' | 'configuracion'>,
+  ): number | null {
+    if (!this.isPvpTournament(torneo)) {
+      return null;
+    }
+
+    const config = this.sanitizeTournamentConfig(this.getTournamentConfig(torneo), {
+      tournamentType: torneo.tipo,
+    });
+    return this.resolvePvpBracketSize(config.bracketSize);
+  }
+
+  private async isPvpTournamentFull(
+    accessToken: string,
+    torneo: TorneoRecord,
+  ): Promise<boolean> {
+    const bracketSize = this.getPvpBracketSizeForTournament(torneo);
+    if (bracketSize === null || !torneo._id) {
+      return false;
+    }
+
+    const currentParticipants = await this.getTournamentParticipantCount(
+      accessToken,
+      torneo._id,
+    );
+    return currentParticipants >= bracketSize;
+  }
+
   private getPvpBracketRoundTitle(playersInRound: number, roundNumber: number): string {
     if (playersInRound === 16) return 'Octavos de final';
     if (playersInRound === 8) return 'Cuartos de final';
@@ -884,6 +925,21 @@ export class TorneosService {
     });
   }
 
+  private shufflePvpParticipants(
+    participantes: ParticipanteRecord[],
+  ): ParticipanteRecord[] {
+    const shuffled = [...participantes];
+
+    for (let index = shuffled.length - 1; index > 0; index -= 1) {
+      const randomIndex = Math.floor(Math.random() * (index + 1));
+      const current = shuffled[index];
+      shuffled[index] = shuffled[randomIndex];
+      shuffled[randomIndex] = current;
+    }
+
+    return shuffled;
+  }
+
   private buildGeneratedPvpBracketMatches(
     torneoId: string,
     bracketSize: number,
@@ -987,10 +1043,12 @@ export class TorneosService {
       );
     }
 
+    const randomizedParticipants = this.shufflePvpParticipants(participantes);
+
     const generatedRows = this.buildGeneratedPvpBracketMatches(
       torneo._id,
       bracketSize,
-      participantes,
+      randomizedParticipants,
     );
 
     if (existing.length > 0 && existing.length < generatedRows.length) {
@@ -1496,6 +1554,68 @@ export class TorneosService {
     return true;
   }
 
+  private async canSeeTournamentInListForViewer(
+    accessToken: string,
+    torneo: TorneoRecord,
+    usuarioId?: string,
+    userRole?: string,
+    joinedTournamentIds: Set<string> = new Set(),
+  ): Promise<boolean> {
+    if (
+      !this.canSeeTournamentInList(
+        torneo,
+        usuarioId,
+        userRole,
+        joinedTournamentIds,
+      )
+    ) {
+      return false;
+    }
+
+    const normalizedUserId = String(usuarioId ?? '').trim();
+    const isJoined = Boolean(torneo._id && joinedTournamentIds.has(torneo._id));
+    if (
+      !this.isPvpTournament(torneo) ||
+      this.canManageTournament(torneo, normalizedUserId, userRole) ||
+      isJoined
+    ) {
+      return true;
+    }
+
+    return !(await this.isPvpTournamentFull(accessToken, torneo));
+  }
+
+  private async canOpenTournamentDetailForViewer(
+    accessToken: string,
+    torneo: TorneoRecord,
+    usuarioId?: string,
+    userRole?: string,
+    joinedTournamentIds: Set<string> = new Set(),
+  ): Promise<boolean> {
+    if (
+      !this.canOpenTournamentDetail(
+        torneo,
+        usuarioId,
+        userRole,
+        joinedTournamentIds,
+      )
+    ) {
+      return false;
+    }
+
+    const normalizedUserId = String(usuarioId ?? '').trim();
+    const isJoined = Boolean(torneo._id && joinedTournamentIds.has(torneo._id));
+    if (
+      !this.isPvpTournament(torneo) ||
+      this.canManageTournament(torneo, normalizedUserId, userRole) ||
+      isJoined
+    ) {
+      return true;
+    }
+
+    return !(await this.isPvpTournamentFull(accessToken, torneo));
+  }
+
   private async getAuthenticatedReadableTournament(
     accessToken: string,
     torneoId: string,
@@ -1514,12 +1634,13 @@ export class TorneosService {
     );
 
     if (
-      !this.canOpenTournamentDetail(
+      !(await this.canOpenTournamentDetailForViewer(
+        accessToken,
         sincronizado,
         usuarioId,
         userRole,
         joinedTournamentIds,
-      )
+      ))
     ) {
       throw new NotFoundException('Torneo no disponible');
     }
@@ -1533,12 +1654,17 @@ export class TorneosService {
     userRole?: string,
   ): TorneoRecord {
     const normalizedUserId = String(usuarioId ?? '').trim();
+    const sanitizedTournament: TorneoRecord = {
+      ...torneo,
+      configuracion: this.sanitizeTournamentConfigForViewer(torneo),
+    };
+
     if (this.canManageTournament(torneo, normalizedUserId, userRole)) {
-      return torneo;
+      return sanitizedTournament;
     }
 
     return {
-      ...torneo,
+      ...sanitizedTournament,
       codigoAcceso: null,
     };
   }
@@ -2028,6 +2154,137 @@ export class TorneosService {
     return enriched;
   }
 
+  async resolverTorneoPrivadoPorCodigo(
+    accessToken: string,
+    codigoAcceso: string,
+    usuarioId: string,
+    userRole: string,
+  ): Promise<TorneoRecord> {
+    const normalizedCode = this.toUpperSafe(codigoAcceso);
+    if (!normalizedCode) {
+      throw new BadRequestException(
+        'Debes indicar un codigo de acceso valido.',
+      );
+    }
+
+    const rows = await this.roble.read<TorneoRecord>(
+      accessToken,
+      this.TABLE_TORNEOS,
+      { codigoAcceso: normalizedCode },
+    );
+
+    if (!rows.length) {
+      throw new NotFoundException(
+        'No encontramos un torneo privado disponible con ese codigo.',
+      );
+    }
+
+    const normalizedUserId = String(usuarioId ?? '').trim();
+    const joinedTournamentIds = await this.getJoinedTournamentIds(
+      accessToken,
+      usuarioId,
+    );
+    const sincronizados = await Promise.all(
+      rows.map(async (torneo) => {
+        try {
+          return await this.syncEstadoPorFecha(accessToken, torneo);
+        } catch {
+          return torneo;
+        }
+      }),
+    );
+
+    const accesibles = (
+      await Promise.all(
+        sincronizados.map(async (torneo) => {
+          if (torneo.esPublico !== false) {
+            return null;
+          }
+
+          const canOpen = await this.canOpenTournamentDetailForViewer(
+            accessToken,
+            torneo,
+            usuarioId,
+            userRole,
+            joinedTournamentIds,
+          );
+
+          if (!canOpen) {
+            return null;
+          }
+
+          if (
+            !this.canManageTournament(torneo, normalizedUserId, userRole) &&
+            !(torneo._id && joinedTournamentIds.has(torneo._id)) &&
+            !this.isBrowsableState(torneo.estado)
+          ) {
+            return null;
+          }
+
+          return torneo;
+        }),
+      )
+    ).filter((torneo): torneo is TorneoRecord => Boolean(torneo));
+
+    if (!accesibles.length) {
+      throw new NotFoundException(
+        'No encontramos un torneo privado disponible con ese codigo.',
+      );
+    }
+
+    const manejables = accesibles.filter((torneo) =>
+      this.canManageTournament(torneo, normalizedUserId, userRole),
+    );
+    if (manejables.length === 1) {
+      const [enriched] = await this.attachCreatorNames(
+        [
+          this.sanitizeTournamentForViewer(
+            manejables[0],
+            usuarioId,
+            userRole,
+          ),
+        ],
+        { accessToken },
+      );
+      return enriched ?? manejables[0];
+    }
+
+    const inscritos = accesibles.filter(
+      (torneo) => torneo._id && joinedTournamentIds.has(torneo._id),
+    );
+    if (inscritos.length === 1) {
+      const [enriched] = await this.attachCreatorNames(
+        [
+          this.sanitizeTournamentForViewer(
+            inscritos[0],
+            usuarioId,
+            userRole,
+          ),
+        ],
+        { accessToken },
+      );
+      return enriched ?? inscritos[0];
+    }
+
+    if (accesibles.length > 1) {
+      throw new BadRequestException(
+        'Ese codigo coincide con varios torneos. Usa el enlace de invitacion.',
+      );
+    }
+
+    const [enriched] = await this.attachCreatorNames(
+      [
+        this.sanitizeTournamentForViewer(
+          accesibles[0],
+          usuarioId,
+          userRole,
+        ),
+      ],
+      { accessToken },
+    );
+    return enriched ?? accesibles[0];
+  }
+
   async actualizarEstadoTorneo(
     accessToken: string,
     torneoId: string,
@@ -2349,15 +2606,21 @@ export class TorneosService {
       }),
     );
 
-    const visibles = sincronizados
-      .filter((torneo) =>
-        this.canSeeTournamentInList(
-          torneo,
-          usuarioId,
-          userRole,
-          joinedTournamentIds,
-        ),
+    const visibles = (
+      await Promise.all(
+        sincronizados.map(async (torneo) => {
+          const canSee = await this.canSeeTournamentInListForViewer(
+            accessToken,
+            torneo,
+            usuarioId,
+            userRole,
+            joinedTournamentIds,
+          );
+          return canSee ? torneo : null;
+        }),
       )
+    )
+      .filter((torneo): torneo is TorneoRecord => Boolean(torneo))
       .map((torneo) =>
         this.sanitizeTournamentForViewer(torneo, usuarioId, userRole),
       )

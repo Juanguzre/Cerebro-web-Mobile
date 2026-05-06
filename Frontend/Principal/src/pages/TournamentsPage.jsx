@@ -51,6 +51,8 @@ function TournamentsPage() {
   const [pageStatus, setPageStatus] = useState('')
   const [creationOpen, setCreationOpen] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [privateJoinCode, setPrivateJoinCode] = useState('')
+  const [privateJoinBusy, setPrivateJoinBusy] = useState(false)
   const [filters, setFilters] = useState({
     search: '',
     state: '',
@@ -106,6 +108,41 @@ function TournamentsPage() {
     } catch {
       setPageStatus('')
       setFetchError('No se pudo copiar al portapapeles.')
+    }
+  }
+
+  async function handleOpenPrivateTournamentByCode() {
+    const normalizedCode = String(privateJoinCode || '')
+      .trim()
+      .toUpperCase()
+
+    if (!normalizedCode) {
+      setPageStatus('')
+      setFetchError('Escribe un codigo de acceso para continuar.')
+      return
+    }
+
+    setPrivateJoinBusy(true)
+    setFetchError('')
+    setPageStatus('')
+
+    try {
+      const tournament = await apiClient.resolveTournamentByAccessCode(
+        { codigoAcceso: normalizedCode },
+        accessToken,
+      )
+      if (!tournament?._id) {
+        throw new Error('No encontramos un torneo privado disponible con ese codigo.')
+      }
+
+      navigate(`/torneos/${tournament._id}?codigo=${encodeURIComponent(normalizedCode)}`)
+    } catch (error) {
+      setPageStatus('')
+      setFetchError(
+        error.message || 'No encontramos un torneo privado disponible con ese codigo.',
+      )
+    } finally {
+      setPrivateJoinBusy(false)
     }
   }
 
@@ -390,6 +427,42 @@ function TournamentsPage() {
             submitLabel="Crear torneo"
             onSubmit={handleCreateTournament}
           />
+        </section>
+      ) : null}
+
+      {isAuthenticated ? (
+        <section className="board-card tournament-panel">
+          <div className="section-heading tournament-panel-heading">
+            <div>
+              <p className="section-kicker">Acceso privado</p>
+              <h2>Entrar con codigo</h2>
+            </div>
+          </div>
+          <p className="mode-copy">
+            Si te compartieron solo el codigo de un torneo privado, escríbelo aquí y te llevaremos
+            directo al torneo.
+          </p>
+          <div className="tournament-join-box tournament-join-box--inline">
+            <label className="auth-field">
+              <span>Codigo de acceso</span>
+              <input
+                type="text"
+                value={privateJoinCode}
+                onChange={(event) => setPrivateJoinCode(event.target.value.toUpperCase())}
+                placeholder="Ej. ABC123"
+                autoComplete="off"
+                disabled={privateJoinBusy}
+              />
+            </label>
+            <button
+              className="btn primary"
+              type="button"
+              disabled={privateJoinBusy}
+              onClick={handleOpenPrivateTournamentByCode}
+            >
+              {privateJoinBusy ? 'Buscando...' : 'Abrir torneo privado'}
+            </button>
+          </div>
         </section>
       ) : null}
 

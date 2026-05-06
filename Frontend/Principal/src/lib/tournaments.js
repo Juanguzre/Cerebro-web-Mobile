@@ -65,7 +65,7 @@ const LEGACY_CONFIG_KEYS = [
   'cantidadTableros',
 ]
 
-const HIDDEN_CONFIG_KEYS = ['esOficial']
+const HIDDEN_CONFIG_KEYS = ['esOficial', 'bracketSnapshot']
 
 const PVP_DIFFICULTY_LABEL_BY_KEY = Object.fromEntries(
   pvpDifficultyOptions.map((option) => [option.value, option.label]),

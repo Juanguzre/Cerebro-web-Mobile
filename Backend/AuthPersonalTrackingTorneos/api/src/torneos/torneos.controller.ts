@@ -115,6 +115,25 @@ export class TorneosController {
     return this.service.listarTorneos(req.accessToken, usuarioId, userRole);
   }
 
+  @Post('resolver-codigo')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async resolverPrivadoPorCodigo(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Body() dto: UnirseTorneoDto,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+    const userRole = this.getUserRole(req);
+
+    return this.service.resolverTorneoPrivadoPorCodigo(
+      req.accessToken,
+      dto.codigoAcceso ?? '',
+      usuarioId,
+      userRole,
+    );
+  }
+
   @Get('usuarios/:usuarioId/resultados')
   @ApiBearerAuth()
   @UseGuards(RobleAuthGuard)

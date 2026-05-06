@@ -10,6 +10,7 @@ describe('TorneosController', () => {
       | 'listarTorneos'
       | 'crearTorneo'
       | 'obtenerTorneoDetalle'
+      | 'resolverTorneoPrivadoPorCodigo'
       | 'listarTorneosPublicos'
       | 'obtenerTorneoDetallePublico'
       | 'unirseATorneo'
@@ -29,6 +30,7 @@ describe('TorneosController', () => {
       listarTorneos: jest.fn(),
       crearTorneo: jest.fn(),
       obtenerTorneoDetalle: jest.fn(),
+      resolverTorneoPrivadoPorCodigo: jest.fn(),
       listarTorneosPublicos: jest.fn(),
       obtenerTorneoDetallePublico: jest.fn(),
       unirseATorneo: jest.fn(),
@@ -164,6 +166,38 @@ describe('TorneosController', () => {
       'ABC123',
     );
     expect(result).toEqual({ ok: true });
+  });
+
+  it('resolves a private tournament by access code for authenticated users', async () => {
+    service.resolverTorneoPrivadoPorCodigo.mockResolvedValue({ _id: 'torneo-42' } as never);
+
+    const req = {
+      accessToken: 'token-code',
+      robleUser: {
+        sub: 'user-9',
+        role: 'player',
+        name: 'Carla',
+        email: 'carla@example.com',
+      },
+    } as never;
+
+    const result = await controller.resolverPrivadoPorCodigo(req, {
+      codigoAcceso: 'ABC123',
+    });
+
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-code',
+      'user-9',
+      'Carla',
+      'carla@example.com',
+    );
+    expect(service.resolverTorneoPrivadoPorCodigo).toHaveBeenCalledWith(
+      'token-code',
+      'ABC123',
+      'user-9',
+      'player',
+    );
+    expect(result).toEqual({ _id: 'torneo-42' });
   });
 
   it('delegates state transitions with the current user role', async () => {
