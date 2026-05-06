@@ -4,7 +4,7 @@ const DEFAULT_CONFIG = Object.freeze({
   PVP_API_BASE_URL: '/api/pvp',
   PVP_AUTH_API_BASE_URL: '/api/pvp-auth',
   PVP_WEBHOOK_API_BASE_URL: '/api/pvp-webhook',
-  PVP_WEBHOOK_RECEIVER_URL: '/api/webhooks',
+  PVP_WEBSOCKET_URL: '/api/pvp-ws/socket.io',
   AUTH_STORAGE_KEY: 'cerebro_auth_session',
 })
 
@@ -22,7 +22,7 @@ function resolveAbsoluteAppUrl(value) {
 
 export function resolveConfig() {
   const authBaseUrl = import.meta.env.VITE_AUTH_API_BASE_URL
-  const webhookReceiverUrl = import.meta.env.VITE_PVP_WEBHOOK_RECEIVER_URL
+  const websocketUrl = import.meta.env.VITE_PVP_WEBSOCKET_URL
 
   return {
     AUTH_API_BASE_URL:
@@ -33,10 +33,10 @@ export function resolveConfig() {
     PVP_API_BASE_URL: DEFAULT_CONFIG.PVP_API_BASE_URL,
     PVP_AUTH_API_BASE_URL: DEFAULT_CONFIG.PVP_AUTH_API_BASE_URL,
     PVP_WEBHOOK_API_BASE_URL: DEFAULT_CONFIG.PVP_WEBHOOK_API_BASE_URL,
-    PVP_WEBHOOK_RECEIVER_URL: resolveAbsoluteAppUrl(
-      typeof webhookReceiverUrl === 'string' && webhookReceiverUrl.trim() !== ''
-        ? webhookReceiverUrl
-        : DEFAULT_CONFIG.PVP_WEBHOOK_RECEIVER_URL,
+    PVP_WEBSOCKET_URL: resolveAbsoluteAppUrl(
+      typeof websocketUrl === 'string' && websocketUrl.trim() !== ''
+        ? websocketUrl
+        : DEFAULT_CONFIG.PVP_WEBSOCKET_URL,
     ),
     AUTH_STORAGE_KEY: DEFAULT_CONFIG.AUTH_STORAGE_KEY,
   }

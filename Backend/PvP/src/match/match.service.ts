@@ -11,7 +11,6 @@ import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 import { RobleService } from '../roble/roble.service';
 import { SudokuService } from '../sudoku/sudoku.service';
-import { WebhookService } from '../webhook/webhook.service';
 import { RankingService } from '../ranking/ranking.service';
 import {
   getUserDisplayNameFromAccessToken,
@@ -22,6 +21,7 @@ import {
   CerebroPvpSyncPlayerSnapshot,
   CerebroPvpSyncService,
 } from './cerebro-pvp-sync.service';
+import { PvpEventsGateway } from './pvp-events.gateway';
 
 // Compatibilidad con registros historicos que usaban sentinels en MovimientosPvP.
 const LEGACY_ROW_JOIN = -1;
@@ -141,6 +141,7 @@ export class MatchService {
   private readonly userTokenCache = new Map<string, string>();
   private readonly userDisplayNameCache = new Map<string, string>();
   private readonly reservedStandaloneJoinCodes = new Set<string>();
+  private readonly matchMutationLocks = new Map<string, Promise<void>>();
   private readonly generatedBoardCache = new Map<
     string,
     { board: number[][]; solution: number[][] }
@@ -152,7 +153,7 @@ export class MatchService {
     private readonly http: HttpService,
     private readonly config: ConfigService,
     private readonly sudokuService: SudokuService,
-    private readonly webhookService: WebhookService,
+    private readonly pvpEventsGateway: PvpEventsGateway,
     private readonly rankingService: RankingService,
     private readonly cerebroPvpSyncService: CerebroPvpSyncService,
   ) {
@@ -422,6 +423,31 @@ export class MatchService {
     return byUser || null;
   }
 
+  private async withMatchMutationLock<T>(
+    matchId: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const previousLock = this.matchMutationLocks.get(matchId);
+    let releaseLock!: () => void;
+    const currentLock = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    this.matchMutationLocks.set(matchId, currentLock);
+
+    if (previousLock) {
+      await previousLock;
+    }
+
+    try {
+      return await task();
+    } finally {
+      releaseLock();
+      if (this.matchMutationLocks.get(matchId) === currentLock) {
+        this.matchMutationLocks.delete(matchId);
+      }
+    }
+  }
+
   private async updateMatchWithFallback(
     matchId: string,
     ownerId: string,
@@ -603,6 +629,94 @@ export class MatchService {
     return Math.max(0, finishedMs - startedMs);
   }
 
+  private pickWinnerFromFinishedPlayers(
+    state: MatchState,
+    left: PlayerProgress,
+    right: PlayerProgress,
+  ): PlayerProgress {
+    const leftFinishedMs = this.parseDateMs(left.finishedAt);
+    const rightFinishedMs = this.parseDateMs(right.finishedAt);
+
+    if (leftFinishedMs !== null && rightFinishedMs !== null) {
+      if (leftFinishedMs < rightFinishedMs) return left;
+      if (rightFinishedMs < leftFinishedMs) return right;
+    } else if (leftFinishedMs !== null) {
+      return left;
+    } else if (rightFinishedMs !== null) {
+      return right;
+    }
+
+    if (state.ganadorId === left.playerId) return left;
+    if (state.ganadorId === right.playerId) return right;
+
+    if (left.score !== right.score) {
+      return left.score > right.score ? left : right;
+    }
+    if (left.mistakes !== right.mistakes) {
+      return left.mistakes < right.mistakes ? left : right;
+    }
+
+    const leftDurationMs = left.durationMs ?? Number.MAX_SAFE_INTEGER;
+    const rightDurationMs = right.durationMs ?? Number.MAX_SAFE_INTEGER;
+    if (leftDurationMs !== rightDurationMs) {
+      return leftDurationMs < rightDurationMs ? left : right;
+    }
+
+    return left.playerId <= right.playerId ? left : right;
+  }
+
+  private resolveCompletedWinner(state: MatchState): {
+    winnerId: string;
+    loserId: string;
+    finishedAt: string;
+  } | null {
+    if (!state.player2) return null;
+
+    const finishedPlayers = [state.player1, state.player2].filter(
+      (player) => player.finished,
+    );
+    if (!finishedPlayers.length) return null;
+
+    const winnerPlayer =
+      finishedPlayers.length === 1
+        ? finishedPlayers[0]
+        : this.pickWinnerFromFinishedPlayers(
+            state,
+            finishedPlayers[0],
+            finishedPlayers[1],
+          );
+    const loserPlayer =
+      winnerPlayer.playerId === state.player1.playerId
+        ? state.player2
+        : state.player1;
+
+    return {
+      winnerId: winnerPlayer.playerId,
+      loserId: loserPlayer.playerId,
+      finishedAt: winnerPlayer.finishedAt ?? new Date().toISOString(),
+    };
+  }
+
+  private applyAuthoritativeCompletion(state: MatchState): MatchState {
+    if (state.estado === 'FORFEIT') {
+      return state;
+    }
+
+    const completedWinner = this.resolveCompletedWinner(state);
+    if (!completedWinner) {
+      return state;
+    }
+
+    return {
+      ...state,
+      estado: 'FINISHED',
+      ganadorId: completedWinner.winnerId,
+      fechaFin: completedWinner.finishedAt,
+      puntaje1: state.player1.score,
+      puntaje2: state.player2?.score ?? 0,
+    };
+  }
+
   private getCerebroPlayerResult(
     state: MatchState,
     playerId: string,
@@ -716,6 +830,79 @@ export class MatchService {
     await this.cerebroPvpSyncService.syncMatchSnapshot(
       this.buildCerebroMatchSnapshot(state, options),
     );
+  }
+
+  private async finalizeCompletedMatch(
+    matchId: string,
+    state: MatchState,
+    token: string,
+  ): Promise<{
+    state: MatchState;
+    winnerId: string;
+    loserId: string;
+    eloResult: Awaited<ReturnType<RankingService['updateElo']>> | null;
+  } | null> {
+    const completedWinner = this.resolveCompletedWinner(state);
+    if (!completedWinner) {
+      return null;
+    }
+
+    const needsStateUpdate =
+      state.estado !== 'FINISHED' ||
+      state.ganadorId !== completedWinner.winnerId ||
+      state.fechaFin !== completedWinner.finishedAt;
+
+    if (needsStateUpdate) {
+      try {
+        await this.updateMatchWithFallback(matchId, state.jugador1Id, token, {
+          estado: 'FINISHED',
+          ganadorId: completedWinner.winnerId,
+          fechaFin: completedWinner.finishedAt,
+          puntaje1: state.player1.score,
+          puntaje2: state.player2?.score ?? 0,
+        });
+      } catch (err) {
+        if (!this.isUpdateMatchesPermissionError(err)) throw err;
+        this.logger.warn(
+          `No permission to UPDATE Matches on finish. Falling back to legacy finished event for match=${matchId}`,
+        );
+        await this.insertLegacyFinishedEvent(
+          matchId,
+          completedWinner.winnerId,
+          token,
+        );
+      }
+    }
+
+    let eloResult: Awaited<ReturnType<RankingService['updateElo']>> | null =
+      null;
+    if (state.estado !== 'FINISHED' && state.estado !== 'FORFEIT') {
+      eloResult = await this.rankingService.updateElo(
+        completedWinner.winnerId,
+        completedWinner.loserId,
+        token,
+      );
+    }
+
+    const finalState = this.applyAuthoritativeCompletion(
+      await this.rebuildState(matchId, token),
+    );
+    await this.syncCerebroMatch(finalState, {
+      endedReason: 'completed',
+      eloAfterByUserId: eloResult
+        ? {
+            [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
+            [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
+          }
+        : undefined,
+    });
+
+    return {
+      state: finalState,
+      winnerId: completedWinner.winnerId,
+      loserId: completedWinner.loserId,
+      eloResult,
+    };
   }
 
   private inferLegacyState(
@@ -907,15 +1094,15 @@ export class MatchService {
       puntaje2: player2?.score ?? 0,
       ganadorId: null,
       fechaCreacion: base.fechaCreacion,
-      fechaInicio: legacy.fechaInicio,
-      fechaFin: legacy.fechaFin,
+      fechaInicio: startedAt,
+      fechaFin: matchEndedAt,
       player1,
       player2,
     };
 
     state.ganadorId = legacy.ganadorId;
 
-    return state;
+    return this.applyAuthoritativeCompletion(state);
   }
 
   private async verifyTorneoPvp(torneoId: string, tokenC1: string) {
@@ -1091,11 +1278,13 @@ export class MatchService {
       this.requireInviteToken(state.inviteToken, inviteToken);
     }
 
+    const startedAt = new Date().toISOString();
+
     try {
       await this.updateMatchWithFallback(matchId, state.jugador1Id, token, {
         jugador2Id: usuarioId,
         estado: 'ACTIVE',
-        fechaInicio: new Date().toISOString(),
+        fechaInicio: startedAt,
       });
     } catch (err) {
       if (!this.isUpdateMatchesPermissionError(err)) throw err;
@@ -1105,7 +1294,9 @@ export class MatchService {
       await this.insertLegacyJoinEvent(matchId, usuarioId, token);
     }
 
-    this.webhookService
+    const updated = await this.rebuildState(matchId, token);
+
+    this.pvpEventsGateway
       .emit(
         'match.started',
         [state.jugador1Id, usuarioId],
@@ -1113,12 +1304,11 @@ export class MatchService {
           matchId,
           seed: state.seed,
           jugadores: [state.jugador1Id, usuarioId],
+          startedAt: updated.fechaInicio ?? startedAt,
+          estado: updated.estado,
         },
-        token,
       )
-      .catch((e) => this.logger.warn(`Webhook emit error: ${e.message}`));
 
-    const updated = await this.rebuildState(matchId, token);
     await this.syncCerebroMatch(updated);
     return this.stripSolution(updated);
   }
@@ -1195,66 +1385,68 @@ export class MatchService {
     token: string,
   ) {
     this.cacheUserToken(usuarioId, token);
-    const state = await this.rebuildState(matchId, token);
-    if (state.estado !== 'ACTIVE')
-      throw new BadRequestException('El match no esta activo');
-    if (state.jugador1Id !== usuarioId && state.jugador2Id !== usuarioId) {
-      throw new ForbiddenException('No eres jugador de este match');
-    }
-    if (!state.jugador2Id) {
-      throw new BadRequestException('El match no tiene segundo jugador');
-    }
 
-    const playerBefore =
-      usuarioId === state.jugador1Id ? state.player1 : state.player2!;
-    if (playerBefore.finished) {
-      throw new BadRequestException('Ya terminaste tu partida');
-    }
+    return this.withMatchMutationLock(matchId, async () => {
+      const state = await this.rebuildState(matchId, token);
+      if (state.estado !== 'ACTIVE') {
+        throw new BadRequestException('El match no esta activo');
+      }
+      if (state.jugador1Id !== usuarioId && state.jugador2Id !== usuarioId) {
+        throw new ForbiddenException('No eres jugador de este match');
+      }
+      if (!state.jugador2Id) {
+        throw new BadRequestException('El match no tiene segundo jugador');
+      }
 
-    const { board } = this.getCachedGeneratedBoard(
-      state.seed,
-      state.difficultyKey,
-    );
-    if (board[row][col] !== 0) {
-      throw new BadRequestException('No puedes modificar una celda fija');
-    }
-    if (playerBefore.boardState[row][col] !== 0) {
-      throw new BadRequestException('Esa celda ya fue resuelta por ti');
-    }
+      const playerBefore =
+        usuarioId === state.jugador1Id ? state.player1 : state.player2!;
+      if (playerBefore.finished) {
+        throw new BadRequestException('Ya terminaste tu partida');
+      }
 
-    const clientReportedCorrectness = normalizeStoredBoolean(esCorrecta);
-    const isCorrect = this.sudokuService.validateMove(
-      state.solution,
-      row,
-      col,
-      value,
-    );
-    if (clientReportedCorrectness !== isCorrect) {
-      this.logger.warn(
-        `Client correctness mismatch for match=${matchId} user=${usuarioId} row=${row} col=${col} value=${value}`,
+      const { board } = this.getCachedGeneratedBoard(
+        state.seed,
+        state.difficultyKey,
       );
-    }
+      if (board[row][col] !== 0) {
+        throw new BadRequestException('No puedes modificar una celda fija');
+      }
+      if (playerBefore.boardState[row][col] !== 0) {
+        throw new BadRequestException('Esa celda ya fue resuelta por ti');
+      }
 
-    await this.roble.insert<MovimientoRecord>(token, 'MovimientosPvP', [
-      {
-        matchId: state._id,
-        usuarioId,
+      const clientReportedCorrectness = normalizeStoredBoolean(esCorrecta);
+      const isCorrect = this.sudokuService.validateMove(
+        state.solution,
         row,
         col,
         value,
-        esCorrecta: isCorrect,
-        timestamp: new Date().toISOString(),
-      },
-    ]);
+      );
+      if (clientReportedCorrectness !== isCorrect) {
+        this.logger.warn(
+          `Client correctness mismatch for match=${matchId} user=${usuarioId} row=${row} col=${col} value=${value}`,
+        );
+      }
 
-    const updated = await this.rebuildState(matchId, token);
-    const playerAfter =
-      usuarioId === updated.jugador1Id ? updated.player1 : updated.player2!;
-    const playerFinishedNow = !playerBefore.finished && playerAfter.finished;
+      await this.roble.insert<MovimientoRecord>(token, 'MovimientosPvP', [
+        {
+          matchId: state._id,
+          usuarioId,
+          row,
+          col,
+          value,
+          esCorrecta: isCorrect,
+          timestamp: new Date().toISOString(),
+        },
+      ]);
 
-    if (playerFinishedNow) {
-      this.webhookService
-        .emit(
+      const updated = await this.rebuildState(matchId, token);
+      const playerAfter =
+        usuarioId === updated.jugador1Id ? updated.player1 : updated.player2!;
+      const playerFinishedNow = !playerBefore.finished && playerAfter.finished;
+
+      if (playerFinishedNow) {
+        this.pvpEventsGateway.emit(
           'player.finished',
           [updated.jugador1Id, updated.jugador2Id!],
           {
@@ -1265,58 +1457,31 @@ export class MatchService {
             durationMs: playerAfter.durationMs,
             finishedAt: playerAfter.finishedAt,
           },
-          token,
-        )
-        .catch((e) => this.logger.warn(`Webhook emit error: ${e.message}`));
-      const ganadorId = usuarioId;
-      const perdedorId =
-        ganadorId === updated.jugador1Id ? updated.jugador2Id! : updated.jugador1Id;
-      const fechaFin = playerAfter.finishedAt ?? new Date().toISOString();
-
-      try {
-        await this.updateMatchWithFallback(
-          matchId,
-          updated.jugador1Id,
-          token,
-          {
-            estado: 'FINISHED',
-            ganadorId,
-            fechaFin,
-            puntaje1: updated.player1.score,
-            puntaje2: updated.player2?.score ?? 0,
-          },
         );
-      } catch (err) {
-        if (!this.isUpdateMatchesPermissionError(err)) throw err;
-        this.logger.warn(
-          `No permission to UPDATE Matches on finish. Falling back to legacy finished event for match=${matchId}`,
-        );
-        await this.insertLegacyFinishedEvent(matchId, ganadorId, token);
       }
 
-      const eloResult = await this.rankingService.updateElo(
-        ganadorId,
-        perdedorId,
-        token,
-      );
-      const finishedState = await this.rebuildState(matchId, token);
-      const p1 = finishedState.player1;
-      const p2 = finishedState.player2!;
-      await this.syncCerebroMatch(finishedState, {
-        endedReason: 'completed',
-        eloAfterByUserId: {
-          [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
-          [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
-        },
-      });
+      if (updated.estado === 'FINISHED') {
+        const finalization = await this.finalizeCompletedMatch(
+          matchId,
+          updated,
+          token,
+        );
+        if (!finalization) {
+          throw new BadRequestException(
+            'No se pudo determinar el ganador del match.',
+          );
+        }
 
-      this.webhookService
-        .emit(
+        const finishedState = finalization.state;
+        const p1 = finishedState.player1;
+        const p2 = finishedState.player2!;
+
+        this.pvpEventsGateway.emit(
           'match.finished',
-          [updated.jugador1Id, updated.jugador2Id!],
+          [finishedState.jugador1Id, finishedState.jugador2Id!],
           {
             matchId,
-            ganadorId,
+            ganadorId: finishedState.ganadorId,
             puntajeFinal: {
               [finishedState.jugador1Id]: p1.score,
               [finishedState.jugador2Id!]: p2.score,
@@ -1325,36 +1490,39 @@ export class MatchService {
               [finishedState.jugador1Id]: p1.durationMs,
               [finishedState.jugador2Id!]: p2.durationMs,
             },
-            nuevoElo: {
-              [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
-              [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
-            },
+            nuevoElo: finalization.eloResult
+              ? {
+                  [finalization.eloResult.ganador.usuarioId]:
+                    finalization.eloResult.ganador.nuevoElo,
+                  [finalization.eloResult.perdedor.usuarioId]:
+                    finalization.eloResult.perdedor.nuevoElo,
+                }
+              : {},
           },
-          token,
-        )
-        .catch((e) => this.logger.warn(`Webhook emit error: ${e.message}`));
+        );
 
         return {
           esCorrecta: isCorrect,
           matchTerminado: true,
-          ganadorId,
+          ganadorId: finishedState.ganadorId,
           puntaje1: p1.score,
           puntaje2: p2.score,
           playerFinished: playerAfter.finished,
           myScore: playerAfter.score,
           myMistakes: playerAfter.mistakes,
         };
-    }
+      }
 
-    return {
-      esCorrecta: isCorrect,
-      matchTerminado: false,
-      puntaje1: updated.player1.score,
-      puntaje2: updated.player2?.score ?? 0,
-      playerFinished: playerAfter.finished,
-      myScore: playerAfter.score,
-      myMistakes: playerAfter.mistakes,
-    };
+      return {
+        esCorrecta: isCorrect,
+        matchTerminado: false,
+        puntaje1: updated.player1.score,
+        puntaje2: updated.player2?.score ?? 0,
+        playerFinished: playerAfter.finished,
+        myScore: playerAfter.score,
+        myMistakes: playerAfter.mistakes,
+      };
+    });
   }
 
   async getMatch(matchId: string, usuarioId: string, token: string) {
@@ -1366,76 +1534,75 @@ export class MatchService {
 
   async forfeit(matchId: string, usuarioId: string, token: string) {
     this.cacheUserToken(usuarioId, token);
-    const state = await this.rebuildState(matchId, token);
-    if (state.estado !== 'ACTIVE')
-      throw new BadRequestException('El match no esta activo');
-    if (state.jugador1Id !== usuarioId && state.jugador2Id !== usuarioId) {
-      throw new ForbiddenException('No eres jugador de este match');
-    }
 
-    const j2Id = state.jugador2Id!;
-    const oponenteId =
-      state.jugador1Id === usuarioId ? j2Id : state.jugador1Id;
+    return this.withMatchMutationLock(matchId, async () => {
+      const state = await this.rebuildState(matchId, token);
+      if (state.jugador1Id !== usuarioId && state.jugador2Id !== usuarioId) {
+        throw new ForbiddenException('No eres jugador de este match');
+      }
 
-    try {
-      await this.updateMatchWithFallback(matchId, state.jugador1Id, token, {
-        estado: 'FORFEIT',
-        ganadorId: oponenteId,
-        fechaFin: new Date().toISOString(),
-        puntaje1: state.player1.score,
-        puntaje2: state.player2?.score ?? 0,
-      });
-    } catch (err) {
-      if (!this.isUpdateMatchesPermissionError(err)) throw err;
-      this.logger.warn(
-        `No permission to UPDATE Matches on forfeit. Falling back to legacy forfeit event for match=${matchId}`,
+      if (state.estado === 'FINISHED') {
+        return {
+          matchId,
+          ganadorId: state.ganadorId,
+          estado: state.estado,
+        };
+      }
+
+      if (state.estado !== 'ACTIVE') {
+        throw new BadRequestException('El match no esta activo');
+      }
+
+      const j2Id = state.jugador2Id!;
+      const oponenteId =
+        state.jugador1Id === usuarioId ? j2Id : state.jugador1Id;
+
+      try {
+        await this.updateMatchWithFallback(matchId, state.jugador1Id, token, {
+          estado: 'FORFEIT',
+          ganadorId: oponenteId,
+          fechaFin: new Date().toISOString(),
+          puntaje1: state.player1.score,
+          puntaje2: state.player2?.score ?? 0,
+        });
+      } catch (err) {
+        if (!this.isUpdateMatchesPermissionError(err)) throw err;
+        this.logger.warn(
+          `No permission to UPDATE Matches on forfeit. Falling back to legacy forfeit event for match=${matchId}`,
+        );
+        await this.insertLegacyForfeitEvent(matchId, usuarioId, token);
+      }
+
+      const eloResult = await this.rankingService.updateElo(
+        oponenteId,
+        usuarioId,
+        token,
       );
-      await this.insertLegacyForfeitEvent(matchId, usuarioId, token);
-    }
+      const finalState = await this.rebuildState(matchId, token);
+      await this.syncCerebroMatch(finalState, {
+        endedReason: 'forfeit',
+        forfeitedByUserId: usuarioId,
+        eloAfterByUserId: {
+          [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
+          [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
+        },
+      });
 
-    const eloResult = await this.rankingService.updateElo(
-      oponenteId,
-      usuarioId,
-      token,
-    );
-    const finalState = await this.rebuildState(matchId, token);
-    await this.syncCerebroMatch(finalState, {
-      endedReason: 'forfeit',
-      forfeitedByUserId: usuarioId,
-      eloAfterByUserId: {
-        [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
-        [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
-      },
+      this.pvpEventsGateway.emit('player.forfeit', [state.jugador1Id, j2Id], {
+        matchId,
+        playerId: usuarioId,
+        ganadorId: oponenteId,
+        razon: `El jugador ${usuarioId} abandono la partida`,
+      });
+
+      this.pvpEventsGateway.emit('match.forfeit', [state.jugador1Id, j2Id], {
+        matchId,
+        playerId: usuarioId,
+        ganadorId: oponenteId,
+        razon: `El jugador ${usuarioId} abandono la partida`,
+      });
+
+      return { matchId, ganadorId: oponenteId, estado: 'FORFEIT' };
     });
-
-    this.webhookService
-      .emit(
-        'player.forfeit',
-        [state.jugador1Id, j2Id],
-        {
-          matchId,
-          playerId: usuarioId,
-          ganadorId: oponenteId,
-          razon: `El jugador ${usuarioId} abandono la partida`,
-        },
-        token,
-      )
-      .catch((e) => this.logger.warn(`Webhook emit error: ${e.message}`));
-
-    this.webhookService
-      .emit(
-        'match.forfeit',
-        [state.jugador1Id, j2Id],
-        {
-          matchId,
-          playerId: usuarioId,
-          ganadorId: oponenteId,
-          razon: `El jugador ${usuarioId} abandono la partida`,
-        },
-        token,
-      )
-      .catch((e) => this.logger.warn(`Webhook emit error: ${e.message}`));
-
-    return { matchId, ganadorId: oponenteId, estado: 'FORFEIT' };
   }
 }
