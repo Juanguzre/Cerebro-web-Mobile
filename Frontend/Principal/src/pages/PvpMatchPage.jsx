@@ -26,6 +26,7 @@ import { apiClient } from '../services/apiClient.js'
 import { createPvpRealtimeClient, PVP_REALTIME_EVENTS } from '../services/pvpRealtime.js'
 
 const MATCH_FETCH_TIMEOUT_MS = 8000
+const MOVE_QUEUE_FLUSH_DELAY_MS = 90
 const UNDO_HISTORY_LIMIT = 200
 
 function findFirstEditableCell(puzzle, boardState) {
@@ -47,18 +48,86 @@ function countEditableCells(puzzle) {
   )
 }
 
-function countResolvedCells(puzzle, boardState) {
+function countResolvedCells(puzzle, boardState, pendingLockedCells = null) {
   if (!Array.isArray(boardState) || !boardState.length) return 0
 
   return boardState.reduce(
     (total, row, rowIndex) =>
       total +
       row.reduce(
-        (rowTotal, value, colIndex) => rowTotal + (puzzle[rowIndex]?.[colIndex] === 0 && value !== 0 ? 1 : 0),
+        (rowTotal, value, colIndex) => {
+          const isEditableCell = puzzle[rowIndex]?.[colIndex] === 0
+          const isConfirmed = value !== 0
+          const isPendingCorrect = Boolean(pendingLockedCells?.[`${rowIndex}-${colIndex}`])
+          return rowTotal + (isEditableCell && (isConfirmed || isPendingCorrect) ? 1 : 0)
+        },
         0,
       ),
     0,
   )
+}
+
+function areBoardsEqual(left, right) {
+  if (left === right) return true
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+
+  for (let row = 0; row < left.length; row += 1) {
+    const leftRow = left[row]
+    const rightRow = right[row]
+    if (!Array.isArray(leftRow) || !Array.isArray(rightRow) || leftRow.length !== rightRow.length) return false
+
+    for (let col = 0; col < leftRow.length; col += 1) {
+      if (leftRow[col] !== rightRow[col]) return false
+    }
+  }
+
+  return true
+}
+
+function areNotesEqual(left, right) {
+  if (left === right) return true
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+
+  for (let row = 0; row < left.length; row += 1) {
+    const leftRow = left[row]
+    const rightRow = right[row]
+    if (!Array.isArray(leftRow) || !Array.isArray(rightRow) || leftRow.length !== rightRow.length) return false
+
+    for (let col = 0; col < leftRow.length; col += 1) {
+      const leftCell = leftRow[col]
+      const rightCell = rightRow[col]
+      if (!(leftCell instanceof Set) || !(rightCell instanceof Set) || leftCell.size !== rightCell.size) return false
+
+      for (const value of leftCell) {
+        if (!rightCell.has(value)) return false
+      }
+    }
+  }
+
+  return true
+}
+
+function areSelectedCellsEqual(left, right) {
+  if (left === right) return true
+  if (!left || !right) return !left && !right
+  return left.row === right.row && left.col === right.col
+}
+
+function areCellErrorsEqual(left, right) {
+  if (left === right) return true
+
+  const leftKeys = Object.keys(left || {}).sort()
+  const rightKeys = Object.keys(right || {}).sort()
+  if (leftKeys.length !== rightKeys.length) return false
+
+  for (let index = 0; index < leftKeys.length; index += 1) {
+    const leftKey = leftKeys[index]
+    const rightKey = rightKeys[index]
+    if (leftKey !== rightKey) return false
+    if (Boolean(left[leftKey]) !== Boolean(right[rightKey])) return false
+  }
+
+  return true
 }
 
 function normalizeElapsedSeconds(value) {
@@ -175,10 +244,13 @@ function PvpMatchPageContent({
   const pollingInFlightRef = useRef(false)
   const selectedCellRef = useRef(null)
   const boardRef = useRef([])
+  const notesRef = useRef([])
   const confirmedBoardRef = useRef([])
   const elapsedSecondsRef = useRef(0)
   const pendingLockedCellsRef = useRef({})
+  const moveIdSequenceRef = useRef(0)
   const moveQueueRef = useRef([])
+  const moveQueueFlushTimerRef = useRef(null)
   const moveProcessorInFlightRef = useRef(false)
   const opponentFinishedRef = useRef(false)
   const winnerModalShownRef = useRef(false)
@@ -236,6 +308,10 @@ function PvpMatchPageContent({
   useEffect(() => {
     boardRef.current = board
   }, [board])
+
+  useEffect(() => {
+    notesRef.current = notes
+  }, [notes])
 
   useEffect(() => {
     confirmedBoardRef.current = confirmedBoard
@@ -355,20 +431,57 @@ function PvpMatchPageContent({
     return moveQueueRef.current.some((queuedMove) => queuedMove.cellKey === cellKey)
   }
 
-  function hasPendingMovesNow() {
-    return moveQueueRef.current.length > 0 || moveProcessorInFlightRef.current
-  }
-
   function refreshPendingMoveCount() {
     const nextCount = moveQueueRef.current.length + (moveProcessorInFlightRef.current ? 1 : 0)
     setPendingMoveCount(nextCount)
   }
 
+  function scheduleQueuedMovesProcessing() {
+    if (moveProcessorInFlightRef.current || moveQueueFlushTimerRef.current !== null) return
+
+    moveQueueFlushTimerRef.current = window.setTimeout(() => {
+      moveQueueFlushTimerRef.current = null
+      void processQueuedMoves()
+    }, MOVE_QUEUE_FLUSH_DELAY_MS)
+  }
+
   function discardQueuedMovesForCell(row, col) {
     const cellKey = buildCellKey(row, col)
+    const removedMoves = moveQueueRef.current.filter((queuedMove) => queuedMove.cellKey === cellKey)
+    if (!removedMoves.length) return false
+
     const nextQueue = moveQueueRef.current.filter((queuedMove) => queuedMove.cellKey !== cellKey)
-    if (nextQueue.length === moveQueueRef.current.length) return
     moveQueueRef.current = nextQueue
+    if (removedMoves.some((queuedMove) => queuedMove.esCorrecta)) {
+      unlockPendingCell(row, col)
+    }
+    refreshPendingMoveCount()
+    return true
+  }
+
+  function restoreQueuedMovesForSnapshot(snapshot) {
+    const queuedMoveIds = Array.isArray(snapshot?.queuedMoveIds) ? snapshot.queuedMoveIds : []
+    const allowedMoveIds = new Set(queuedMoveIds)
+    const removedMoves = moveQueueRef.current.filter((queuedMove) => !allowedMoveIds.has(queuedMove.id))
+    if (!removedMoves.length) return
+
+    moveQueueRef.current = moveQueueRef.current.filter((queuedMove) => allowedMoveIds.has(queuedMove.id))
+
+    const removedCorrectCellKeys = new Set(
+      removedMoves.filter((queuedMove) => queuedMove.esCorrecta).map((queuedMove) => queuedMove.cellKey),
+    )
+
+    for (const cellKey of removedCorrectCellKeys) {
+      if (moveQueueRef.current.some((queuedMove) => queuedMove.cellKey === cellKey && queuedMove.esCorrecta)) {
+        continue
+      }
+
+      const [row, col] = cellKey.split('-').map((value) => Number(value))
+      if (Number.isInteger(row) && Number.isInteger(col)) {
+        unlockPendingCell(row, col)
+      }
+    }
+
     refreshPendingMoveCount()
   }
 
@@ -391,6 +504,7 @@ function PvpMatchPageContent({
       notes: cloneNotes(notes),
       selectedCell: selectedCell ? { row: selectedCell.row, col: selectedCell.col } : null,
       cellErrors: { ...cellErrors },
+      queuedMoveIds: moveQueueRef.current.map((queuedMove) => queuedMove.id),
     }
   }
 
@@ -404,24 +518,101 @@ function PvpMatchPageContent({
     setCanUndo(nextHistory.length > 0)
   }
 
-  function undoLastMove() {
-    if (!isActive || hasPendingMovesNow() || loading) return
+  function sanitizeUndoSnapshot(snapshot) {
+    if (!snapshot) return null
 
-    const previousSnapshot = undoHistoryRef.current[undoHistoryRef.current.length - 1]
+    const nextBoard = cloneBoard(snapshot.board)
+    const nextNotes = cloneNotes(snapshot.notes)
+    const nextCellErrors = { ...(snapshot.cellErrors || {}) }
+
+    for (let row = 0; row < nextBoard.length; row += 1) {
+      for (let col = 0; col < (nextBoard[row]?.length || 0); col += 1) {
+        const cellKey = buildCellKey(row, col)
+        const confirmedValue = confirmedBoardRef.current[row]?.[col] ?? 0
+
+        if (confirmedValue !== 0) {
+          nextBoard[row][col] = confirmedValue
+          clearNotesCell(nextNotes, row, col)
+          delete nextCellErrors[cellKey]
+          continue
+        }
+
+        if (pendingLockedCellsRef.current[cellKey]) {
+          nextBoard[row][col] = boardRef.current[row]?.[col] ?? 0
+          clearNotesCell(nextNotes, row, col)
+          delete nextCellErrors[cellKey]
+        }
+      }
+    }
+
+    return {
+      ...snapshot,
+      board: nextBoard,
+      notes: nextNotes,
+      cellErrors: nextCellErrors,
+      queuedMoveIds: Array.isArray(snapshot.queuedMoveIds) ? [...snapshot.queuedMoveIds] : [],
+      selectedCell: snapshot.selectedCell ? { ...snapshot.selectedCell } : null,
+    }
+  }
+
+  function snapshotWouldChangeCurrentState(snapshot) {
+    if (!snapshot) return false
+
+    return (
+      !areBoardsEqual(snapshot.board, boardRef.current) ||
+      !areNotesEqual(snapshot.notes, notesRef.current) ||
+      !areSelectedCellsEqual(snapshot.selectedCell, selectedCellRef.current) ||
+      !areCellErrorsEqual(snapshot.cellErrors || {}, cellErrors)
+    )
+  }
+
+  function restoreUndoSnapshot(snapshot) {
+    if (!snapshot) return
+
+    const nextBoard = cloneBoard(snapshot.board)
+    const nextNotes = cloneNotes(snapshot.notes)
+    const nextSelectedCell = snapshot.selectedCell ? { ...snapshot.selectedCell } : null
+    const nextCellErrors = { ...(snapshot.cellErrors || {}) }
+
+    boardRef.current = nextBoard
+    notesRef.current = nextNotes
+    selectedCellRef.current = nextSelectedCell
+
+    setBoard(nextBoard)
+    setNotes(nextNotes)
+    setSelectedCell(nextSelectedCell)
+    setCellErrors(nextCellErrors)
+  }
+
+  function undoLastMove() {
+    if (!isActive || loading) return
+
+    let nextHistory = undoHistoryRef.current.slice()
+    let previousSnapshot = null
+
+    while (nextHistory.length) {
+      const candidateSnapshot = sanitizeUndoSnapshot(nextHistory[nextHistory.length - 1])
+      nextHistory = nextHistory.slice(0, -1)
+
+      if (!snapshotWouldChangeCurrentState(candidateSnapshot)) {
+        continue
+      }
+
+      previousSnapshot = candidateSnapshot
+      break
+    }
+
+    undoHistoryRef.current = nextHistory
+    setCanUndo(nextHistory.length > 0)
+
     if (!previousSnapshot) {
       setCanUndo(false)
       setStatus('No hay movimientos para deshacer.')
       return
     }
 
-    const nextHistory = undoHistoryRef.current.slice(0, -1)
-    undoHistoryRef.current = nextHistory
-    setCanUndo(nextHistory.length > 0)
-
-    setBoard(cloneBoard(previousSnapshot.board))
-    setNotes(cloneNotes(previousSnapshot.notes))
-    setSelectedCell(previousSnapshot.selectedCell ? { ...previousSnapshot.selectedCell } : null)
-    setCellErrors({ ...(previousSnapshot.cellErrors || {}) })
+    restoreQueuedMovesForSnapshot(previousSnapshot)
+    restoreUndoSnapshot(previousSnapshot)
     setStatus('Movimiento deshecho.', true)
   }
 
@@ -546,6 +737,10 @@ function PvpMatchPageContent({
 
   async function processQueuedMoves() {
     if (moveProcessorInFlightRef.current) return
+    if (moveQueueFlushTimerRef.current !== null) {
+      window.clearTimeout(moveQueueFlushTimerRef.current)
+      moveQueueFlushTimerRef.current = null
+    }
 
     moveProcessorInFlightRef.current = true
     refreshPendingMoveCount()
@@ -556,6 +751,17 @@ function PvpMatchPageContent({
         refreshPendingMoveCount()
 
         if (!nextMove) continue
+        const batchedMoves = [nextMove]
+        while (moveQueueRef.current[0]?.cellKey === nextMove.cellKey) {
+          const queuedSiblingMove = moveQueueRef.current.shift()
+          if (queuedSiblingMove) {
+            batchedMoves.push(queuedSiblingMove)
+          }
+        }
+        refreshPendingMoveCount()
+        const finalQueuedMove = batchedMoves[batchedMoves.length - 1]
+        const attemptValues = batchedMoves.map((queuedMove) => queuedMove.value)
+
         if (confirmedBoardRef.current[nextMove.row]?.[nextMove.col] !== 0) {
           unlockPendingCell(nextMove.row, nextMove.col)
           continue
@@ -567,8 +773,9 @@ function PvpMatchPageContent({
             {
               row: nextMove.row,
               col: nextMove.col,
-              value: nextMove.value,
-              esCorrecta: nextMove.esCorrecta,
+              value: finalQueuedMove.value,
+              esCorrecta: finalQueuedMove.esCorrecta,
+              attemptValues,
             },
             c2AccessToken,
           )
@@ -584,22 +791,20 @@ function PvpMatchPageContent({
           }
 
           if (result?.esCorrecta) {
-            clearUndoHistory()
             discardQueuedMovesForCell(nextMove.row, nextMove.col)
-            unlockPendingCell(nextMove.row, nextMove.col)
-            updateLocalBoardCell(nextMove.row, nextMove.col, nextMove.value)
-            onConfirmedBoardChange((currentBoard) => {
-              const nextBoard = currentBoard.map((line) => [...line])
-              if (!nextBoard[nextMove.row]) return currentBoard
-              nextBoard[nextMove.row][nextMove.col] = nextMove.value
-              confirmedBoardRef.current = nextBoard
-              return nextBoard
-            })
+            updateLocalBoardCell(nextMove.row, nextMove.col, finalQueuedMove.value)
+            const nextConfirmedBoard = confirmedBoardRef.current.map((line) => [...line])
+            if (nextConfirmedBoard[nextMove.row]) {
+              nextConfirmedBoard[nextMove.row][nextMove.col] = finalQueuedMove.value
+              confirmedBoardRef.current = nextConfirmedBoard
+              onConfirmedBoardChange(nextConfirmedBoard)
+            }
             clearCellError(nextMove.row, nextMove.col)
+            unlockPendingCell(nextMove.row, nextMove.col)
           } else {
             unlockPendingCell(nextMove.row, nextMove.col)
             const currentValue = boardRef.current[nextMove.row]?.[nextMove.col] ?? 0
-            if (currentValue === nextMove.value && !hasQueuedMoveForCell(nextMove.cellKey)) {
+            if (currentValue === finalQueuedMove.value && !hasQueuedMoveForCell(nextMove.cellKey)) {
               markCellError(nextMove.row, nextMove.col, true)
             }
           }
@@ -624,7 +829,7 @@ function PvpMatchPageContent({
 
           unlockPendingCell(nextMove.row, nextMove.col)
 
-          if (!cellLocked && !staleReplacementQueued && currentValue === nextMove.value) {
+          if (!cellLocked && !staleReplacementQueued && currentValue === finalQueuedMove.value) {
             updateLocalBoardCell(nextMove.row, nextMove.col, nextMove.previousValue)
             clearCellError(nextMove.row, nextMove.col)
           }
@@ -644,13 +849,21 @@ function PvpMatchPageContent({
     } finally {
       moveProcessorInFlightRef.current = false
       refreshPendingMoveCount()
+      if (moveQueueRef.current.length) {
+        scheduleQueuedMovesProcessing()
+      }
     }
   }
 
   function enqueueMove(move) {
-    moveQueueRef.current.push(move)
+    const nextMove = {
+      ...move,
+      id: `move-${matchId}-${moveIdSequenceRef.current + 1}`,
+    }
+    moveIdSequenceRef.current += 1
+    moveQueueRef.current.push(nextMove)
     refreshPendingMoveCount()
-    void processQueuedMoves()
+    scheduleQueuedMovesProcessing()
   }
 
   useEffect(() => {
@@ -948,6 +1161,10 @@ function PvpMatchPageContent({
     winnerModalShownRef.current = false
     setWinnerModalOpen(false)
     moveQueueRef.current = []
+    if (moveQueueFlushTimerRef.current !== null) {
+      window.clearTimeout(moveQueueFlushTimerRef.current)
+      moveQueueFlushTimerRef.current = null
+    }
     moveProcessorInFlightRef.current = false
     pendingLockedCellsRef.current = {}
     setPendingMoveCount(0)
@@ -1109,18 +1326,41 @@ function PvpMatchPageContent({
   }
 
   function handleClearCell() {
-    if (hasPendingMovesNow()) return
-    if (!selectedCell) return
+    if (!selectedCell || !isActive || loading) return false
     if (isPendingLockedCell(selectedCell.row, selectedCell.col)) {
       setStatus('Espera un instante antes de volver a editar esa celda.')
-      return
+      return false
     }
+
+    const { row, col } = selectedCell
+    if (puzzle[row]?.[col] !== 0) {
+      setStatus('No puedes modificar una celda fija.')
+      return false
+    }
+    if (confirmedBoardRef.current[row]?.[col] !== 0) {
+      setStatus('Esa celda ya fue resuelta por ti.')
+      return false
+    }
+
+    const currentValue = boardRef.current[row]?.[col] ?? 0
+    const hadNotes = notesRef.current[row]?.[col]?.size > 0
+    if (currentValue === 0 && !hadNotes) return false
+
     const snapshot = captureUndoSnapshot()
-    const didClear = clearSelectedCell()
-    if (didClear) {
-      pushUndoSnapshot(snapshot)
-      clearCellError(selectedCell.row, selectedCell.col)
-    }
+    discardQueuedMovesForCell(row, col)
+    const nextBoard = boardRef.current.map((line) => [...line])
+    const nextNotes = cloneNotes(notesRef.current)
+    nextBoard[row][col] = 0
+    clearNotesCell(nextNotes, row, col)
+
+    boardRef.current = nextBoard
+    notesRef.current = nextNotes
+    setBoard(nextBoard)
+    setNotes(nextNotes)
+    clearCellError(row, col)
+    pushUndoSnapshot(snapshot)
+    setStatus('Celda borrada', true)
+    return true
   }
 
   function handleClearNotes() {
@@ -1149,6 +1389,15 @@ function PvpMatchPageContent({
     return hadNotes
   }
 
+  function handleEraseAction() {
+    if (noteMode) {
+      const clearedNotes = handleClearNotes()
+      if (clearedNotes) return true
+    }
+
+    return handleClearCell()
+  }
+
   function handleHintUnavailable() {
     if (!difficulty) {
       setStatus('Las pistas no estÃ¡n disponibles en PvP.')
@@ -1160,15 +1409,16 @@ function PvpMatchPageContent({
     )
   }
   const editableCellCount = useMemo(() => countEditableCells(puzzle), [puzzle])
-  const localResolvedCellCount = useMemo(() => countResolvedCells(puzzle, confirmedBoard), [confirmedBoard, puzzle])
+  const localResolvedCellCount = useMemo(
+    () => countResolvedCells(puzzle, confirmedBoard, pendingLockedCells),
+    [confirmedBoard, pendingLockedCells, puzzle],
+  )
   const correctCounts = useMemo(() => (solution.length ? countCorrectByNumber(board, solution) : Array(10).fill(0)), [board, solution])
   const resolvedCellCount = useMemo(() => {
     const serverResolved = typeof myGame?.correctCells === 'number' ? myGame.correctCells : 0
     return Math.max(serverResolved, localResolvedCellCount)
   }, [localResolvedCellCount, myGame?.correctCells])
   const progressPercentage = editableCellCount > 0 ? Math.round((resolvedCellCount / editableCellCount) * 100) : 0
-  const hasPendingMoves = pendingMoveCount > 0
-
   useSudokuKeyboardControls({
     board,
     puzzle,
@@ -1265,13 +1515,13 @@ function PvpMatchPageContent({
                 getNumberHidden={(num) => correctCounts[num] >= 9}
                 getNumberDisabled={(num) => correctCounts[num] >= 9}
                 keypadDisabled={!isActive || loading}
-                undoDisabled={!isActive || loading || !canUndo || hasPendingMoves}
-                clearDisabled={!isActive || loading || hasPendingMoves}
+                undoDisabled={!isActive || loading || !canUndo}
+                clearDisabled={!isActive || loading}
                 noteDisabled={!isActive || loading}
                 showUndo
                 onApplyValue={(num) => applyValue(num, noteMode)}
                 onUndo={undoLastMove}
-                onClearCell={handleClearCell}
+                onClearCell={handleEraseAction}
                 onHint={handleHintUnavailable}
                 onToggleNoteMode={() => setNoteMode((current) => !current)}
                 onToggleHighlight={() => setHighlightEnabled((current) => !current)}
