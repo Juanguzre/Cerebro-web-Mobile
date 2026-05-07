@@ -1383,6 +1383,7 @@ export class MatchService {
     value: number,
     esCorrecta: boolean,
     token: string,
+    attemptValues?: number[],
   ) {
     this.cacheUserToken(usuarioId, token);
 
@@ -1428,17 +1429,101 @@ export class MatchService {
         );
       }
 
-      await this.roble.insert<MovimientoRecord>(token, 'MovimientosPvP', [
-        {
+      const normalizedAttemptValues = Array.isArray(attemptValues)
+        ? attemptValues
+            .map((attemptValue) => Number(attemptValue))
+            .filter(
+              (attemptValue) =>
+                Number.isInteger(attemptValue) &&
+                attemptValue >= 1 &&
+                attemptValue <= 9,
+            )
+        : [];
+      if (
+        !normalizedAttemptValues.length ||
+        normalizedAttemptValues[normalizedAttemptValues.length - 1] !== value
+      ) {
+        normalizedAttemptValues.push(value);
+      }
+
+      const baseAttemptMs = Date.now();
+      const moveRecords: MovimientoRecord[] = [];
+      let lastAttemptTimestamp = new Date(baseAttemptMs).toISOString();
+      let effectiveMistakes = playerBefore.mistakes;
+      let effectiveCorrectCells = playerBefore.correctCells;
+      let effectiveCorrectMove = false;
+
+      for (
+        let attemptIndex = 0;
+        attemptIndex < normalizedAttemptValues.length;
+        attemptIndex += 1
+      ) {
+        const attemptValue = normalizedAttemptValues[attemptIndex];
+        const attemptCorrect = this.sudokuService.validateMove(
+          state.solution,
+          row,
+          col,
+          attemptValue,
+        );
+        const attemptTimestamp = new Date(
+          baseAttemptMs + attemptIndex,
+        ).toISOString();
+        lastAttemptTimestamp = attemptTimestamp;
+
+        moveRecords.push({
           matchId: state._id,
           usuarioId,
           row,
           col,
-          value,
-          esCorrecta: isCorrect,
-          timestamp: new Date().toISOString(),
-        },
-      ]);
+          value: attemptValue,
+          esCorrecta: attemptCorrect,
+          timestamp: attemptTimestamp,
+        });
+
+        if (attemptCorrect) {
+          effectiveCorrectCells += 1;
+          effectiveCorrectMove = true;
+          break;
+        }
+
+        effectiveMistakes += 1;
+      }
+
+      await this.roble.insert<MovimientoRecord>(
+        token,
+        'MovimientosPvP',
+        moveRecords,
+      );
+
+      if (!effectiveCorrectMove) {
+        const startedMs = this.parseDateMs(state.fechaInicio);
+        const moveTimestampMs = this.parseDateMs(lastAttemptTimestamp);
+        const elapsedMs =
+          startedMs !== null && moveTimestampMs !== null
+            ? Math.max(0, moveTimestampMs - startedMs)
+            : 0;
+        const nextScore = this.sudokuService.calculateScoreFromProgress({
+          solvedEditableCells: playerBefore.correctCells,
+          elapsedMs,
+          errorCount: effectiveMistakes,
+          hintsUsed: 0,
+          difficultyKey: state.difficultyKey,
+        });
+
+        return {
+          esCorrecta: false,
+          matchTerminado: false,
+          puntaje1:
+            usuarioId === state.jugador1Id ? nextScore : state.player1.score,
+          puntaje2:
+            usuarioId === state.jugador1Id
+              ? state.player2?.score ?? 0
+              : nextScore,
+          playerFinished: false,
+          myScore: nextScore,
+          myMistakes: effectiveMistakes,
+        };
+      }
 
       const updated = await this.rebuildState(matchId, token);
       const playerAfter =
