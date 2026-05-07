@@ -294,10 +294,6 @@ export class ProfilesService {
         {
           nivel,
           experiencia: experienciaTotal,
-          rachaActual: Number(perfil.rachaActual),
-          rachaMaxima: Number(perfil.rachaMaxima),
-          salvadoresRacha: Number(perfil.salvadoresRacha),
-          tituloActivo: perfil.tituloActivo ?? null,
         },
       );
 
