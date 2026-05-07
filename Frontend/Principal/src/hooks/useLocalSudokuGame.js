@@ -636,12 +636,18 @@ export function useLocalSudokuGame() {
           const shouldReset = elapsedMs !== null && !isSameSessionDay && elapsedMs > STREAK_SESSION_WINDOW_MS
           const shouldIncrease = elapsedMs === null || shouldReset || (!isSameSessionDay && isWithinStreakWindow)
 
+          /*
           if (shouldReset) {
+            console.log('Racha reiniciada por inactividad. El último juego registrado fue hace más de 28 horas.')
             await apiClient.resetStreak(accessToken)
+            await apiClient.increaseStreak(accessToken) // nueva racha desde 0+1
+          } else if (shouldIncrease) {
+            console.log('Racha incrementada. El último juego registrado fue hace menos de 28 horas.')
+            await apiClient.increaseStreak(accessToken) // continúa racha existente
           }
-          if (shouldIncrease) {
-            await apiClient.increaseStreak(accessToken)
-          }
+          */
+         
+         await apiClient.increaseStreak(accessToken) // Incrementa racha sin lógica de tiempo para premiar constancia}
 
           const refreshedProfile = await apiClient.getMyProfile(accessToken)
           const streak = Number(refreshedProfile?.rachaActual)
