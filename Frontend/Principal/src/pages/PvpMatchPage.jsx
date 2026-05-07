@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import SudokuBoard from '../components/SudokuBoard.jsx'
 import SudokuControlsPanel from '../components/SudokuControlsPanel.jsx'
-import { resolveConfig } from '../config.js'
 import {
   SudokuGameProvider,
   cloneNotes,
@@ -228,7 +227,6 @@ function PvpMatchPageContent({
   const { matchId } = useParams()
   const [searchParams] = useSearchParams()
   const { session, user } = useAuth()
-  const config = resolveConfig()
 
   const [match, setMatch] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -1443,18 +1441,13 @@ function PvpMatchPageContent({
             <p className="section-kicker">PvP</p>
             <h1 className="sudoku-page-title">Match {matchId}</h1>
           </div>
-          <span className="stat-chip">Proxy PvP: {config.PVP_API_BASE_URL}</span>
         </div>
 
         <div className={`board-card sudoku-game-card pvp-game-card${loading ? ' is-loading' : ''}`}>
           <div className="sudoku-top-row">
             <div className="difficulty-wrap">
               <span className="difficulty-label">Dificultad: {difficulty?.label || 'Clasica'}</span>
-              <span className="difficulty-label">
-                Pistas en single player: {hintLimit ?? '--'}
-              </span>
               <span className="difficulty-label">Jugador: {myDisplayName}</span>
-              <span className="difficulty-label">Estado: {match?.estado || 'Cargando'}</span>
               <span className="difficulty-label">Errores: {errorCount}</span>
             </div>
 
