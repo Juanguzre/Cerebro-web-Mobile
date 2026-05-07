@@ -468,6 +468,14 @@ export const apiClient = {
     })
   },
 
+  openTournamentPvpMatch(tournamentId, accessToken) {
+    return request(`torneos/${tournamentId}/pvp/abrir-match`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+    })
+  },
+
   getPublicTournamentRanking(tournamentId) {
     return request(`torneos/public/${tournamentId}/ranking`, {
       method: 'GET',

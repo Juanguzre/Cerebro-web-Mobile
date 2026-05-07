@@ -17,11 +17,14 @@ const { mockNavigate, mockAuth, mockApiClient } = vi.hoisted(() => ({
     getTournamentParticipants: vi.fn(),
     getPublicTournamentParticipants: vi.fn(),
     getTournamentRanking: vi.fn(),
+    getTournamentBracket: vi.fn(),
     getPublicTournamentRanking: vi.fn(),
+    getPublicTournamentBracket: vi.fn(),
     updateTournament: vi.fn(),
     updateTournamentState: vi.fn(),
     deleteTournament: vi.fn(),
     joinTournament: vi.fn(),
+    openTournamentPvpMatch: vi.fn(),
   },
 }))
 
@@ -161,6 +164,87 @@ describe('TournamentManagePage', () => {
         'torneo-1',
         { codigoAcceso: 'ABC123' },
         'token-123',
+      )
+    })
+  })
+
+  it('opens the current PvP bracket match for an enrolled participant', async () => {
+    const user = userEvent.setup()
+    mockAuth.accessToken = 'token-pvp'
+    mockAuth.isAuthenticated = true
+    mockAuth.user = {
+      sub: 'user-9',
+      name: 'Nina',
+    }
+    mockApiClient.getTournament.mockResolvedValue({
+      _id: 'torneo-pvp',
+      nombre: 'PvP final',
+      descripcion: 'Cruces activos',
+      tipo: 'PVP',
+      estado: 'ACTIVO',
+      esPublico: true,
+      fechaInicio: '2026-05-06T15:00:00.000Z',
+      fechaFin: '2026-05-06T17:00:00.000Z',
+      creadorId: 'creator-1',
+      configuracion: {
+        bracketMode: 'ELIMINACION_SIMPLE',
+        bracketSize: 4,
+        difficultyKey: 'medio',
+      },
+    })
+    mockApiClient.getTournamentParticipants.mockResolvedValue([
+      {
+        _id: 'participant-1',
+        usuarioId: 'user-9',
+        usuarioNombre: 'Nina',
+        fechaUnion: '2026-05-06T15:05:00.000Z',
+      },
+    ])
+    mockApiClient.getTournamentRanking.mockResolvedValue([])
+    mockApiClient.getTournamentBracket.mockResolvedValue({
+      torneoId: 'torneo-pvp',
+      bracketMode: 'ELIMINACION_SIMPLE',
+      bracketSize: 4,
+      rounds: [
+        {
+          roundNumber: 1,
+          title: 'Semifinal',
+          matches: [
+            {
+              matchId: 'bracket-1',
+              roundNumber: 1,
+              roundTitle: 'Semifinal',
+              matchNumber: 1,
+              status: 'LISTO',
+              playerA: { userId: 'user-9', name: 'Nina' },
+              playerB: { userId: 'user-10', name: 'Leo' },
+              winner: null,
+              nextMatch: null,
+              pvpMatchId: null,
+            },
+          ],
+        },
+      ],
+    })
+    mockApiClient.openTournamentPvpMatch.mockResolvedValue({
+      matchPath: '/pvp/match-44?torneoId=torneo-pvp&difficultyKey=medio',
+    })
+
+    renderPage('/torneos/torneo-pvp')
+
+    await waitFor(() => {
+      expect(screen.getByText('PvP final')).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Abrir cruce PvP' }))
+
+    await waitFor(() => {
+      expect(mockApiClient.openTournamentPvpMatch).toHaveBeenCalledWith(
+        'torneo-pvp',
+        'token-pvp',
+      )
+      expect(mockNavigate).toHaveBeenCalledWith(
+        '/pvp/match-44?torneoId=torneo-pvp&difficultyKey=medio',
       )
     })
   })

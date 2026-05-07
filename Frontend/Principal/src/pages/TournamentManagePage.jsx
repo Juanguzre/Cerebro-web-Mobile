@@ -126,9 +126,23 @@ function TournamentManagePage() {
   const currentState = String(tournament?.estado || '').trim().toUpperCase()
   const currentType = String(tournament?.tipo || '').trim().toUpperCase()
   const bracketRounds = Array.isArray(bracket?.rounds) ? bracket.rounds : []
+  const currentUserPvpMatch =
+    currentType === 'PVP'
+      ? bracketRounds
+          .flatMap((round) => (Array.isArray(round?.matches) ? round.matches : []))
+          .find((match) => {
+            const matchStatus = String(match?.status || '').trim().toUpperCase()
+            if (matchStatus !== 'LISTO') return false
+            const playerIds = [match?.playerA?.userId, match?.playerB?.userId].map((value) =>
+              String(value || '').trim(),
+            )
+            return playerIds.includes(currentUserId)
+          }) || null
+      : null
   const isClosedState = currentState === 'FINALIZADO' || currentState === 'CANCELADO'
   const shouldSignalOfficialJoin = isAvailableOfficialTournament(tournament) && !isParticipant && !isClosedState
   const canPlayTournament = isAuthenticated && isParticipant && currentState === 'ACTIVO' && currentType !== 'PVP'
+  const canOpenPvpMatch = isAuthenticated && isParticipant && currentState === 'ACTIVO' && currentType === 'PVP' && Boolean(currentUserPvpMatch)
   const inviteLink =
     tournament?.esPublico === false
       ? buildTournamentInviteLink(tournament?._id, tournament?.codigoAcceso)
@@ -234,6 +248,26 @@ function TournamentManagePage() {
       await loadTournamentData()
     } catch (error) {
       setPageError(error.message || 'No fue posible unirte al torneo.')
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  async function handleOpenPvpMatch() {
+    setActionBusy(true)
+    setPageStatus('')
+    setPageError('')
+
+    try {
+      const response = await apiClient.openTournamentPvpMatch(tournamentId, accessToken)
+      const matchPath = String(response?.matchPath || '').trim()
+      if (!matchPath) {
+        throw new Error('No se pudo resolver la ruta del cruce PvP.')
+      }
+
+      navigate(matchPath)
+    } catch (error) {
+      setPageError(error.message || 'No fue posible abrir tu cruce PvP.')
     } finally {
       setActionBusy(false)
     }
@@ -506,6 +540,11 @@ function TournamentManagePage() {
                   Jugar torneo
                 </button>
               ) : null}
+              {canOpenPvpMatch ? (
+                <button className="btn primary" type="button" disabled={actionBusy} onClick={handleOpenPvpMatch}>
+                  Abrir cruce PvP
+                </button>
+              ) : null}
             </>
           ) : !isAuthenticated ? (
             <>
@@ -536,6 +575,11 @@ function TournamentManagePage() {
               {canPlayTournament ? (
                 <button className="btn primary" type="button" onClick={() => navigate(`/torneos/${tournamentId}/jugar`)}>
                   Jugar torneo
+                </button>
+              ) : null}
+              {canOpenPvpMatch ? (
+                <button className="btn primary" type="button" disabled={actionBusy} onClick={handleOpenPvpMatch}>
+                  Abrir cruce PvP
                 </button>
               ) : null}
 

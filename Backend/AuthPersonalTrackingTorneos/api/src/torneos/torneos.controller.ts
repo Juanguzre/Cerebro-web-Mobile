@@ -393,4 +393,23 @@ export class TorneosController {
       userRole,
     );
   }
+
+  @Post(':id/pvp/abrir-match')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async abrirCrucePvp(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Param('id') torneoId: string,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+    const userRole = this.getUserRole(req);
+
+    return this.service.abrirCrucePvpActual(
+      req.accessToken,
+      torneoId,
+      usuarioId,
+      userRole,
+    );
+  }
 }

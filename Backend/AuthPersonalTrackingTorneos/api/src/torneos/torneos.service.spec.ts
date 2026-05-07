@@ -5,7 +5,10 @@ import { TorneosService } from './torneos.service';
 describe('TorneosService', () => {
   let service: TorneosService;
   let roble: jest.Mocked<
-    Pick<RobleService, 'read' | 'readWithPublicToken' | 'listAuthUsers'>
+    Pick<
+      RobleService,
+      'read' | 'readWithPublicToken' | 'listAuthUsers' | 'update'
+    >
   >;
 
   const fullPvpTournament = {
@@ -44,6 +47,7 @@ describe('TorneosService', () => {
       read: jest.fn(),
       readWithPublicToken: jest.fn(),
       listAuthUsers: jest.fn().mockResolvedValue([]),
+      update: jest.fn(),
     };
 
     service = new TorneosService(roble as unknown as RobleService);
@@ -185,6 +189,169 @@ describe('TorneosService', () => {
       expect(shuffled).not.toEqual(fullParticipants);
     } finally {
       randomSpy.mockRestore();
+    }
+  });
+
+  it('creates the current PvP match for a ready bracket slot and returns the play path', async () => {
+    const activeTournament = {
+      ...fullPvpTournament,
+      estado: 'ACTIVO',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2026-05-06T23:00:00.000Z',
+      configuracion: {
+        ...fullPvpTournament.configuracion,
+        bracketSnapshot: {
+          torneoId: 'torneo-pvp-1',
+          tournamentType: 'PVP',
+          bracketMode: 'ELIMINACION_SIMPLE',
+          bracketSize: 4,
+          generatedAt: '2026-05-06T15:10:00.000Z',
+          rounds: [
+            {
+              roundNumber: 1,
+              title: 'Semifinal',
+              matches: [
+                {
+                  matchId: null,
+                  roundNumber: 1,
+                  roundTitle: 'Semifinal',
+                  matchNumber: 1,
+                  status: 'LISTO',
+                  playerA: { userId: 'user-1', name: 'Alice' },
+                  playerB: { userId: 'user-2', name: 'Bob' },
+                  winner: null,
+                  nextMatch: null,
+                  pvpMatchId: null,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [activeTournament];
+      }
+
+      if (tableName === 'Participantes' && filters?.usuarioId === 'user-1') {
+        return [fullParticipants[0]];
+      }
+
+      return [];
+    });
+    roble.update.mockResolvedValue(activeTournament as never);
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            _id: 'pvp-match-1',
+            torneoId: 'torneo-pvp-1',
+            jugador1Id: 'user-1',
+            jugador2Id: null,
+            estado: 'WAITING',
+            difficultyKey: 'medio',
+          }),
+      } as Response);
+
+    try {
+      const result = await service.abrirCrucePvpActual(
+        'token-1',
+        'torneo-pvp-1',
+        'user-1',
+        'player',
+      );
+
+      expect(result).toMatchObject({
+        tournamentId: 'torneo-pvp-1',
+        pvpMatchId: 'pvp-match-1',
+        difficultyKey: 'medio',
+        shouldAutoJoin: false,
+      });
+      expect(result.matchPath).toContain('/pvp/pvp-match-1?');
+      expect(roble.update).toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('marks auto-join when the bracket already has a PvP match and the requester is not yet inside it', async () => {
+    const activeTournament = {
+      ...fullPvpTournament,
+      estado: 'ACTIVO',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2026-05-06T23:00:00.000Z',
+      configuracion: {
+        ...fullPvpTournament.configuracion,
+        bracketSnapshot: {
+          torneoId: 'torneo-pvp-1',
+          tournamentType: 'PVP',
+          bracketMode: 'ELIMINACION_SIMPLE',
+          bracketSize: 4,
+          generatedAt: '2026-05-06T15:10:00.000Z',
+          rounds: [
+            {
+              roundNumber: 1,
+              title: 'Semifinal',
+              matches: [
+                {
+                  matchId: null,
+                  roundNumber: 1,
+                  roundTitle: 'Semifinal',
+                  matchNumber: 1,
+                  status: 'LISTO',
+                  playerA: { userId: 'user-1', name: 'Alice' },
+                  playerB: { userId: 'user-2', name: 'Bob' },
+                  winner: null,
+                  nextMatch: null,
+                  pvpMatchId: 'pvp-match-2',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [activeTournament];
+      }
+
+      if (tableName === 'Participantes' && filters?.usuarioId === 'user-2') {
+        return [fullParticipants[1]];
+      }
+
+      return [];
+    });
+    roble.update.mockResolvedValue(activeTournament as never);
+
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        text: async () => JSON.stringify({ message: 'No eres jugador de este match' }),
+      } as Response);
+
+    try {
+      const result = await service.abrirCrucePvpActual(
+        'token-1',
+        'torneo-pvp-1',
+        'user-2',
+        'player',
+      );
+
+      expect(result.pvpMatchId).toBe('pvp-match-2');
+      expect(result.shouldAutoJoin).toBe(true);
+      expect(result.matchPath).toContain('join=1');
+    } finally {
+      fetchSpy.mockRestore();
     }
   });
 });

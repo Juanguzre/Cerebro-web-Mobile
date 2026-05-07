@@ -19,6 +19,7 @@ describe('TorneosController', () => {
       | 'diagnosticarSesionesTorneo'
       | 'obtenerRanking'
       | 'obtenerRankingPublico'
+      | 'abrirCrucePvpActual'
     >
   >;
   let bootstrapService: jest.Mocked<
@@ -39,6 +40,7 @@ describe('TorneosController', () => {
       diagnosticarSesionesTorneo: jest.fn(),
       obtenerRanking: jest.fn(),
       obtenerRankingPublico: jest.fn(),
+      abrirCrucePvpActual: jest.fn(),
     };
 
     bootstrapService = {
@@ -330,6 +332,45 @@ describe('TorneosController', () => {
     expect(result).toEqual({
       torneoId: 'torneo-finalizado',
       resumen: { inscritos: 33, resultados: 11 },
+    });
+  });
+
+  it('delegates opening the current PvP match with current user context', async () => {
+    service.abrirCrucePvpActual.mockResolvedValue({
+      tournamentId: 'torneo-pvp',
+      pvpMatchId: 'match-22',
+      shouldAutoJoin: true,
+      matchPath: '/pvp/match-22?torneoId=torneo-pvp&difficultyKey=medio&join=1',
+    } as never);
+
+    const req = {
+      accessToken: 'token-pvp',
+      robleUser: {
+        sub: 'player-9',
+        role: 'player',
+        name: 'Nina',
+        email: 'nina@example.com',
+      },
+    } as never;
+
+    const result = await controller.abrirCrucePvp(req, 'torneo-pvp');
+
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-pvp',
+      'player-9',
+      'Nina',
+      'nina@example.com',
+    );
+    expect(service.abrirCrucePvpActual).toHaveBeenCalledWith(
+      'token-pvp',
+      'torneo-pvp',
+      'player-9',
+      'player',
+    );
+    expect(result).toMatchObject({
+      tournamentId: 'torneo-pvp',
+      pvpMatchId: 'match-22',
+      shouldAutoJoin: true,
     });
   });
 
