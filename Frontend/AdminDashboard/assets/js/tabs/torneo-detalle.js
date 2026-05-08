@@ -126,6 +126,20 @@ function getDiagnosticTone(value) {
   return "danger";
 }
 
+function sortRankingByTime(rows) {
+  return [...rows].sort((left, right) => {
+    const leftTime = Number(left?.tiempo);
+    const rightTime = Number(right?.tiempo);
+    const safeLeftTime = Number.isFinite(leftTime) ? leftTime : Number.MAX_SAFE_INTEGER;
+    const safeRightTime = Number.isFinite(rightTime) ? rightTime : Number.MAX_SAFE_INTEGER;
+    if (safeLeftTime !== safeRightTime) return safeLeftTime - safeRightTime;
+
+    const leftDate = new Date(left?.fechaRegistro || 0).getTime();
+    const rightDate = new Date(right?.fechaRegistro || 0).getTime();
+    return leftDate - rightDate;
+  });
+}
+
 function setSectionVisibility(sectionId, visible) {
   const section = byId(sectionId);
   if (section) {
@@ -164,12 +178,12 @@ function renderRanking(ranking) {
   const count = byId("rankingCount");
   if (!body) return;
 
-  const rows = Array.isArray(ranking) ? ranking : [];
+  const rows = sortRankingByTime(Array.isArray(ranking) ? ranking : []);
   if (count) count.textContent = String(rows.length);
 
   if (!rows.length) {
     body.innerHTML =
-      '<tr><td colspan="5" class="history-empty">No hay resultados registrados.</td></tr>';
+      '<tr><td colspan="4" class="history-empty">No hay resultados registrados.</td></tr>';
     return;
   }
 
@@ -179,7 +193,6 @@ function renderRanking(ranking) {
         <tr>
           <td>${index + 1}</td>
           <td>${escapeHtml(getDisplayName(row))}</td>
-          <td>${escapeHtml(row?.puntaje ?? "-")}</td>
           <td>${escapeHtml(formatElapsedSeconds(row?.tiempo))}</td>
           <td>${escapeHtml(formatSystemDate(row?.fechaRegistro))}</td>
         </tr>
