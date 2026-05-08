@@ -14,8 +14,8 @@ import { UpdateTorneoDto } from './dto/update-torneo.dto';
 import {
   buildSudokuSeriesPlan,
   calculateSudokuBoardScore,
+  calculateSudokuSeriesAggregateScore,
   createSudokuSeriesProgress,
-  calculateSudokuTournamentScore,
   createSudokuPuzzle,
   generateSudokuSolution,
   isSolvedSudokuBoard,
@@ -316,9 +316,9 @@ export class TorneosService {
   private readonly TOURNAMENT_TYPE_PVP = 'PVP';
   private readonly DEFAULT_TOURNAMENT_DURATION_MINUTES = 15;
   private readonly DEFAULT_TOURNAMENT_BOARD_COUNT = 1;
-  private readonly SERIE_V2_BOARD_COUNT_OPTIONS = [1, 6, 12] as const;
+  private readonly SERIE_V2_BOARD_COUNT_OPTIONS = [1, 6, 12, 18] as const;
   private readonly SERIE_V2_CONFIG_VERSION = 2;
-  private readonly SERIE_V2_BOARD_TIMEOUT_SECONDS = 3 * 60 * 60;
+  private readonly SERIE_V2_BOARD_TIMEOUT_SECONDS = 45 * 60;
   private readonly DEFAULT_PVP_BRACKET_SIZE = 8;
   private readonly DEFAULT_PVP_DIFFICULTY_KEY = 'medio';
   private readonly DEFAULT_PVP_BRACKET_MODE = 'ELIMINACION_SIMPLE';
@@ -482,17 +482,29 @@ export class TorneosService {
     const resolvedDurationMinutes = this.resolvePositiveLimit(config.duracionMaximaMin);
     const resolvedBoardCount = this.resolveSerieBoardCount(
       config.numeroTableros ?? config.cantidadTableros ?? config.tableros,
-      { allowLegacy: !strictMode },
+      { allowLegacy: true },
     );
-    const isSerieV2 = strictMode || this.isSerieTournamentV2Config(config);
+    const requestedSerieVersion = this.toSafeInteger(config.serieVersion);
+    const isExplicitLegacyConfig =
+      requestedSerieVersion === 1 ||
+      Object.prototype.hasOwnProperty.call(config, 'duracionMaximaMin');
+    const looksLikeSerieV2Config =
+      resolvedBoardCount !== null &&
+      this.SERIE_V2_BOARD_COUNT_OPTIONS.includes(
+        resolvedBoardCount as (typeof this.SERIE_V2_BOARD_COUNT_OPTIONS)[number],
+      );
+    const isSerieV2 =
+      requestedSerieVersion === this.SERIE_V2_CONFIG_VERSION ||
+      (!isExplicitLegacyConfig &&
+        (this.isSerieTournamentV2Config(config) || looksLikeSerieV2Config));
 
-    if (strictMode && resolvedBoardCount === null) {
+    if (strictMode && isSerieV2 && resolvedBoardCount === null) {
       throw new BadRequestException(
-        'Debes escoger una serie valida de 1, 6 o 12 tableros.',
+        'Debes escoger una serie valida de 1, 6, 12 o 18 tableros.',
       );
     }
 
-    if (strictMode && resolvedBoardCount === 1 && !rawDifficulty) {
+    if (strictMode && isSerieV2 && resolvedBoardCount === 1 && !rawDifficulty) {
       throw new BadRequestException(
         'Debes seleccionar una dificultad cuando la serie tiene un solo tablero.',
       );
@@ -510,7 +522,14 @@ export class TorneosService {
       };
     }
 
+    if (strictMode && resolvedDurationMinutes === null) {
+      throw new BadRequestException(
+        'Debes definir la duracion maxima en minutos para la serie por tiempo.',
+      );
+    }
+
     return {
+      serieVersion: 1,
       duracionMaximaMin:
         resolvedDurationMinutes ?? this.DEFAULT_TOURNAMENT_DURATION_MINUTES,
       dificultad: difficulty.label,
@@ -853,6 +872,138 @@ export class TorneosService {
     };
   }
 
+  private serializeSerieProgress(progress: SudokuSeriesProgressState): string {
+    const payload = {
+      v: this.SERIE_V2_CONFIG_VERSION,
+      c: progress.currentBoardIndex,
+      a: progress.accumulatedScore,
+      t: progress.boardTimeoutSeconds,
+      b: progress.boards.map((board) => ({
+        s: board.status,
+        sa: board.startedAt,
+        da: board.deadlineAt,
+        ca: board.completedAt,
+        e: board.elapsedSeconds,
+        p: board.score,
+        r: board.errorCount,
+        h: board.hintsUsed,
+      })),
+    };
+
+    return `serie-v2:${Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')}`;
+  }
+
+  private decodeSerieProgress(
+    serializedValue: unknown,
+    rules: SudokuTournamentRules,
+    startedAt: string,
+  ): SudokuSeriesProgressState | null {
+    const raw = String(serializedValue ?? '').trim();
+    if (!raw.startsWith('serie-v2:')) {
+      return null;
+    }
+
+    try {
+      const encodedPayload = raw.slice('serie-v2:'.length);
+      const parsed = JSON.parse(
+        Buffer.from(encodedPayload, 'base64url').toString('utf8'),
+      ) as {
+        v?: number;
+        c?: number;
+        a?: number;
+        t?: number;
+        b?: Array<{
+          s?: string;
+          sa?: string | null;
+          da?: string | null;
+          ca?: string | null;
+          e?: number;
+          p?: number;
+          r?: number;
+          h?: number;
+        }>;
+      };
+
+      if (Number(parsed?.v) !== this.SERIE_V2_CONFIG_VERSION) {
+        return null;
+      }
+
+      const baseProgress = this.buildSerieV2SessionProgress(rules, startedAt);
+      const serializedBoards = Array.isArray(parsed?.b) ? parsed.b : [];
+
+      return {
+        ...baseProgress,
+        currentBoardIndex: Math.max(
+          0,
+          Math.trunc(Number(parsed?.c) || 0),
+        ),
+        accumulatedScore: Math.max(
+          0,
+          Math.trunc(Number(parsed?.a) || 0),
+        ),
+        boardTimeoutSeconds: Math.max(
+          1,
+          Math.trunc(
+            Number(parsed?.t || baseProgress.boardTimeoutSeconds) ||
+              baseProgress.boardTimeoutSeconds,
+          ),
+        ),
+        boards: baseProgress.boards.map((board, index) => {
+          const serializedBoard = serializedBoards[index] ?? {};
+          return {
+            ...board,
+            status:
+              serializedBoard.s === 'COMPLETADO' ||
+              serializedBoard.s === 'OMITIDO' ||
+              serializedBoard.s === 'VENCIDO' ||
+              serializedBoard.s === 'EN_CURSO'
+                ? serializedBoard.s
+                : 'PENDIENTE',
+            startedAt:
+              typeof serializedBoard.sa === 'string' ? serializedBoard.sa : null,
+            deadlineAt:
+              typeof serializedBoard.da === 'string' ? serializedBoard.da : null,
+            completedAt:
+              typeof serializedBoard.ca === 'string' ? serializedBoard.ca : null,
+            elapsedSeconds: Math.max(
+              0,
+              Math.trunc(Number(serializedBoard.e) || 0),
+            ),
+            score: Math.max(0, Math.trunc(Number(serializedBoard.p) || 0)),
+            errorCount: Math.max(
+              0,
+              Math.trunc(Number(serializedBoard.r) || 0),
+            ),
+            hintsUsed: Math.max(
+              0,
+              Math.trunc(Number(serializedBoard.h) || 0),
+            ),
+          };
+        }),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private withHydratedSerieSession(
+    session: SesionTorneoRecord,
+    rules: SudokuTournamentRules,
+    progress?: SudokuSeriesProgressState | null,
+  ): SesionTorneoRecord {
+    const hydratedProgress =
+      progress ??
+      session.serieProgress ??
+      this.decodeSerieProgress(session.seedId, rules, session.fechaInicio) ??
+      null;
+
+    return {
+      ...session,
+      seedId: rules.seedId,
+      serieProgress: hydratedProgress,
+    };
+  }
+
   private getSerieProgress(
     session: SesionTorneoRecord,
     rules: SudokuTournamentRules,
@@ -860,6 +1011,15 @@ export class TorneosService {
     const progress = session.serieProgress;
     if (progress?.version === this.SERIE_V2_CONFIG_VERSION) {
       return this.cloneSerieProgress(progress);
+    }
+
+    const decodedProgress = this.decodeSerieProgress(
+      session.seedId,
+      rules,
+      session.fechaInicio,
+    );
+    if (decodedProgress) {
+      return decodedProgress;
     }
 
     return this.buildSerieV2SessionProgress(rules, session.fechaInicio);
@@ -1883,6 +2043,122 @@ export class TorneosService {
     }, 0);
   }
 
+  private normalizeSubmittedBoardMetricArray(
+    value: unknown,
+    expectedBoardCount: number,
+  ): number[] | null {
+    if (!Array.isArray(value) || value.length !== expectedBoardCount) {
+      return null;
+    }
+
+    return value.map((entry) =>
+      Math.max(0, Math.trunc(Number(entry) || 0)),
+    );
+  }
+
+  private distributeMetricAcrossSolvedBoards(
+    totalValue: number,
+    solvedBoardIndices: number[],
+    expectedBoardCount: number,
+  ): number[] {
+    const distribution = Array.from({ length: expectedBoardCount }, () => 0);
+    if (!solvedBoardIndices.length) {
+      return distribution;
+    }
+
+    const safeTotal = Math.max(0, Math.trunc(Number(totalValue) || 0));
+    const baseValue = Math.floor(safeTotal / solvedBoardIndices.length);
+    let remainder = safeTotal - baseValue * solvedBoardIndices.length;
+
+    solvedBoardIndices.forEach((boardIndex) => {
+      distribution[boardIndex] =
+        baseValue + (remainder > 0 ? 1 : 0);
+      if (remainder > 0) {
+        remainder -= 1;
+      }
+    });
+
+    return distribution;
+  }
+
+  private calculateLegacySudokuSeriesScore(args: {
+    submittedBoards: number[][][];
+    rules: SudokuTournamentRules;
+    elapsedSeconds: number;
+    totalErrorCount: number;
+    boardElapsedSeconds?: unknown;
+    boardErrorCounts?: unknown;
+  }): number {
+    const solvedBoardIndices: number[] = [];
+
+    args.submittedBoards.forEach((board, index) => {
+      const boardSeed = args.rules.boards[index]?.seed;
+      if (!boardSeed) return;
+
+      const solution = generateSudokuSolution(boardSeed);
+      if (isSolvedSudokuBoard(board, solution)) {
+        solvedBoardIndices.push(index);
+      }
+    });
+
+    const normalizedElapsedByBoard =
+      this.normalizeSubmittedBoardMetricArray(
+        args.boardElapsedSeconds,
+        args.rules.boardCount,
+      ) ??
+      this.distributeMetricAcrossSolvedBoards(
+        args.elapsedSeconds,
+        solvedBoardIndices,
+        args.rules.boardCount,
+      );
+    const normalizedErrorsByBoard =
+      this.normalizeSubmittedBoardMetricArray(
+        args.boardErrorCounts,
+        args.rules.boardCount,
+      ) ??
+      this.distributeMetricAcrossSolvedBoards(
+        args.totalErrorCount,
+        solvedBoardIndices,
+        args.rules.boardCount,
+      );
+
+    const boardScores = args.submittedBoards.map((board, index) => {
+      const boardDefinition = args.rules.boards[index];
+      const boardSeed = boardDefinition?.seed;
+      if (!boardDefinition || !boardSeed) {
+        return 0;
+      }
+
+      const solution = generateSudokuSolution(boardSeed);
+      if (!isSolvedSudokuBoard(board, solution)) {
+        return 0;
+      }
+
+      const difficulty = resolveSudokuTournamentDifficulty(
+        boardDefinition.difficultyLabel ||
+          boardDefinition.difficultyKey ||
+          args.rules.difficultyLabel,
+      );
+      const puzzle = createSudokuPuzzle(
+        solution,
+        Number(boardDefinition.holes) || difficulty.holes,
+        boardSeed,
+      );
+
+      return calculateSudokuBoardScore({
+        puzzle,
+        board,
+        solution,
+        elapsedSeconds: normalizedElapsedByBoard[index] ?? 0,
+        errorCount: normalizedErrorsByBoard[index] ?? 0,
+        hintsUsed: 0,
+        difficulty,
+      });
+    });
+
+    return calculateSudokuSeriesAggregateScore(boardScores);
+  }
+
   private sortRankingRows(resultados: ResultadoRecord[]): ResultadoRecord[] {
     return [...resultados].sort((a, b) => {
       if (b.puntaje !== a.puntaje) {
@@ -2797,9 +3073,14 @@ export class TorneosService {
     notice: string | null = null,
     completedOutcome: TournamentSessionCompletionSummary | null = null,
   ): StartTournamentSessionResponse {
+    const responseSession =
+      rules.serieVersion === this.SERIE_V2_CONFIG_VERSION
+        ? this.withHydratedSerieSession(session, rules)
+        : session;
+
     return {
       tournament: torneo,
-      session,
+      session: responseSession,
       game: rules,
       resumed,
       notice,
@@ -2821,9 +3102,14 @@ export class TorneosService {
     notice?: string | null;
     completedOutcome?: TournamentSessionCompletionSummary | null;
   }): AdvanceTournamentSeriesBoardResponse {
+    const responseSession =
+      args.rules.serieVersion === this.SERIE_V2_CONFIG_VERSION
+        ? this.withHydratedSerieSession(args.session, args.rules)
+        : args.session;
+
     return {
       tournament: args.torneo,
-      session: args.session,
+      session: responseSession,
       game: args.rules,
       boardOutcome: args.boardOutcome,
       boardScore: args.boardScore,
@@ -2841,6 +3127,7 @@ export class TorneosService {
     accessToken: string,
     torneo: TorneoRecord,
     session: SesionTorneoRecord,
+    rules: SudokuTournamentRules,
     progress: SudokuSeriesProgressState,
     outcome: 'FINALIZADA' | 'EXPIRADA',
   ): Promise<{
@@ -2878,12 +3165,12 @@ export class TorneosService {
         puntajeFinal: summary.score,
         errores: this.getSerieAccumulatedErrors(progress),
         pistasUsadas: this.getSerieAccumulatedHints(progress),
-        serieProgress: progress,
+        seedId: this.serializeSerieProgress(progress),
       },
     );
 
     return {
-      session: updatedSession,
+      session: this.withHydratedSerieSession(updatedSession, rules, progress),
       result,
       summary,
     };
@@ -2931,7 +3218,7 @@ export class TorneosService {
       juegoId: rules.juegoId,
       estado: this.SESSION_STATUS_INICIADA,
       seed: rules.seed,
-      seedId: rules.seedId,
+      seedId: this.serializeSerieProgress(serieProgress),
       intentoNumero: attemptsUsed + 1,
       fechaInicio: startedAt,
       fechaFin: null,
@@ -2939,7 +3226,6 @@ export class TorneosService {
       puntajeFinal: null,
       errores: null,
       pistasUsadas: null,
-      serieProgress,
     };
 
     const result = await this.roble.insert<SesionTorneoRecord>(
@@ -2956,7 +3242,7 @@ export class TorneosService {
       );
     }
 
-    return inserted;
+    return this.withHydratedSerieSession(inserted, rules, serieProgress);
   }
 
   private async resumeSerieV2Session(
@@ -2981,6 +3267,7 @@ export class TorneosService {
         accessToken,
         torneo,
         session,
+        rules,
         progress,
         'FINALIZADA',
       );
@@ -3002,17 +3289,17 @@ export class TorneosService {
         '_id',
         session._id,
         {
-          serieProgress: progress,
+          seedId: this.serializeSerieProgress(progress),
         },
       );
 
-      return this.buildStartSessionResponse(
-        torneo,
-        updatedSession,
-        rules,
-        true,
-        'Retomaste la serie y continuas con el siguiente reto disponible.',
-      );
+        return this.buildStartSessionResponse(
+          torneo,
+          this.withHydratedSerieSession(updatedSession, rules, progress),
+          rules,
+          true,
+          'Retomaste la serie y continuas con el siguiente reto disponible.',
+        );
     }
 
     if (currentBoard.status !== 'EN_CURSO') {
@@ -3028,13 +3315,13 @@ export class TorneosService {
           '_id',
           session._id,
           {
-            serieProgress: progress,
+            seedId: this.serializeSerieProgress(progress),
           },
         );
 
         return this.buildStartSessionResponse(
           torneo,
-          updatedSession,
+          this.withHydratedSerieSession(updatedSession, rules, progress),
           rules,
           true,
           'La serie quedo lista para el siguiente reto pendiente.',
@@ -3045,6 +3332,7 @@ export class TorneosService {
         accessToken,
         torneo,
         session,
+        rules,
         progress,
         'FINALIZADA',
       );
@@ -3075,6 +3363,7 @@ export class TorneosService {
         accessToken,
         torneo,
         session,
+        rules,
         progress,
         'FINALIZADA',
       );
@@ -3084,7 +3373,7 @@ export class TorneosService {
         rules,
         true,
         boardTimedOut
-          ? `El tablero ${currentBoard.index} vencio despues de 3 horas y quedo con 0 puntos.`
+          ? `El tablero ${currentBoard.index} vencio despues de 45 minutos y quedo con 0 puntos.`
           : `El tablero ${currentBoard.index} quedo con 0 puntos porque se cerro la aplicacion antes de completarlo.`,
         finalized.summary,
       );
@@ -3097,17 +3386,17 @@ export class TorneosService {
       '_id',
       session._id,
       {
-        serieProgress: progress,
+        seedId: this.serializeSerieProgress(progress),
       },
     );
 
     return this.buildStartSessionResponse(
       torneo,
-      updatedSession,
+      this.withHydratedSerieSession(updatedSession, rules, progress),
       rules,
       true,
       boardTimedOut
-        ? `El tablero ${currentBoard.index} vencio despues de 3 horas y quedo con 0 puntos. Continuas con el siguiente reto.`
+        ? `El tablero ${currentBoard.index} vencio despues de 45 minutos y quedo con 0 puntos. Continuas con el siguiente reto.`
         : `El tablero ${currentBoard.index} quedo con 0 puntos porque se cerro la aplicacion antes de completarlo. Continuas con el siguiente reto.`,
     );
   }
@@ -4330,6 +4619,8 @@ export class TorneosService {
       boards?: unknown;
       errorCount?: number;
       hintsUsed?: number;
+      boardElapsedSeconds?: unknown;
+      boardErrorCounts?: unknown;
     },
   ): Promise<FinishTournamentSessionResponse> {
     const torneoBase = await this.obtenerTorneoPorId(accessToken, torneoId);
@@ -4411,6 +4702,22 @@ export class TorneosService {
     }
 
     if (limitExceeded) {
+      const partialScore = this.calculateLegacySudokuSeriesScore({
+        submittedBoards:
+          this.normalizeSubmittedBoards(payload, rules.boardCount),
+        rules,
+        elapsedSeconds,
+        totalErrorCount: safeErrorCount,
+        boardElapsedSeconds: payload.boardElapsedSeconds,
+        boardErrorCounts: payload.boardErrorCounts,
+      });
+      const result = await this.upsertResultadoTorneo(
+        accessToken,
+        torneoId,
+        usuarioId,
+        partialScore,
+        elapsedSeconds,
+      );
       const expiredSession = await this.roble.update<SesionTorneoRecord>(
         accessToken,
         this.TABLE_SESIONES,
@@ -4420,7 +4727,7 @@ export class TorneosService {
           estado: this.SESSION_STATUS_EXPIRADA,
           fechaFin: new Date().toISOString(),
           tiempoTranscurrido: elapsedSeconds,
-          puntajeFinal: 0,
+          puntajeFinal: partialScore,
           errores: safeErrorCount,
           pistasUsadas: 0,
         },
@@ -4429,10 +4736,10 @@ export class TorneosService {
       return {
         tournament: torneo,
         session: expiredSession,
-        result: null,
+        result,
         outcome: 'EXPIRADA',
         elapsedSeconds,
-        score: 0,
+        score: partialScore,
         timeLimitSeconds: rules.timeLimitSeconds,
         completedBoards,
         totalBoards: rules.boardCount,
@@ -4448,9 +4755,13 @@ export class TorneosService {
       );
     }
 
-    const score = calculateSudokuTournamentScore({
+    const score = this.calculateLegacySudokuSeriesScore({
+      submittedBoards,
+      rules,
       elapsedSeconds,
-      timeLimitSeconds: rules.timeLimitSeconds,
+      totalErrorCount: safeErrorCount,
+      boardElapsedSeconds: payload.boardElapsedSeconds,
+      boardErrorCounts: payload.boardErrorCounts,
     });
 
     const result = await this.upsertResultadoTorneo(
@@ -4577,6 +4888,7 @@ export class TorneosService {
         accessToken,
         torneo,
         session,
+        rules,
         progress,
         'FINALIZADA',
       );
@@ -4610,13 +4922,13 @@ export class TorneosService {
         '_id',
         sessionId,
         {
-          serieProgress: progress,
+          seedId: this.serializeSerieProgress(progress),
         },
       );
 
       return this.buildAdvanceSerieResponse({
         torneo,
-        session: updatedSession,
+        session: this.withHydratedSerieSession(updatedSession, rules, progress),
         rules,
         boardOutcome: 'SIGUIENTE_INICIADO',
         boardScore: 0,
@@ -4707,6 +5019,7 @@ export class TorneosService {
         accessToken,
         torneo,
         session,
+        rules,
         progress,
         'FINALIZADA',
       );
@@ -4743,13 +5056,13 @@ export class TorneosService {
       '_id',
       sessionId,
       {
-        serieProgress: progress,
+        seedId: this.serializeSerieProgress(progress),
       },
     );
 
     return this.buildAdvanceSerieResponse({
       torneo,
-      session: updatedSession,
+      session: this.withHydratedSerieSession(updatedSession, rules, progress),
       rules,
       boardOutcome,
       boardScore,
@@ -4763,7 +5076,7 @@ export class TorneosService {
         boardOutcome === 'COMPLETADO'
           ? `Reto ${currentBoard.index} completado. Decide si quieres continuar con el siguiente.`
           : boardOutcome === 'VENCIDO'
-            ? `El reto ${currentBoard.index} supero las 3 horas y quedo con 0 puntos. Continuas con el siguiente.`
+            ? `El reto ${currentBoard.index} supero los 45 minutos y quedo con 0 puntos. Continuas con el siguiente.`
             : `El reto ${currentBoard.index} quedo con 0 puntos. Continuas con el siguiente.`,
     });
   }

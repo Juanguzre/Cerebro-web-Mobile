@@ -7,8 +7,8 @@ import { useTournamentSudokuGame } from '../hooks/useTournamentSudokuGame.js'
 import { useLiveHeartbeat } from '../hooks/useLiveHeartbeat.js'
 import {
   formatTournamentDate,
+  formatTournamentModeLabel,
   formatTournamentState,
-  formatTournamentType,
   getTournamentVisibilityLabel,
   summarizeTournamentConfig,
 } from '../lib/tournaments.js'
@@ -135,7 +135,7 @@ function TournamentSudokuPageContent() {
           <p className="lead">
             {isSeriesV2
               ? 'Juegas una serie oficial con dificultad ascendente. Cada reto suma puntos por separado y decides si continúas con el siguiente.'
-              : 'Juegas una serie oficial de Sudokus bajo un tiempo total compartido. Este resultado no impacta single player ni PvP.'}
+              : 'Juegas una serie oficial de Sudokus bajo un tiempo total compartido. Cada tablero completado suma puntos como single player y conservas lo alcanzado si el tiempo se acaba.'}
           </p>
 
           <div className="tournament-badge-row">
@@ -143,7 +143,7 @@ function TournamentSudokuPageContent() {
               {formatTournamentState(tournament?.estado)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
-              {formatTournamentType(tournament?.tipo)}
+              {formatTournamentModeLabel(tournament)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
               {getTournamentVisibilityLabel(tournament)}
@@ -344,7 +344,7 @@ function TournamentSudokuPageContent() {
             </h3>
             <p className="sudoku-pause-text">
               {completedOutcome.outcome === 'EXPIRADA'
-                ? 'Tu serie se cerro por limite de tiempo.'
+                ? `Tu serie se cerro por limite de tiempo. Puntaje oficial: ${completedOutcome.score}`
                 : `Puntaje oficial: ${completedOutcome.score}`}
             </p>
             <p className="sudoku-pause-text">

@@ -135,6 +135,39 @@ describe('sudoku-tournament.util', () => {
     ]);
   });
 
+  it('builds an eighteen-board ascending series with three full difficulty cycles', () => {
+    const boards = buildSudokuSeriesPlan({
+      boardCount: 18,
+      seriesSeed: '987',
+    });
+
+    expect(boards).toHaveLength(18);
+    expect(boards.slice(0, 6).map((board) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'facil',
+      'medio',
+      'dificil',
+      'experto',
+      'maestro',
+    ]);
+    expect(boards.slice(6, 12).map((board) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'facil',
+      'medio',
+      'dificil',
+      'experto',
+      'maestro',
+    ]);
+    expect(boards.slice(12).map((board) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'facil',
+      'medio',
+      'dificil',
+      'experto',
+      'maestro',
+    ]);
+  });
+
   it('creates per-board progress with the first board in progress and the rest pending', () => {
     const boards = buildSudokuSeriesPlan({
       boardCount: 6,
@@ -144,7 +177,7 @@ describe('sudoku-tournament.util', () => {
     const progress = createSudokuSeriesProgress({
       boards,
       startedAt: '2026-05-07T15:00:00.000Z',
-      boardTimeoutSeconds: 10800,
+      boardTimeoutSeconds: 2700,
     });
 
     expect(progress).toMatchObject({
@@ -152,13 +185,13 @@ describe('sudoku-tournament.util', () => {
       currentBoardIndex: 0,
       totalBoards: 6,
       accumulatedScore: 0,
-      boardTimeoutSeconds: 10800,
+      boardTimeoutSeconds: 2700,
     });
     expect(progress.boards[0]).toMatchObject({
       index: 1,
       status: 'EN_CURSO',
       startedAt: '2026-05-07T15:00:00.000Z',
-      deadlineAt: '2026-05-07T18:00:00.000Z',
+      deadlineAt: '2026-05-07T15:45:00.000Z',
       score: 0,
     });
     expect(progress.boards[1]).toMatchObject({

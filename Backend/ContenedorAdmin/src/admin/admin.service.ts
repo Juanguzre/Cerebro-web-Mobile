@@ -174,6 +174,8 @@ export class AdminService {
   private readonly defaultPvpBracketMode = 'ELIMINACION_SIMPLE';
   private readonly defaultPvpBracketSize = 8;
   private readonly allowedPvpBracketSizes = [4, 8, 16];
+  private readonly allowedSerieBoardCounts = [1, 6, 12, 18];
+  private readonly defaultLegacySerieDurationMinutes = 15;
 
   private isPlainObject(value: unknown): value is Record<string, unknown> {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -233,6 +235,13 @@ export class AdminService {
     return this.allowedPvpBracketSizes.includes(parsed) ? parsed : undefined;
   }
 
+  private resolveSerieBoardCount(value: unknown, allowLegacy = false) {
+    const parsed = this.resolvePositiveInteger(value);
+    if (!parsed) return undefined;
+    if (allowLegacy) return parsed;
+    return this.allowedSerieBoardCounts.includes(parsed) ? parsed : undefined;
+  }
+
   private normalizeTournamentRecurrence(value: unknown) {
     const normalized = this.normalizeText(value).toUpperCase();
     const allowed = ['NINGUNA', 'DIARIA', 'SEMANAL', 'MENSUAL'];
@@ -260,14 +269,33 @@ export class AdminService {
       };
     }
 
+    const requestedSerieVersion = Number(config.serieVersion);
+    const isLegacySerie =
+      requestedSerieVersion === 1 ||
+      Object.prototype.hasOwnProperty.call(config, 'duracionMaximaMin');
+    const numeroTableros =
+      this.resolveSerieBoardCount(
+        config.numeroTableros ?? config.cantidadTableros ?? config.tableros,
+        isLegacySerie,
+      ) ?? 6;
+    const dificultad = this.resolveTournamentDifficulty(config.dificultad);
+
+    if (isLegacySerie) {
+      return {
+        serieVersion: 1,
+        duracionMaximaMin:
+          this.resolvePositiveInteger(config.duracionMaximaMin) ??
+          this.defaultLegacySerieDurationMinutes,
+        dificultad,
+        numeroTableros,
+        esOficial: config.esOficial === true,
+      };
+    }
+
     return {
-      duracionMaximaMin:
-        this.resolvePositiveInteger(config.duracionMaximaMin) ?? 20,
-      dificultad: this.resolveTournamentDifficulty(config.dificultad),
-      numeroTableros:
-        this.resolvePositiveInteger(
-          config.numeroTableros ?? config.cantidadTableros ?? config.tableros,
-        ) ?? 3,
+      serieVersion: 2,
+      ...(numeroTableros === 1 ? { dificultad } : {}),
+      numeroTableros,
       esOficial: config.esOficial === true,
     };
   }

@@ -7,9 +7,9 @@ import {
   canManageTournament,
   describeTournamentConfig,
   formatTournamentDate,
+  formatTournamentModeLabel,
   formatTournamentRecurrence,
   formatTournamentState,
-  formatTournamentType,
   getAllowedTournamentTransitions,
   isAvailableOfficialTournament,
   isOfficialTournament,
@@ -395,7 +395,7 @@ function TournamentManagePage() {
               {formatTournamentState(tournament?.estado)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
-              {formatTournamentType(tournament?.tipo)}
+              {formatTournamentModeLabel(tournament)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
               {getTournamentVisibilityLabel(tournament)}

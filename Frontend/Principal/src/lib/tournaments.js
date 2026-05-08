@@ -8,8 +8,19 @@ export const tournamentStateOptions = [
 ]
 
 export const tournamentTypeOptions = [
-  { value: 'SERIE', label: 'Serie Sudoku' },
+  { value: 'SERIE', label: 'Serie de retos' },
   { value: 'PVP', label: 'PvP por brackets' },
+]
+
+export const tournamentFormTypeOptions = [
+  { value: 'SERIE_ASCENDENTE', label: 'Serie de retos con dificultad ascendente' },
+  { value: 'SERIE_TIEMPO', label: 'Serie por tiempo' },
+  { value: 'PVP', label: 'PvP por brackets' },
+]
+
+export const serieModeOptions = [
+  { value: '2', label: 'Serie de retos con dificultad ascendente' },
+  { value: '1', label: 'Serie por tiempo' },
 ]
 
 export const tournamentRecurrenceOptions = [
@@ -33,6 +44,7 @@ export const serieBoardCountOptions = [
   { value: '1', label: '1 tablero' },
   { value: '6', label: '6 tableros' },
   { value: '12', label: '12 tableros' },
+  { value: '18', label: '18 tableros' },
 ]
 
 export const pvpDifficultyOptions = [
@@ -54,6 +66,7 @@ const SERIE_CONFIG_KEYS = [
   'serieVersion',
   'dificultad',
   'numeroTableros',
+  'duracionMaximaMin',
 ]
 
 const PVP_CONFIG_KEYS = ['bracketMode', 'bracketSize', 'difficultyKey']
@@ -78,24 +91,6 @@ const PVP_DIFFICULTY_LABEL_BY_KEY = Object.fromEntries(
 )
 
 const CONFIG_ENTRY_DEFINITIONS_BY_TYPE = {
-  SERIE: [
-    {
-      key: 'numeroTableros',
-      label: 'Serie',
-      format: (value) => {
-        const totalBoards = Number(value)
-        if (totalBoards === 1) return '1 tablero'
-        if (totalBoards === 6) return '6 tableros (uno por dificultad)'
-        if (totalBoards === 12) return '12 tableros (dos por dificultad)'
-        return `${value} tableros`
-      },
-    },
-    {
-      key: 'dificultad',
-      label: 'Dificultad',
-      format: (value) => String(value),
-    },
-  ],
   PVP: [
     {
       key: 'bracketMode',
@@ -116,6 +111,31 @@ const CONFIG_ENTRY_DEFINITIONS_BY_TYPE = {
       format: (value) => PVP_DIFFICULTY_LABEL_BY_KEY[String(value || '').trim()] || String(value),
     },
   ],
+}
+
+function resolveSerieConfigVersion(configuracion) {
+  const config = isPlainObject(configuracion) ? configuracion : {}
+  if (Number(config.serieVersion) === 2) return 2
+  return 1
+}
+
+function formatSerieModeLabelFromVersion(serieVersion) {
+  return Number(serieVersion) === 2
+    ? 'Serie de retos con dificultad ascendente'
+    : 'Serie por tiempo'
+}
+
+function formatSerieBoardCountLabel(totalBoards, serieVersion = 1) {
+  const normalizedBoards = Number(totalBoards)
+  if (Number(serieVersion) === 2) {
+    if (normalizedBoards === 1) return '1 tablero'
+    if (normalizedBoards === 6) return '6 tableros (uno por dificultad)'
+    if (normalizedBoards === 12) return '12 tableros (dos por dificultad)'
+    if (normalizedBoards === 18) return '18 tableros (tres por dificultad)'
+  }
+
+  if (normalizedBoards === 1) return '1 tablero'
+  return `${normalizedBoards || totalBoards} tableros`
 }
 
 const LEGACY_TOURNAMENT_TYPE_LABELS = {
@@ -156,6 +176,30 @@ function normalizeTournamentType(value) {
   return String(value || '').trim().toUpperCase() === 'PVP' ? 'PVP' : 'SERIE'
 }
 
+export function normalizeTournamentFormType(value) {
+  const normalized = String(value || '').trim().toUpperCase()
+  if (normalized === 'PVP') return 'PVP'
+  if (normalized === 'SERIE_TIEMPO') return 'SERIE_TIEMPO'
+  return 'SERIE_ASCENDENTE'
+}
+
+export function resolveTournamentPayloadType(formType) {
+  return normalizeTournamentFormType(formType) === 'PVP' ? 'PVP' : 'SERIE'
+}
+
+export function resolveSerieVersionFromFormType(formType, fallbackSerieVersion = '2') {
+  const normalized = normalizeTournamentFormType(formType)
+  if (normalized === 'SERIE_TIEMPO') return '1'
+  if (normalized === 'SERIE_ASCENDENTE') return '2'
+  return String(fallbackSerieVersion || '2')
+}
+
+export function resolveTournamentFormType(tournamentType, configuracion = {}) {
+  const normalizedType = normalizeTournamentType(tournamentType)
+  if (normalizedType === 'PVP') return 'PVP'
+  return resolveSerieConfigVersion(configuracion) === 1 ? 'SERIE_TIEMPO' : 'SERIE_ASCENDENTE'
+}
+
 function getConfigDefinitionsByType(tournamentType) {
   return CONFIG_ENTRY_DEFINITIONS_BY_TYPE[normalizeTournamentType(tournamentType)] || []
 }
@@ -182,12 +226,14 @@ export function getTournamentFormDefaults() {
     nombre: '',
     descripcion: '',
     esPublico: true,
-    tipo: 'SERIE',
+    tipo: 'SERIE_ASCENDENTE',
     fechaInicioLocal: toDateTimeLocal(start.toISOString()),
     fechaFinLocal: toDateTimeLocal(end.toISOString()),
     recurrencia: 'NINGUNA',
+    serieVersion: '2',
     numeroTableros: '6',
     dificultad: 'Intermedio',
+    duracionMaximaMin: '15',
     bracketMode: 'ELIMINACION_SIMPLE',
     bracketSize: '8',
     difficultyKey: 'medio',
@@ -295,6 +341,17 @@ export function formatTournamentType(value) {
   return formatLabelFromValue(value)
 }
 
+export function formatTournamentModeLabel(tournament) {
+  const tournamentType = normalizeTournamentType(tournament?.tipo)
+  if (tournamentType === 'PVP') {
+    return formatTournamentType(tournamentType)
+  }
+
+  return formatSerieModeLabelFromVersion(
+    resolveSerieConfigVersion(tournament?.configuracion),
+  )
+}
+
 export function formatTournamentRecurrence(value) {
   return formatLabelFromValue(value)
 }
@@ -376,12 +433,10 @@ export function splitTournamentConfig(configuracion, tournamentType = 'SERIE') {
   const config = isPlainObject(configuracion) ? configuracion : {}
   const extras = {}
   const normalizedType = normalizeTournamentType(tournamentType)
+  const serieVersion = resolveSerieConfigVersion(config)
 
   const common = {
-    serieVersion:
-      Object.prototype.hasOwnProperty.call(config, 'serieVersion') && config.serieVersion !== null
-        ? String(config.serieVersion)
-        : '',
+    serieVersion: String(serieVersion),
     dificultad:
       Object.prototype.hasOwnProperty.call(config, 'dificultad') && config.dificultad !== null
         ? String(config.dificultad)
@@ -389,6 +444,10 @@ export function splitTournamentConfig(configuracion, tournamentType = 'SERIE') {
     numeroTableros:
       Object.prototype.hasOwnProperty.call(config, 'numeroTableros') && config.numeroTableros !== null
         ? String(config.numeroTableros)
+        : '',
+    duracionMaximaMin:
+      Object.prototype.hasOwnProperty.call(config, 'duracionMaximaMin') && config.duracionMaximaMin !== null
+        ? String(config.duracionMaximaMin)
         : '',
     bracketMode:
       Object.prototype.hasOwnProperty.call(config, 'bracketMode') && config.bracketMode !== null
@@ -444,12 +503,32 @@ export function buildTournamentConfig(tournamentTypeOrCommon, commonValuesOrExtr
   }
 
   const numeroTableros = Number(common.numeroTableros)
-  config.serieVersion = 2
+  const hasExplicitLegacySerie =
+    Number(common.serieVersion) === 1 || String(common.duracionMaximaMin || '').trim().length > 0
+  const looksLikeAscendingSerie = [1, 6, 12, 18].includes(numeroTableros)
+  const serieVersion =
+    Number(common.serieVersion) === 2 || (!hasExplicitLegacySerie && looksLikeAscendingSerie)
+      ? 2
+      : 1
+
+  config.serieVersion = serieVersion
   if (String(common.numeroTableros || '').trim() && Number.isFinite(numeroTableros)) {
     config.numeroTableros = numeroTableros
   }
-  if (numeroTableros === 1 && String(common.dificultad || '').trim()) {
+
+  if (serieVersion === 2) {
+    if (numeroTableros === 1 && String(common.dificultad || '').trim()) {
+      config.dificultad = String(common.dificultad).trim()
+    }
+    return config
+  }
+
+  const duracionMaximaMin = Number(common.duracionMaximaMin)
+  if (String(common.dificultad || '').trim()) {
     config.dificultad = String(common.dificultad).trim()
+  }
+  if (String(common.duracionMaximaMin || '').trim() && Number.isFinite(duracionMaximaMin)) {
+    config.duracionMaximaMin = duracionMaximaMin
   }
 
   return config
@@ -481,7 +560,48 @@ function formatGenericConfigValue(value) {
 export function describeTournamentConfig(configuracion, tournamentType = 'SERIE') {
   const config = isPlainObject(configuracion) ? configuracion : {}
   const entries = []
-  const definitions = getConfigDefinitionsByType(tournamentType)
+  const normalizedType = normalizeTournamentType(tournamentType)
+  const serieVersion = resolveSerieConfigVersion(config)
+
+  if (normalizedType === 'SERIE') {
+    if (
+      Object.prototype.hasOwnProperty.call(config, 'serieVersion') ||
+      Object.prototype.hasOwnProperty.call(config, 'duracionMaximaMin') ||
+      Object.prototype.hasOwnProperty.call(config, 'numeroTableros')
+    ) {
+      entries.push({
+        key: 'serieVersion',
+        label: 'Modo',
+        value: formatSerieModeLabelFromVersion(serieVersion),
+      })
+    }
+
+    if (Object.prototype.hasOwnProperty.call(config, 'numeroTableros') && config.numeroTableros !== null && config.numeroTableros !== '') {
+      entries.push({
+        key: 'numeroTableros',
+        label: 'Serie',
+        value: formatSerieBoardCountLabel(config.numeroTableros, serieVersion),
+      })
+    }
+
+    if (Object.prototype.hasOwnProperty.call(config, 'dificultad') && config.dificultad !== null && config.dificultad !== '') {
+      entries.push({
+        key: 'dificultad',
+        label: 'Dificultad',
+        value: String(config.dificultad),
+      })
+    }
+
+    if (serieVersion !== 2 && Object.prototype.hasOwnProperty.call(config, 'duracionMaximaMin') && config.duracionMaximaMin !== null && config.duracionMaximaMin !== '') {
+      entries.push({
+        key: 'duracionMaximaMin',
+        label: 'Tiempo maximo',
+        value: `${config.duracionMaximaMin} min`,
+      })
+    }
+  }
+
+  const definitions = getConfigDefinitionsByType(normalizedType)
 
   definitions.forEach((definition) => {
     if (!Object.prototype.hasOwnProperty.call(config, definition.key)) {

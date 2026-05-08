@@ -1,7 +1,12 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { RobleService } from 'src/roble/roble.service';
 import { TorneosService } from './torneos.service';
-import { generateSudokuSolution } from './utils/sudoku-tournament.util';
+import {
+  calculateSudokuBoardScore,
+  createSudokuPuzzle,
+  generateSudokuSolution,
+  resolveSudokuTournamentDifficulty,
+} from './utils/sudoku-tournament.util';
 
 describe('TorneosService', () => {
   let service: TorneosService;
@@ -694,11 +699,31 @@ describe('TorneosService', () => {
     );
 
     expect(config).toMatchObject({
+      serieVersion: 1,
       duracionMaximaMin: 20,
       dificultad: 'Intermedio',
       numeroTableros: 3,
     });
-    expect(config).not.toHaveProperty('serieVersion');
+  });
+
+  it('keeps the legacy all-or-nothing serie explicit in strict mode', () => {
+    const config = (service as any).sanitizeTournamentConfig(
+      {
+        serieVersion: 1,
+        duracionMaximaMin: 20,
+        dificultad: 'Avanzado',
+        numeroTableros: 3,
+      },
+      { tournamentType: 'SERIE', strict: true },
+    );
+
+    expect(config).toEqual({
+      serieVersion: 1,
+      duracionMaximaMin: 20,
+      dificultad: 'Avanzado',
+      numeroTableros: 3,
+      esOficial: false,
+    });
   });
 
   it('stores the new serie config with only board count and optional difficulty', () => {
@@ -740,14 +765,60 @@ describe('TorneosService', () => {
       serieVersion: 2,
       progressionMode: 'ASCENDENTE',
       boardCount: 12,
-      boardTimeoutSeconds: 10800,
-      timeLimitSeconds: 10800,
+      boardTimeoutSeconds: 2700,
+      timeLimitSeconds: 2700,
       difficultyKey: 'muy-facil',
       difficultyLabel: 'Principiante',
       holes: 20,
     });
     expect(rules.boards).toHaveLength(12);
     expect(rules.boards.slice(0, 6).map((board: any) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'facil',
+      'medio',
+      'dificil',
+      'experto',
+      'maestro',
+    ]);
+  });
+
+  it('builds internal rules for the new serie v2 with 18 ascending boards', () => {
+    const rules = (service as any).getTournamentRules({
+      _id: 'serie-v2-18',
+      nombre: 'Serie ascendente extendida',
+      descripcion: 'Nueva configuracion',
+      creadorId: 'creator-1',
+      codigoAcceso: null,
+      esPublico: true,
+      estado: 'PROGRAMADO',
+      tipo: 'SERIE',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2026-05-06T18:00:00.000Z',
+      recurrencia: 'NINGUNA',
+      fechaCreacion: '2026-05-06T09:00:00.000Z',
+      configuracion: {
+        serieVersion: 2,
+        numeroTableros: 18,
+      },
+    });
+
+    expect(rules).toMatchObject({
+      serieVersion: 2,
+      progressionMode: 'ASCENDENTE',
+      boardCount: 18,
+      boardTimeoutSeconds: 2700,
+      timeLimitSeconds: 2700,
+    });
+    expect(rules.boards).toHaveLength(18);
+    expect(rules.boards.slice(0, 6).map((board: any) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'facil',
+      'medio',
+      'dificil',
+      'experto',
+      'maestro',
+    ]);
+    expect(rules.boards.slice(12).map((board: any) => board.difficultyKey)).toEqual([
       'muy-facil',
       'facil',
       'medio',
@@ -787,13 +858,13 @@ describe('TorneosService', () => {
       currentBoardIndex: 0,
       totalBoards: 6,
       accumulatedScore: 0,
-      boardTimeoutSeconds: 10800,
+      boardTimeoutSeconds: 2700,
     });
     expect(progress.boards[0]).toMatchObject({
       index: 1,
       status: 'EN_CURSO',
       startedAt: '2026-05-07T15:00:00.000Z',
-      deadlineAt: '2026-05-07T18:00:00.000Z',
+      deadlineAt: '2026-05-07T15:45:00.000Z',
     });
     expect(progress.boards[5]).toMatchObject({
       index: 6,
@@ -814,7 +885,7 @@ describe('TorneosService', () => {
       estado: 'ACTIVO',
       tipo: 'SERIE',
       fechaInicio: '2026-05-06T10:00:00.000Z',
-      fechaFin: '2026-05-08T18:00:00.000Z',
+      fechaFin: '2099-05-08T18:00:00.000Z',
       recurrencia: 'NINGUNA',
       fechaCreacion: '2026-05-06T09:00:00.000Z',
       configuracion: {
@@ -880,6 +951,120 @@ describe('TorneosService', () => {
     expect(response.notice).toContain('Resuelve el reto actual')
   });
 
+  it('keeps the partial single-player score when the legacy all-or-nothing serie expires', async () => {
+    const startedAt = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const torneo = {
+      _id: 'serie-legacy-expired',
+      nombre: 'Serie todo o nada',
+      descripcion: 'Modo clasico',
+      creadorId: 'creator-1',
+      codigoAcceso: null,
+      esPublico: true,
+      estado: 'ACTIVO',
+      tipo: 'SERIE',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2099-05-08T18:00:00.000Z',
+      recurrencia: 'NINGUNA',
+      fechaCreacion: '2026-05-06T09:00:00.000Z',
+      configuracion: {
+        serieVersion: 1,
+        duracionMaximaMin: 1,
+        dificultad: 'Intermedio',
+        numeroTableros: 2,
+      },
+    };
+    const rules = (service as any).getTournamentRules(torneo);
+    const solvedBoard = generateSudokuSolution(rules.boards[0].seed);
+    const unsolvedBoard = createSudokuPuzzle(
+      generateSudokuSolution(rules.boards[1].seed),
+      Number(rules.boards[1].holes) || rules.holes,
+      rules.boards[1].seed,
+    );
+    const difficulty = resolveSudokuTournamentDifficulty('Intermedio');
+    const expectedScore = calculateSudokuBoardScore({
+      puzzle: createSudokuPuzzle(
+        solvedBoard,
+        Number(rules.boards[0].holes) || rules.holes,
+        rules.boards[0].seed,
+      ),
+      board: solvedBoard,
+      solution: solvedBoard,
+      elapsedSeconds: 85,
+      errorCount: 1,
+      hintsUsed: 0,
+      difficulty,
+    });
+    const activeSession = {
+      _id: 'legacy-session-1',
+      torneoId: 'serie-legacy-expired',
+      usuarioId: 'user-1',
+      juegoId: 'sudoku',
+      estado: 'INICIADA',
+      seed: rules.seed,
+      seedId: rules.seedId,
+      intentoNumero: 1,
+      fechaInicio: startedAt,
+      fechaFin: null,
+      tiempoTranscurrido: null,
+      puntajeFinal: null,
+      errores: null,
+      pistasUsadas: null,
+    };
+
+    roble.read.mockImplementation(async (_token, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'serie-legacy-expired') {
+        return [torneo];
+      }
+      if (
+        tableName === 'SesionesTorneo' &&
+        filters?._id === 'legacy-session-1' &&
+        filters?.torneoId === 'serie-legacy-expired' &&
+        filters?.usuarioId === 'user-1'
+      ) {
+        return [activeSession];
+      }
+      if (tableName === 'ResultadosTorneo') {
+        return [];
+      }
+      return [];
+    });
+    roble.update.mockImplementation(async (_token, _tableName, _key, id, payload) => ({
+      ...activeSession,
+      _id: id,
+      ...payload,
+    }));
+    roble.insert.mockImplementation(async (_token, tableName, rows) => ({
+      inserted:
+        tableName === 'ResultadosTorneo'
+          ? rows.map((row, index) => ({ _id: `resultado-${index + 1}`, ...row }))
+          : [],
+      skipped: [],
+    }));
+
+    const response = await service.finalizarSesionTorneo(
+      'token',
+      'serie-legacy-expired',
+      'legacy-session-1',
+      'user-1',
+      {
+        boards: [solvedBoard, unsolvedBoard],
+        errorCount: 1,
+        hintsUsed: 0,
+        boardElapsedSeconds: [85, 0],
+        boardErrorCounts: [1, 0],
+      },
+    );
+
+    expect(response.outcome).toBe('EXPIRADA');
+    expect(response.completedBoards).toBe(1);
+    expect(response.score).toBe(expectedScore);
+    expect(response.result).toMatchObject({
+      usuarioId: 'user-1',
+      puntaje: expectedScore,
+    });
+    expect(response.session.puntajeFinal).toBe(expectedScore);
+  });
+
   it('resumes a serie v2 session by marking the in-progress board with 0 and opening the next one', async () => {
     const startedAt = new Date(Date.now() - 60 * 1000).toISOString();
     const torneo = {
@@ -892,7 +1077,7 @@ describe('TorneosService', () => {
       estado: 'ACTIVO',
       tipo: 'SERIE',
       fechaInicio: '2026-05-06T10:00:00.000Z',
-      fechaFin: '2026-05-08T18:00:00.000Z',
+      fechaFin: '2099-05-08T18:00:00.000Z',
       recurrencia: 'NINGUNA',
       fechaCreacion: '2026-05-06T09:00:00.000Z',
       configuracion: {
@@ -984,7 +1169,7 @@ describe('TorneosService', () => {
       estado: 'ACTIVO',
       tipo: 'SERIE',
       fechaInicio: '2026-05-06T10:00:00.000Z',
-      fechaFin: '2026-05-08T18:00:00.000Z',
+      fechaFin: '2099-05-08T18:00:00.000Z',
       recurrencia: 'NINGUNA',
       fechaCreacion: '2026-05-06T09:00:00.000Z',
       configuracion: {

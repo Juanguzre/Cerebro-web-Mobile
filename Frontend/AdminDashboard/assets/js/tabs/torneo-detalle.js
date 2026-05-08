@@ -30,9 +30,10 @@ const PVP_DIFFICULTY_LABEL_BY_KEY = {
   maestro: "Profesional",
 };
 const SERIE_CONFIG_KEYS = [
-  "duracionMaximaMin",
+  "serieVersion",
   "dificultad",
   "numeroTableros",
+  "duracionMaximaMin",
 ];
 const PVP_CONFIG_KEYS = ["bracketMode", "bracketSize", "difficultyKey"];
 
@@ -552,11 +553,27 @@ function normalizeTournamentType(value) {
     : TOURNAMENT_TYPE_SERIE;
 }
 
+function getSerieConfigVersion(config) {
+  if (
+    isPlainObject(config) &&
+    (Number(config.serieVersion) === 1 ||
+      Object.prototype.hasOwnProperty.call(config, "duracionMaximaMin"))
+  ) {
+    return "1";
+  }
+  return "2";
+}
+
 function syncConfigBuilderUi(tournamentType) {
   const normalizedType = normalizeTournamentType(tournamentType);
   const serieFields = byId("serieConfigFields");
   const pvpFields = byId("pvpConfigFields");
   const helpText = byId("configHelpText");
+  const serieVersion = String(byId("cfgSerieVersion")?.value || "2").trim() || "2";
+  const isLegacySerie = normalizedType === TOURNAMENT_TYPE_SERIE && serieVersion === "1";
+  const ascendingCountField = byId("cfgNumeroTablerosField");
+  const legacyCountField = byId("cfgNumeroTablerosLegacyField");
+  const legacyDurationField = byId("cfgDuracionMaximaMinField");
 
   if (serieFields) {
     serieFields.style.display =
@@ -566,11 +583,23 @@ function syncConfigBuilderUi(tournamentType) {
     pvpFields.style.display =
       normalizedType === TOURNAMENT_TYPE_PVP ? "" : "none";
   }
+  if (ascendingCountField) {
+    ascendingCountField.style.display =
+      normalizedType === TOURNAMENT_TYPE_SERIE && !isLegacySerie ? "" : "none";
+  }
+  if (legacyCountField) {
+    legacyCountField.style.display = isLegacySerie ? "" : "none";
+  }
+  if (legacyDurationField) {
+    legacyDurationField.style.display = isLegacySerie ? "" : "none";
+  }
   if (helpText) {
     helpText.textContent =
       normalizedType === TOURNAMENT_TYPE_PVP
         ? "Configura la dificultad PvP y el tamano del bracket. Esta fase solo prepara el torneo desde admin."
-        : "Usa las mismas reglas del front principal: duracion maxima, dificultad y numero de tableros.";
+        : isLegacySerie
+          ? "Serie por tiempo: defines dificultad, cantidad de tableros y un tiempo maximo total. Si el tiempo se agota, se conserva el puntaje logrado en los tableros completados."
+          : "Serie ascendente: 1, 6, 12 o 18 tableros. Si eliges 1, seleccionas dificultad; en las demas opciones la progresion sube sola y cada reto vence a los 45 minutos.";
   }
 }
 
@@ -599,9 +628,10 @@ function getCreateDefaults() {
     recurrencia: "NINGUNA",
     esPublico: true,
     configuracion: {
-      duracionMaximaMin: 20,
+      serieVersion: 2,
       dificultad: "Intermedio",
-      numeroTableros: 3,
+      numeroTableros: 6,
+      duracionMaximaMin: 15,
     },
   };
 }
@@ -691,18 +721,20 @@ function addExtraRuleRow(initial = {}) {
 function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE) {
   const normalizedType = normalizeTournamentType(tournamentType);
   const config = isPlainObject(configuracion) ? configuracion : {};
+  const serieVersion = getSerieConfigVersion(config);
   baseConfigForMerge = {};
   managedConfigKeys = new Set(
     normalizedType === TOURNAMENT_TYPE_PVP ? PVP_CONFIG_KEYS : SERIE_CONFIG_KEYS,
   );
 
+  setSelectValue("cfgSerieVersion", serieVersion, "2");
   syncConfigBuilderUi(normalizedType);
 
   setValue(
     "cfgDuracionMaximaMin",
     Object.prototype.hasOwnProperty.call(config, "duracionMaximaMin")
       ? config.duracionMaximaMin
-      : 20,
+      : 15,
   );
   setSelectValue(
     "cfgDificultad",
@@ -713,6 +745,16 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
   );
   setValue(
     "cfgNumeroTableros",
+    Object.prototype.hasOwnProperty.call(config, "numeroTableros")
+      ? config.numeroTableros
+      : Object.prototype.hasOwnProperty.call(config, "cantidadTableros")
+        ? config.cantidadTableros
+        : Object.prototype.hasOwnProperty.call(config, "tableros")
+          ? config.tableros
+          : 6,
+  );
+  setValue(
+    "cfgNumeroTablerosLegacy",
     Object.prototype.hasOwnProperty.call(config, "numeroTableros")
       ? config.numeroTableros
       : Object.prototype.hasOwnProperty.call(config, "cantidadTableros")
@@ -760,10 +802,7 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
               : "medio",
         }
       : {
-          duracionMaximaMin:
-            Object.prototype.hasOwnProperty.call(config, "duracionMaximaMin")
-              ? config.duracionMaximaMin
-              : 20,
+          serieVersion: serieVersion === "1" ? 1 : 2,
           dificultad:
             Object.prototype.hasOwnProperty.call(config, "dificultad")
               ? String(config.dificultad || "") || "Intermedio"
@@ -775,7 +814,17 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
                 ? config.cantidadTableros
                 : Object.prototype.hasOwnProperty.call(config, "tableros")
                   ? config.tableros
-                  : 3,
+                  : serieVersion === "1"
+                    ? 3
+                    : 6,
+          ...(serieVersion === "1"
+            ? {
+                duracionMaximaMin:
+                  Object.prototype.hasOwnProperty.call(config, "duracionMaximaMin")
+                    ? config.duracionMaximaMin
+                    : 15,
+              }
+            : {}),
         }),
   };
 
@@ -1041,30 +1090,49 @@ function buildAssistedConfigOrThrow(tournamentType) {
     };
   }
 
-  const duracionMaximaMin = parseOptionalNumberField(
-    "cfgDuracionMaximaMin",
-    "Duracion maxima",
-  );
-  if (duracionMaximaMin === undefined || duracionMaximaMin <= 0) {
-    throw new Error("Duracion maxima debe ser un numero valido mayor a 0.");
-  }
-
+  const serieVersion = String(byId("cfgSerieVersion")?.value || "2").trim() || "2";
   const dificultad = String(byId("cfgDificultad")?.value || "").trim();
-  if (!dificultad) {
-    throw new Error("Debes seleccionar una dificultad.");
+  if (serieVersion === "1") {
+    const numeroTableros = parseOptionalNumberField(
+      "cfgNumeroTablerosLegacy",
+      "Numero de tableros",
+    );
+    const duracionMaximaMin = parseOptionalNumberField(
+      "cfgDuracionMaximaMin",
+      "Tiempo maximo",
+    );
+    if (numeroTableros === undefined || numeroTableros <= 0) {
+      throw new Error("Numero de tableros debe ser mayor a 0.");
+    }
+    if (!dificultad) {
+      throw new Error("Debes seleccionar una dificultad.");
+    }
+    if (duracionMaximaMin === undefined || duracionMaximaMin <= 0) {
+      throw new Error("Tiempo maximo debe ser mayor a 0.");
+    }
+
+    return {
+      serieVersion: 1,
+      dificultad,
+      numeroTableros,
+      duracionMaximaMin,
+    };
   }
 
   const numeroTableros = parseOptionalNumberField(
     "cfgNumeroTableros",
     "Numero de tableros",
   );
-  if (numeroTableros === undefined || numeroTableros <= 0) {
-    throw new Error("Numero de tableros debe ser un numero valido mayor a 0.");
+  if (numeroTableros === undefined || ![1, 6, 12, 18].includes(numeroTableros)) {
+    throw new Error("Numero de tableros debe ser 1, 6, 12 o 18.");
+  }
+  if (numeroTableros === 1 && !dificultad) {
+    throw new Error("Debes seleccionar una dificultad.");
   }
 
   return {
-    duracionMaximaMin,
-    dificultad,
+    serieVersion: 2,
+    ...(numeroTableros === 1 ? { dificultad } : {}),
     numeroTableros,
   };
 }
@@ -1317,6 +1385,7 @@ window.addEventListener("load", () => {
   const copyInviteBtn = byId("copyInviteBtn");
   const esPublico = byId("esPublico");
   const tipoInput = byId("tipo");
+  const cfgSerieVersion = byId("cfgSerieVersion");
   const fechaInicioInput = byId("fechaInicio");
   const fechaFinInput = byId("fechaFin");
 
@@ -1334,6 +1403,11 @@ window.addEventListener("load", () => {
   if (copyInviteBtn) copyInviteBtn.addEventListener("click", onCopyInviteLink);
   if (esPublico) esPublico.addEventListener("change", setAccessCodeUi);
   if (tipoInput) tipoInput.addEventListener("change", onTournamentTypeChange);
+  if (cfgSerieVersion) {
+    cfgSerieVersion.addEventListener("change", () => {
+      syncConfigBuilderUi(byId("tipo")?.value || TOURNAMENT_TYPE_SERIE);
+    });
+  }
   if (fechaInicioInput) {
     const markInicioDirty = () => {
       fechaInicioDirty = true;

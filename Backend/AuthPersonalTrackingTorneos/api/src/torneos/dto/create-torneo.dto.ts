@@ -75,7 +75,7 @@ export class CreateTorneoDto {
       numeroTableros: 6,
     },
     description:
-      'Configuracion del torneo. Para SERIE usa numeroTableros (1, 6 o 12) y dificultad solo cuando numeroTableros es 1. Para PVP usa bracketMode, bracketSize y difficultyKey.',
+      'Configuracion del torneo. Para SERIE usa numeroTableros (1, 6, 12 o 18) y dificultad solo cuando numeroTableros es 1. Para PVP usa bracketMode, bracketSize y difficultyKey.',
     required: false,
   })
   configuracion?: Record<string, unknown>;

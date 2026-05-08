@@ -3,20 +3,20 @@ import {
   buildTournamentConfig,
   fromDateTimeLocal,
   getTournamentFormDefaults,
+  normalizeTournamentFormType,
   parseTournamentDateValue,
   serieBoardCountOptions,
   pvpBracketSizeOptions,
   pvpDifficultyOptions,
+  resolveSerieVersionFromFormType,
+  resolveTournamentFormType,
+  resolveTournamentPayloadType,
   splitTournamentConfig,
   sudokuDifficultyOptions,
   toDateTimeLocal,
+  tournamentFormTypeOptions,
   tournamentRecurrenceOptions,
-  tournamentTypeOptions,
 } from '../lib/tournaments.js'
-
-function normalizeTournamentType(value) {
-  return String(value || '').trim().toUpperCase() === 'PVP' ? 'PVP' : 'SERIE'
-}
 
 function buildInitialFormState(initialTournament) {
   const defaults = getTournamentFormDefaults()
@@ -32,19 +32,28 @@ function buildInitialFormState(initialTournament) {
     }
   }
 
-  const tournamentType = normalizeTournamentType(initialTournament.tipo || defaults.tipo)
+  const tournamentFormType = resolveTournamentFormType(
+    initialTournament.tipo || defaults.tipo,
+    initialTournament.configuracion,
+  )
+  const tournamentType = resolveTournamentPayloadType(tournamentFormType)
   const { common, extras } = splitTournamentConfig(initialTournament.configuracion, tournamentType)
 
   return {
     nombre: String(initialTournament.nombre || ''),
     descripcion: String(initialTournament.descripcion || ''),
     esPublico: initialTournament.esPublico !== false,
-    tipo: tournamentType,
+    tipo: tournamentFormType,
     fechaInicioLocal: toDateTimeLocal(initialTournament.fechaInicio) || defaults.fechaInicioLocal,
     fechaFinLocal: toDateTimeLocal(initialTournament.fechaFin) || defaults.fechaFinLocal,
     recurrencia: String(initialTournament.recurrencia || 'NINGUNA').toUpperCase(),
+    serieVersion: resolveSerieVersionFromFormType(
+      tournamentFormType,
+      common.serieVersion || defaults.serieVersion,
+    ),
     numeroTableros: common.numeroTableros || defaults.numeroTableros,
     dificultad: common.dificultad || defaults.dificultad,
+    duracionMaximaMin: common.duracionMaximaMin || defaults.duracionMaximaMin,
     bracketMode: common.bracketMode || defaults.bracketMode,
     bracketSize: common.bracketSize || defaults.bracketSize,
     difficultyKey: common.difficultyKey || defaults.difficultyKey,
@@ -75,12 +84,23 @@ function TournamentForm({
     const { name, type, checked, value } = event.target
     const nextValue = type === 'checkbox' ? checked : value
 
-    setFormData((current) => ({
-      ...current,
-      [name]: nextValue,
-      ...(name === 'fechaInicioLocal' ? { fechaInicioDirty: true } : null),
-      ...(name === 'fechaFinLocal' ? { fechaFinDirty: true } : null),
-    }))
+    setFormData((current) => {
+      if (name === 'tipo') {
+        const tournamentFormType = normalizeTournamentFormType(nextValue)
+        return {
+          ...current,
+          tipo: tournamentFormType,
+          serieVersion: resolveSerieVersionFromFormType(tournamentFormType, current.serieVersion),
+        }
+      }
+
+      return {
+        ...current,
+        [name]: nextValue,
+        ...(name === 'fechaInicioLocal' ? { fechaInicioDirty: true } : null),
+        ...(name === 'fechaFinLocal' ? { fechaFinDirty: true } : null),
+      }
+    })
   }
 
   async function handleSubmit(event) {
@@ -89,7 +109,8 @@ function TournamentForm({
 
     const nombre = String(formData.nombre || '').trim()
     const descripcion = String(formData.descripcion || '').trim()
-    const tournamentType = normalizeTournamentType(formData.tipo)
+    const tournamentFormType = normalizeTournamentFormType(formData.tipo)
+    const tournamentType = resolveTournamentPayloadType(tournamentFormType)
 
     if (!nombre) {
       setErrorMessage('El torneo necesita un nombre.')
@@ -115,16 +136,39 @@ function TournamentForm({
         return
       }
     } else {
+      const serieVersion =
+        Number(resolveSerieVersionFromFormType(tournamentFormType, formData.serieVersion)) === 2
+          ? 2
+          : 1
       const numeroTableros = Number(formData.numeroTableros)
       const dificultad = String(formData.dificultad || '').trim()
+      const duracionMaximaMin = Number(formData.duracionMaximaMin)
 
-      if (![1, 6, 12].includes(numeroTableros)) {
-        setErrorMessage('Debes escoger una serie valida de 1, 6 o 12 tableros.')
+      if (serieVersion === 2 && ![1, 6, 12, 18].includes(numeroTableros)) {
+        setErrorMessage('Debes escoger una serie valida de 1, 6, 12 o 18 tableros.')
         return
       }
 
-      if (numeroTableros === 1 && !dificultad) {
+      if (serieVersion === 2 && numeroTableros === 1 && !dificultad) {
         setErrorMessage('Debes seleccionar una dificultad cuando la serie tiene un solo tablero.')
+        return
+      }
+
+      if (serieVersion === 1 && (!Number.isFinite(numeroTableros) || numeroTableros <= 0)) {
+        setErrorMessage('Debes indicar un numero valido de tableros para la serie por tiempo.')
+        return
+      }
+
+      if (serieVersion === 1 && !dificultad) {
+        setErrorMessage('Debes seleccionar una dificultad para la serie por tiempo.')
+        return
+      }
+
+      if (
+        serieVersion === 1 &&
+        (!Number.isFinite(duracionMaximaMin) || duracionMaximaMin <= 0)
+      ) {
+        setErrorMessage('Debes definir un tiempo maximo valido en minutos para la serie por tiempo.')
         return
       }
     }
@@ -143,12 +187,14 @@ function TournamentForm({
         originalRaw: formData.originalFechaFinRaw,
       }),
       recurrencia: String(formData.recurrencia || 'NINGUNA').trim().toUpperCase(),
-        configuracion: buildTournamentConfig(
-          tournamentType,
-          {
-            numeroTableros: formData.numeroTableros,
-            dificultad: formData.dificultad,
-            bracketMode: formData.bracketMode,
+      configuracion: buildTournamentConfig(
+        tournamentType,
+        {
+          serieVersion: resolveSerieVersionFromFormType(tournamentFormType, formData.serieVersion),
+          numeroTableros: formData.numeroTableros,
+          dificultad: formData.dificultad,
+          duracionMaximaMin: formData.duracionMaximaMin,
+          bracketMode: formData.bracketMode,
           bracketSize: formData.bracketSize,
           difficultyKey: formData.difficultyKey,
         },
@@ -177,12 +223,11 @@ function TournamentForm({
   }
 
   const isEditMode = mode === 'edit'
-  const currentType = normalizeTournamentType(formData.tipo)
+  const currentFormType = normalizeTournamentFormType(formData.tipo)
+  const currentType = resolveTournamentPayloadType(currentFormType)
+  const currentSerieVersion =
+    Number(resolveSerieVersionFromFormType(currentFormType, formData.serieVersion)) === 2 ? 2 : 1
   const currentSerieBoardCount = Number(formData.numeroTableros)
-  const hasLegacySerieBoardCount =
-    currentType === 'SERIE' &&
-    String(formData.numeroTableros || '').trim() &&
-    ![1, 6, 12].includes(currentSerieBoardCount)
 
   return (
     <form className="tournament-form" onSubmit={handleSubmit}>
@@ -200,7 +245,7 @@ function TournamentForm({
           />
         </label>
 
-        <div className="auth-field">
+        <label className="auth-field">
           <span>Formato</span>
           <select
             name="tipo"
@@ -208,13 +253,13 @@ function TournamentForm({
             onChange={handleInputChange}
             disabled={busy}
           >
-            {tournamentTypeOptions.map((option) => (
+            {tournamentFormTypeOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
             ))}
           </select>
-        </div>
+        </label>
 
         <label className="auth-field tournament-form-field-full">
           <span>Descripcion</span>
@@ -359,6 +404,66 @@ function TournamentForm({
           </div>
         ) : (
           <div className="tournament-form-grid">
+            {currentSerieVersion === 1 ? (
+              <>
+                <label className="auth-field">
+                  <span>Dificultad</span>
+                  <select
+                    name="dificultad"
+                    value={formData.dificultad}
+                    onChange={handleInputChange}
+                    disabled={busy}
+                    required
+                  >
+                    {sudokuDifficultyOptions
+                      .filter((option) => option.value)
+                      .map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+
+                <label className="auth-field">
+                  <span>Numero de tableros</span>
+                  <input
+                    type="number"
+                    name="numeroTableros"
+                    min="1"
+                    step="1"
+                    value={formData.numeroTableros}
+                    onChange={handleInputChange}
+                    disabled={busy}
+                    required
+                  />
+                </label>
+
+                <label className="auth-field">
+                  <span>Tiempo maximo (min)</span>
+                  <input
+                    type="number"
+                    name="duracionMaximaMin"
+                    min="1"
+                    step="1"
+                    value={formData.duracionMaximaMin}
+                    onChange={handleInputChange}
+                    disabled={busy}
+                    required
+                  />
+                </label>
+
+                <div className="auth-field tournament-form-field-full">
+                  <span>Reglas fijas</span>
+                  <div className="tournament-static-field tournament-static-field--stacked">
+                    <strong>Todos juegan la misma serie oficial de Sudokus.</strong>
+                    <span>El puntaje final es la suma de los tableros que logres completar.</span>
+                    <span>Si el tiempo se acaba, conservas el puntaje acumulado hasta ese momento.</span>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
             <label className="auth-field">
               <span>Serie de tableros</span>
               <select
@@ -368,11 +473,6 @@ function TournamentForm({
                 disabled={busy}
                 required
               >
-                {hasLegacySerieBoardCount ? (
-                  <option value={formData.numeroTableros}>
-                    {formData.numeroTableros} tableros (legacy)
-                  </option>
-                ) : null}
                 {serieBoardCountOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -404,9 +504,11 @@ function TournamentForm({
               <div className="auth-field">
                 <span>Dificultad</span>
                 <div className="tournament-static-field">
-                  {currentSerieBoardCount === 12
-                    ? 'Ascendente: dos tableros por cada dificultad.'
-                    : 'Ascendente: un tablero por cada dificultad.'}
+                  {currentSerieBoardCount === 18
+                    ? 'Ascendente: tres tableros por cada dificultad.'
+                    : currentSerieBoardCount === 12
+                      ? 'Ascendente: dos tableros por cada dificultad.'
+                      : 'Ascendente: un tablero por cada dificultad.'}
                 </div>
               </div>
             )}
@@ -418,9 +520,12 @@ function TournamentForm({
                 <span>1 tablero: eliges la dificultad manualmente.</span>
                 <span>6 tableros: una partida por cada dificultad.</span>
                 <span>12 tableros: dos partidas por cada dificultad.</span>
-                <span>La progresion jugable de esta nueva serie se activara en la siguiente fase.</span>
+                <span>18 tableros: tres partidas por cada dificultad.</span>
+                <span>Si dejas un reto inactivo por 45 minutos, queda en 0 y avanza al siguiente.</span>
               </div>
             </div>
+              </>
+            )}
           </div>
         )}
       </div>

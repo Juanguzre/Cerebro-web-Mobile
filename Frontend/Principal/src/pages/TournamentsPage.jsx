@@ -6,8 +6,8 @@ import {
   buildTournamentInviteLink,
   canManageTournament,
   formatTournamentDate,
+  formatTournamentModeLabel,
   formatTournamentState,
-  formatTournamentType,
   getTournamentTimestamp,
   getTournamentOwnerLabel,
   getTournamentStatusTone,
@@ -191,7 +191,7 @@ function TournamentsPage() {
       <article key={`${sectionKey}-${tournament._id}`} className="board-card tournament-card tournament-card--compact">
         <div className="tournament-card-top">
           <div>
-            <p className="section-kicker">{formatTournamentType(tournament.tipo)}</p>
+            <p className="section-kicker">{formatTournamentModeLabel(tournament)}</p>
             <h3>{tournament.nombre || 'Torneo sin nombre'}</h3>
           </div>
 

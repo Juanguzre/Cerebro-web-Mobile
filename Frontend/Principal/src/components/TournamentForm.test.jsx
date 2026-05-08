@@ -72,4 +72,59 @@ describe('TournamentForm', () => {
     expect(onSubmit.mock.calls[0][0].configuracion).not.toHaveProperty('duracionMaximaMin')
     expect(onSubmit.mock.calls[0][0].configuracion).not.toHaveProperty('dificultad')
   })
+
+  it('allows creating an ascending serie with 18 boards', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+
+    render(<TournamentForm submitLabel="Crear torneo" onSubmit={onSubmit} />)
+
+    await user.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Serie extendida')
+    await user.type(screen.getByRole('textbox', { name: 'Descripcion' }), 'Serie de 18 retos')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Serie de tableros' }), '18')
+    await user.click(screen.getByRole('button', { name: 'Crear torneo' }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: 'SERIE',
+        configuracion: expect.objectContaining({
+          serieVersion: 2,
+          numeroTableros: 18,
+        }),
+      }),
+    )
+  })
+
+  it('allows creating the serie por tiempo with duration and custom board count', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+
+    render(<TournamentForm submitLabel="Crear torneo" onSubmit={onSubmit} />)
+
+    await user.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Serie por tiempo')
+    await user.type(screen.getByRole('textbox', { name: 'Descripcion' }), 'Modo clasico')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Formato' }), 'SERIE_TIEMPO')
+    await user.clear(screen.getByRole('spinbutton', { name: 'Numero de tableros' }))
+    await user.type(screen.getByRole('spinbutton', { name: 'Numero de tableros' }), '3')
+    await user.clear(screen.getByRole('spinbutton', { name: 'Tiempo maximo (min)' }))
+    await user.type(screen.getByRole('spinbutton', { name: 'Tiempo maximo (min)' }), '20')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Dificultad' }), 'Avanzado')
+    await user.click(screen.getByRole('button', { name: 'Crear torneo' }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: 'SERIE',
+        configuracion: expect.objectContaining({
+          serieVersion: 1,
+          numeroTableros: 3,
+          duracionMaximaMin: 20,
+          dificultad: 'Avanzado',
+        }),
+      }),
+    )
+  })
 })

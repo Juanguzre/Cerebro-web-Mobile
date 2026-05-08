@@ -300,6 +300,9 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   const autoCompletedBoardRef = useRef('')
   const seriesBoardsRef = useRef([])
   const currentBoardIndexRef = useRef(0)
+  const legacyBoardElapsedSecondsRef = useRef([])
+  const legacyBoardErrorCountsRef = useRef([])
+  const legacyCurrentBoardErrorCountRef = useRef(0)
   const undoHistoryRef = useRef([])
   const [canUndo, setCanUndo] = useState(false)
 
@@ -375,6 +378,71 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   useEffect(() => {
     currentBoardIndexRef.current = currentBoardIndex
   }, [currentBoardIndex])
+
+  function normalizeLegacyMetricArray(values, totalBoardsCount) {
+    const safeLength = Math.max(0, Number(totalBoardsCount || 0))
+    if (!Array.isArray(values)) {
+      return Array.from({ length: safeLength }, () => 0)
+    }
+
+    return Array.from({ length: safeLength }, (_, index) =>
+      normalizeElapsedSeconds(values[index]),
+    )
+  }
+
+  function resetLegacyBoardMetrics(totalBoardsCount = 0) {
+    legacyBoardElapsedSecondsRef.current = Array.from({ length: totalBoardsCount }, () => 0)
+    legacyBoardErrorCountsRef.current = Array.from({ length: totalBoardsCount }, () => 0)
+    legacyCurrentBoardErrorCountRef.current = 0
+  }
+
+  function buildLegacyMetricsPayload(totalBoardsCount = seriesBoardsRef.current.length) {
+    return {
+      boardElapsedSeconds: normalizeLegacyMetricArray(
+        legacyBoardElapsedSecondsRef.current,
+        totalBoardsCount,
+      ),
+      boardErrorCounts: normalizeLegacyMetricArray(
+        legacyBoardErrorCountsRef.current,
+        totalBoardsCount,
+      ),
+    }
+  }
+
+  function finalizeLegacyCurrentBoardMetrics(
+    boardIndex,
+    totalElapsedSeconds = elapsedSeconds,
+    totalBoardsCount = seriesBoardsRef.current.length,
+  ) {
+    const nextBoardElapsedSeconds = normalizeLegacyMetricArray(
+      legacyBoardElapsedSecondsRef.current,
+      totalBoardsCount,
+    )
+    const nextBoardErrorCounts = normalizeLegacyMetricArray(
+      legacyBoardErrorCountsRef.current,
+      totalBoardsCount,
+    )
+    const previousBoardsElapsed = nextBoardElapsedSeconds
+      .slice(0, Math.max(0, Number(boardIndex || 0)))
+      .reduce((total, value) => total + normalizeElapsedSeconds(value), 0)
+
+    nextBoardElapsedSeconds[boardIndex] = Math.max(
+      0,
+      normalizeElapsedSeconds(totalElapsedSeconds) - previousBoardsElapsed,
+    )
+    nextBoardErrorCounts[boardIndex] = normalizeElapsedSeconds(
+      legacyCurrentBoardErrorCountRef.current,
+    )
+
+    legacyBoardElapsedSecondsRef.current = nextBoardElapsedSeconds
+    legacyBoardErrorCountsRef.current = nextBoardErrorCounts
+    legacyCurrentBoardErrorCountRef.current = 0
+
+    return {
+      boardElapsedSeconds: nextBoardElapsedSeconds,
+      boardErrorCounts: nextBoardErrorCounts,
+    }
+  }
 
   const isCompleted = Boolean(completedOutcome)
   const controlsDisabled = loading || submissionRequested || isCompleted
@@ -487,6 +555,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
       }
 
       if (isSerieV2Game(nextGame)) {
+        resetLegacyBoardMetrics()
         applySeriesSessionState(nextTournament, nextSession, nextGame)
         if (payload?.completedOutcome) {
           setCompletedOutcome(payload.completedOutcome)
@@ -537,6 +606,17 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
         getElapsedSecondsFromSessionStart(nextSession) ?? 0,
         getElapsedSecondsFromSnapshot(snapshot) ?? 0,
       )
+      legacyBoardElapsedSecondsRef.current = normalizeLegacyMetricArray(
+        snapshot?.boardElapsedSeconds,
+        restoredSeriesBoards.length,
+      )
+      legacyBoardErrorCountsRef.current = normalizeLegacyMetricArray(
+        snapshot?.boardErrorCounts,
+        restoredSeriesBoards.length,
+      )
+      legacyCurrentBoardErrorCountRef.current = normalizeElapsedSeconds(
+        snapshot?.currentBoardErrorCount,
+      )
 
       setTournament(nextTournament)
       setSession(nextSession)
@@ -556,6 +636,9 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
             : 'Recuperamos tu sesión activa. La serie reinició desde su estado base porque no había progreso local guardado.'
           : 'Sesión de torneo iniciada. Completa toda la serie oficial antes de que se agote el tiempo.',
       )
+      if (payload?.outcome === 'EXPIRADA') {
+        setPageStatus(expiredSeriesMessage)
+      }
     } catch (error) {
       setPageError(error.message || 'No se pudo iniciar la sesión del torneo.')
     } finally {
@@ -600,6 +683,9 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
         notes: serializeNotes(entry.notes),
         solved: entry.solved,
       })),
+      boardElapsedSeconds: legacyBoardElapsedSecondsRef.current,
+      boardErrorCounts: legacyBoardErrorCountsRef.current,
+      currentBoardErrorCount: legacyCurrentBoardErrorCountRef.current,
       errorCount,
       elapsedSeconds,
       savedAtMs: Date.now(),
@@ -625,12 +711,25 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   useEffect(() => {
     if (!session || isCompleted || submissionRequested) return undefined
 
-    const interval = window.setInterval(() => {
-      setElapsedSeconds((current) => current + 1)
-    }, 1000)
+    if (!isSeriesV2) {
+      const interval = window.setInterval(() => {
+        setElapsedSeconds((current) => current + 1)
+      }, 1000)
+
+      return () => window.clearInterval(interval)
+    }
+
+    const syncElapsedTime = () => {
+      const progressBoard = getSeriesProgressBoard(session, currentBoardIndex)
+      setElapsedSeconds(getElapsedSecondsFromSeriesBoard(progressBoard))
+    }
+
+    syncElapsedTime()
+
+    const interval = window.setInterval(syncElapsedTime, 1000)
 
     return () => window.clearInterval(interval)
-  }, [isCompleted, session, submissionRequested])
+  }, [currentBoardIndex, isCompleted, isSeriesV2, session, submissionRequested])
 
   async function submitSeriesBoardAction(action, options = {}) {
     if (!accessToken || !tournamentId || !session?._id || finishInFlightRef.current || !isSeriesV2) {
@@ -751,7 +850,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     })
   }
 
-  async function finalizeGame(providedBoards) {
+  async function finalizeGame(providedBoards, metricsOverride = null) {
     if (!accessToken || !tournamentId || !session?._id || finishInFlightRef.current) {
       return
     }
@@ -761,6 +860,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     setPageError('')
 
     const boardsToSend = (providedBoards || getLiveSeriesBoards()).map((entry) => cloneBoard(entry.board))
+    const legacyMetrics = metricsOverride || buildLegacyMetricsPayload(boardsToSend.length)
 
     try {
       const payload = await apiClient.finishTournamentSession(
@@ -770,6 +870,8 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
           boards: boardsToSend,
           errorCount,
           hintsUsed: 0,
+          boardElapsedSeconds: legacyMetrics.boardElapsedSeconds,
+          boardErrorCounts: legacyMetrics.boardErrorCounts,
         },
         accessToken,
       )
@@ -780,11 +882,15 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
         setElapsedSeconds(normalizeElapsedSeconds(payload.elapsedSeconds))
       }
       clearSnapshot(session._id)
+      const expiredSeriesMessage = `El tiempo del torneo se agotó y la serie quedó cerrada con puntaje ${payload?.score ?? 0}.`
       setPageStatus(
         payload?.outcome === 'EXPIRADA'
           ? 'El tiempo del torneo se agotó y la serie quedó cerrada.'
           : `Resultado registrado correctamente. Puntaje oficial: ${payload?.score ?? 0}.`,
       )
+      if (payload?.outcome === 'EXPIRADA') {
+        setPageStatus(expiredSeriesMessage)
+      }
     } catch (error) {
       setPageError(error.message || 'No se pudo cerrar la partida del torneo.')
     } finally {
@@ -835,10 +941,15 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     const nextPendingBoardIndex = liveSeriesBoards.findIndex((entry) => !entry.solved)
 
     setSeriesBoards(liveSeriesBoards)
+    const legacyMetrics = finalizeLegacyCurrentBoardMetrics(
+      currentBoardIndex,
+      elapsedSeconds,
+      liveSeriesBoards.length,
+    )
 
     if (nextPendingBoardIndex === -1) {
       autoSubmittedRef.current = true
-      void finalizeGame(liveSeriesBoards)
+      void finalizeGame(liveSeriesBoards, legacyMetrics)
       return
     }
 
@@ -867,8 +978,9 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
 
   useEffect(() => {
     if (isSeriesV2) {
+      const boardTimeoutSeconds = Math.max(1, Number(game?.boardTimeoutSeconds) || 45 * 60)
       if (submissionRequested || isCompleted) return
-      if (elapsedSeconds <= 3 * 60 * 60) return
+      if (elapsedSeconds <= boardTimeoutSeconds) return
       if (autoSubmittedRef.current) return
       autoSubmittedRef.current = true
       void submitSeriesBoardAction('TIMEOUT')
@@ -880,7 +992,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     if (autoSubmittedRef.current) return
     autoSubmittedRef.current = true
     void finalizeGame()
-  }, [elapsedSeconds, isCompleted, submissionRequested, timeLimitSeconds, isSeriesV2])
+  }, [elapsedSeconds, game?.boardTimeoutSeconds, isCompleted, submissionRequested, timeLimitSeconds, isSeriesV2])
 
   function applyValue(num, asNote = false) {
     if (!selectedCell || controlsDisabled) return
@@ -921,6 +1033,9 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
       })
 
       if (num !== solution[row][col]) {
+        if (previousValue !== num && !isSeriesV2) {
+          legacyCurrentBoardErrorCountRef.current += 1
+        }
         setErrorCount((current) => {
           const next = previousValue !== num ? current + 1 : current
           setStatus(`Numero incorrecto. Errores acumulados: ${next}.`)
