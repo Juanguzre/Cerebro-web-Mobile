@@ -155,22 +155,27 @@ export class CerebroPvpSyncService {
     };
 
     try {
-      if (requesterToken) {
+      if (serviceAvailable) {
         try {
-          return await syncWithToken(requesterToken);
+          const accessToken = await this.getServiceAccessToken();
+          return await syncWithToken(accessToken);
         } catch (error: any) {
-          if (!serviceAvailable) {
+          if (!requesterToken) {
             throw error;
           }
 
           this.logger.warn(
-            `No se pudo sincronizar match PvP ${snapshot.externalMatchId} con el token del jugador. Se intentara con credenciales de servicio.`,
+            `No se pudo sincronizar match PvP ${snapshot.externalMatchId} con credenciales de servicio. Se intentara con el token del jugador.`,
           );
         }
       }
 
-      const accessToken = await this.getServiceAccessToken();
-      return await syncWithToken(accessToken);
+      if (requesterToken) {
+        return await syncWithToken(requesterToken);
+      }
+
+      this.warnMissingConfigOnce();
+      return { ok: false, skipped: true };
     } catch (error: any) {
       this.logger.warn(
         `No se pudo sincronizar match PvP ${snapshot.externalMatchId} hacia Cerebro: ${error?.response?.data?.message || error?.message || error}`,
