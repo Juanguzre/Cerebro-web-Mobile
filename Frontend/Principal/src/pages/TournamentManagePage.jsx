@@ -28,6 +28,20 @@ function formatElapsedSeconds(value) {
   return `${minutes}m ${String(seconds).padStart(2, '0')}s`
 }
 
+function sortRankingByTime(rows) {
+  return [...rows].sort((left, right) => {
+    const leftTime = Number(left?.tiempo)
+    const rightTime = Number(right?.tiempo)
+    const safeLeftTime = Number.isFinite(leftTime) ? leftTime : Number.MAX_SAFE_INTEGER
+    const safeRightTime = Number.isFinite(rightTime) ? rightTime : Number.MAX_SAFE_INTEGER
+    if (safeLeftTime !== safeRightTime) return safeLeftTime - safeRightTime
+
+    const leftDate = new Date(left?.fechaRegistro || 0).getTime()
+    const rightDate = new Date(right?.fechaRegistro || 0).getTime()
+    return leftDate - rightDate
+  })
+}
+
 function TournamentManagePage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -48,6 +62,7 @@ function TournamentManagePage() {
     pathname: location.pathname,
     search: location.search,
   }
+  const rankingByTime = sortRankingByTime(ranking)
 
   async function loadTournamentData() {
     if (!tournamentId) {
@@ -602,27 +617,25 @@ function TournamentManagePage() {
               <p className="section-kicker">Ranking</p>
               <h2>Resultados del torneo</h2>
             </div>
-            <span className="chip">{ranking.length}</span>
+            <span className="chip">{rankingByTime.length}</span>
           </div>
 
-          {ranking.length ? (
+          {rankingByTime.length ? (
             <div className="tournament-table-wrap">
               <table className="tournament-table">
                 <thead>
                   <tr>
                     <th>#</th>
                     <th>Usuario</th>
-                    <th>Puntaje</th>
                     <th>Tiempo</th>
                     <th>Registro</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ranking.map((row, index) => (
+                  {rankingByTime.map((row, index) => (
                     <tr key={row._id || `${row.usuarioId}-${row.fechaRegistro}`}>
                       <td>{index + 1}</td>
                       <td>{getParticipantLabel(row)}</td>
-                      <td>{row.puntaje}</td>
                       <td>{formatElapsedSeconds(row.tiempo)}</td>
                       <td>{formatTournamentDate(row.fechaRegistro)}</td>
                     </tr>
@@ -633,7 +646,7 @@ function TournamentManagePage() {
           ) : (
             <div className="tournament-empty tournament-empty--compact">
               <h3>No hay resultados todavía</h3>
-              <p>El ranking aparecerá automáticamente cuando se registren puntajes.</p>
+              <p>El ranking aparecerá automáticamente cuando se registren resultados.</p>
             </div>
           )}
         </article>

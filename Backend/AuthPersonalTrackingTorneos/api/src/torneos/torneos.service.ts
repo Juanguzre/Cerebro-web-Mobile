@@ -401,11 +401,11 @@ export class TorneosService {
 
   private sortRankingRows(resultados: ResultadoRecord[]): ResultadoRecord[] {
     return [...resultados].sort((a, b) => {
-      if (b.puntaje !== a.puntaje) {
-        return b.puntaje - a.puntaje;
-      }
       if (a.tiempo !== b.tiempo) {
         return a.tiempo - b.tiempo;
+      }
+      if (b.puntaje !== a.puntaje) {
+        return b.puntaje - a.puntaje;
       }
       return (
         new Date(a.fechaRegistro).getTime() -
@@ -1166,8 +1166,8 @@ export class TorneosService {
 
     const actual = existentes[0];
     const esMejor =
-      puntaje > actual.puntaje ||
-      (puntaje === actual.puntaje && tiempo < actual.tiempo);
+      tiempo < actual.tiempo ||
+      (tiempo === actual.tiempo && puntaje > actual.puntaje);
 
     if (!esMejor) {
       return actual;
@@ -2272,8 +2272,8 @@ export class TorneosService {
     const actual = existentes[0];
 
     const esMejor =
-      dto.puntaje > actual.puntaje ||
-      (dto.puntaje === actual.puntaje && dto.tiempo < actual.tiempo);
+      dto.tiempo < actual.tiempo ||
+      (dto.tiempo === actual.tiempo && dto.puntaje > actual.puntaje);
 
     if (!esMejor) {
       return actual;
@@ -2302,7 +2302,7 @@ export class TorneosService {
   }
 
   // Aqui obtenemos el ranking del torneo, ordenado
-  // por puntaje (desc), tiempo (asc) y fechaRegistro (asc)
+  // por tiempo (asc), puntaje (desc) y fechaRegistro (asc)
   async obtenerRanking(
     accessToken: string,
     torneoId: string,
