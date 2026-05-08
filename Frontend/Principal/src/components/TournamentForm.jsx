@@ -4,6 +4,7 @@ import {
   fromDateTimeLocal,
   getTournamentFormDefaults,
   parseTournamentDateValue,
+  serieBoardCountOptions,
   pvpBracketSizeOptions,
   pvpDifficultyOptions,
   splitTournamentConfig,
@@ -42,7 +43,6 @@ function buildInitialFormState(initialTournament) {
     fechaInicioLocal: toDateTimeLocal(initialTournament.fechaInicio) || defaults.fechaInicioLocal,
     fechaFinLocal: toDateTimeLocal(initialTournament.fechaFin) || defaults.fechaFinLocal,
     recurrencia: String(initialTournament.recurrencia || 'NINGUNA').toUpperCase(),
-    duracionMaximaMin: common.duracionMaximaMin || defaults.duracionMaximaMin,
     numeroTableros: common.numeroTableros || defaults.numeroTableros,
     dificultad: common.dificultad || defaults.dificultad,
     bracketMode: common.bracketMode || defaults.bracketMode,
@@ -115,22 +115,16 @@ function TournamentForm({
         return
       }
     } else {
-      const duracionMaximaMin = Number(formData.duracionMaximaMin)
       const numeroTableros = Number(formData.numeroTableros)
       const dificultad = String(formData.dificultad || '').trim()
 
-      if (!Number.isFinite(duracionMaximaMin) || duracionMaximaMin <= 0) {
-        setErrorMessage('Debes definir una duracion maxima valida en minutos.')
+      if (![1, 6, 12].includes(numeroTableros)) {
+        setErrorMessage('Debes escoger una serie valida de 1, 6 o 12 tableros.')
         return
       }
 
-      if (!Number.isFinite(numeroTableros) || numeroTableros <= 0) {
-        setErrorMessage('Debes definir una cantidad valida de tableros.')
-        return
-      }
-
-      if (!dificultad) {
-        setErrorMessage('Debes seleccionar una dificultad para la serie.')
+      if (numeroTableros === 1 && !dificultad) {
+        setErrorMessage('Debes seleccionar una dificultad cuando la serie tiene un solo tablero.')
         return
       }
     }
@@ -149,13 +143,12 @@ function TournamentForm({
         originalRaw: formData.originalFechaFinRaw,
       }),
       recurrencia: String(formData.recurrencia || 'NINGUNA').trim().toUpperCase(),
-      configuracion: buildTournamentConfig(
-        tournamentType,
-        {
-          duracionMaximaMin: formData.duracionMaximaMin,
-          numeroTableros: formData.numeroTableros,
-          dificultad: formData.dificultad,
-          bracketMode: formData.bracketMode,
+        configuracion: buildTournamentConfig(
+          tournamentType,
+          {
+            numeroTableros: formData.numeroTableros,
+            dificultad: formData.dificultad,
+            bracketMode: formData.bracketMode,
           bracketSize: formData.bracketSize,
           difficultyKey: formData.difficultyKey,
         },
@@ -185,6 +178,11 @@ function TournamentForm({
 
   const isEditMode = mode === 'edit'
   const currentType = normalizeTournamentType(formData.tipo)
+  const currentSerieBoardCount = Number(formData.numeroTableros)
+  const hasLegacySerieBoardCount =
+    currentType === 'SERIE' &&
+    String(formData.numeroTableros || '').trim() &&
+    ![1, 6, 12].includes(currentSerieBoardCount)
 
   return (
     <form className="tournament-form" onSubmit={handleSubmit}>
@@ -362,60 +360,64 @@ function TournamentForm({
         ) : (
           <div className="tournament-form-grid">
             <label className="auth-field">
-              <span>Duracion maxima (min)</span>
-              <input
-                type="number"
-                min="1"
-                step="1"
-                name="duracionMaximaMin"
-                value={formData.duracionMaximaMin}
-                onChange={handleInputChange}
-                placeholder="Ej. 20"
-                disabled={busy}
-                required
-              />
-            </label>
-
-            <label className="auth-field">
-              <span>Numero de tableros</span>
-              <input
-                type="number"
-                min="1"
-                step="1"
+              <span>Serie de tableros</span>
+              <select
                 name="numeroTableros"
                 value={formData.numeroTableros}
-                onChange={handleInputChange}
-                placeholder="Ej. 3"
-                disabled={busy}
-                required
-              />
-            </label>
-
-            <label className="auth-field">
-              <span>Dificultad</span>
-              <select
-                name="dificultad"
-                value={formData.dificultad}
                 onChange={handleInputChange}
                 disabled={busy}
                 required
               >
-                {sudokuDifficultyOptions
-                  .filter((option) => option.value)
-                  .map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
+                {hasLegacySerieBoardCount ? (
+                  <option value={formData.numeroTableros}>
+                    {formData.numeroTableros} tableros (legacy)
+                  </option>
+                ) : null}
+                {serieBoardCountOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </label>
+
+            {currentSerieBoardCount === 1 ? (
+              <label className="auth-field">
+                <span>Dificultad</span>
+                <select
+                  name="dificultad"
+                  value={formData.dificultad}
+                  onChange={handleInputChange}
+                  disabled={busy}
+                  required
+                >
+                  {sudokuDifficultyOptions
+                    .filter((option) => option.value)
+                    .map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            ) : (
+              <div className="auth-field">
+                <span>Dificultad</span>
+                <div className="tournament-static-field">
+                  {currentSerieBoardCount === 12
+                    ? 'Ascendente: dos tableros por cada dificultad.'
+                    : 'Ascendente: un tablero por cada dificultad.'}
+                </div>
+              </div>
+            )}
 
             <div className="auth-field tournament-form-field-full">
               <span>Reglas fijas</span>
               <div className="tournament-static-field tournament-static-field--stacked">
-                <strong>Todos juegan la misma serie de Sudokus.</strong>
-                <span>Las pistas estan deshabilitadas.</span>
-                <span>No se configura limite de participantes en esta version.</span>
+                <strong>Todos juegan la misma serie oficial de Sudokus.</strong>
+                <span>1 tablero: eliges la dificultad manualmente.</span>
+                <span>6 tableros: una partida por cada dificultad.</span>
+                <span>12 tableros: dos partidas por cada dificultad.</span>
               </div>
             </div>
           </div>

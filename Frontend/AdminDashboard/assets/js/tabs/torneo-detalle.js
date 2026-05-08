@@ -103,6 +103,27 @@ function formatElapsedSeconds(value) {
   return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
 
+function getBracketStatusLabel(value) {
+  const status = String(value || "").trim().toUpperCase();
+  if (status === "LISTO") return "Listo";
+  if (status === "FINALIZADO") return "Finalizado";
+  if (status === "PENDIENTE") return "Pendiente";
+  return status || "Sin estado";
+}
+
+function getBracketStatusTone(value) {
+  const status = String(value || "").trim().toUpperCase();
+  if (status === "LISTO") return "ok";
+  if (status === "FINALIZADO") return "warning";
+  return "outline";
+}
+
+function getBracketChampionMatch(rounds) {
+  const finalRound = Array.isArray(rounds) && rounds.length ? rounds[rounds.length - 1] : null;
+  const matches = Array.isArray(finalRound?.matches) ? finalRound.matches : [];
+  return matches.find((match) => String(match?.winner?.userId || "").trim()) || null;
+}
+
 function formatNumber(value) {
   const number = Number(value);
   return Number.isFinite(number) ? String(number) : "0";
@@ -206,6 +227,8 @@ function renderBracket(bracket) {
   if (!body) return;
 
   const rounds = Array.isArray(bracket?.rounds) ? bracket.rounds : [];
+  const championMatch = getBracketChampionMatch(rounds);
+  const championName = String(championMatch?.winner?.name || "").trim();
   if (count) count.textContent = String(rounds.length);
   if (meta) {
     const mode = String(bracket?.bracketMode || "ELIMINACION_SIMPLE")
@@ -217,14 +240,31 @@ function renderBracket(bracket) {
       : "La llave se generara cuando el torneo PvP pase a ACTIVO y complete su cupo.";
   }
 
+  const summaryCards = [];
+  if (championName) {
+    summaryCards.push(`
+      <article class="bracket-admin-summary-card bracket-admin-summary-card--champion">
+        <span>Campeon actual</span>
+        <strong>${escapeHtml(championName)}</strong>
+        <p>${escapeHtml(
+          championMatch?.roundTitle
+            ? `Gano la ${String(championMatch.roundTitle).toLowerCase()}.`
+            : "Gano el torneo PvP.",
+        )}</p>
+      </article>
+    `);
+  }
+
   if (!rounds.length) {
     body.innerHTML =
       '<div class="history-empty">No hay bracket generado todavia.</div>';
     return;
   }
 
-  body.innerHTML = rounds
-    .map((round) => {
+  body.innerHTML = `
+    ${summaryCards.length ? `<div class="bracket-admin-summary-grid">${summaryCards.join("")}</div>` : ""}
+    ${rounds
+      .map((round) => {
       const matches = Array.isArray(round?.matches) ? round.matches : [];
       return `
         <section class="bracket-admin-round">
@@ -236,16 +276,28 @@ function renderBracket(bracket) {
             ${matches
               .map(
                 (match) => `
-                  <article class="bracket-admin-match">
+                  <article class="bracket-admin-match${String(match?.winner?.userId || "").trim() ? " bracket-admin-match--finished" : ""}">
                     <div class="bracket-admin-match-head">
                       <span>Match ${escapeHtml(match?.matchNumber ?? "-")}</span>
-                      <span>${escapeHtml(String(match?.status || "PENDIENTE").toLowerCase())}</span>
+                      <span class="bracket-admin-status bracket-admin-status--${escapeHtml(getBracketStatusTone(match?.status))}">
+                        ${escapeHtml(getBracketStatusLabel(match?.status))}
+                      </span>
                     </div>
                     <div class="bracket-admin-player-row">
                       <span>${escapeHtml(match?.playerA?.name || "Por definir")}</span>
                       <span class="bracket-admin-vs">vs</span>
                       <span>${escapeHtml(match?.playerB?.name || "Por definir")}</span>
                     </div>
+                    ${
+                      String(match?.winner?.userId || "").trim()
+                        ? `<p class="bracket-admin-winner">Ganador: <strong>${escapeHtml(match?.winner?.name || "Jugador")}</strong></p>`
+                        : ""
+                    }
+                    ${
+                      String(match?.pvpMatchId || "").trim()
+                        ? `<p class="bracket-admin-meta">Match PvP: ${escapeHtml(match?.pvpMatchId)}</p>`
+                        : ""
+                    }
                   </article>
                 `,
               )
@@ -254,7 +306,8 @@ function renderBracket(bracket) {
         </section>
       `;
     })
-    .join("");
+    .join("")}
+  `;
 }
 
 function renderDiagnosticSummary(summary) {

@@ -28,6 +28,36 @@ function formatElapsedSeconds(value) {
   return `${minutes}m ${String(seconds).padStart(2, '0')}s`
 }
 
+function getBracketStatusLabel(value) {
+  const status = String(value || '').trim().toUpperCase()
+  if (status === 'LISTO') return 'Listo'
+  if (status === 'FINALIZADO') return 'Finalizado'
+  if (status === 'PENDIENTE') return 'Pendiente'
+  return status || 'Sin estado'
+}
+
+function getBracketStatusTone(value) {
+  const status = String(value || '').trim().toUpperCase()
+  if (status === 'LISTO') return 'ok'
+  if (status === 'FINALIZADO') return 'warning'
+  return 'outline'
+}
+
+function isUserInBracketMatch(match, userId) {
+  const normalizedUserId = String(userId || '').trim()
+  if (!normalizedUserId) return false
+
+  return [match?.playerA?.userId, match?.playerB?.userId]
+    .map((value) => String(value || '').trim())
+    .includes(normalizedUserId)
+}
+
+function getBracketChampionMatch(rounds) {
+  const finalRound = Array.isArray(rounds) && rounds.length ? rounds[rounds.length - 1] : null
+  const matches = Array.isArray(finalRound?.matches) ? finalRound.matches : []
+  return matches.find((match) => String(match?.winner?.userId || '').trim()) || null
+}
+
 function TournamentManagePage() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -83,11 +113,9 @@ function TournamentManagePage() {
         accessToken
           ? apiClient.getTournamentParticipants(tournamentId, accessToken).catch(() => [])
           : apiClient.getPublicTournamentParticipants(tournamentId).catch(() => []),
-        currentType === 'PVP'
-          ? Promise.resolve([])
-          : accessToken
-            ? apiClient.getTournamentRanking(tournamentId, accessToken).catch(() => [])
-            : apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
+        accessToken
+          ? apiClient.getTournamentRanking(tournamentId, accessToken).catch(() => [])
+          : apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
         currentType === 'PVP'
           ? accessToken
             ? apiClient.getTournamentBracket(tournamentId, accessToken).catch(() => null)
@@ -125,24 +153,20 @@ function TournamentManagePage() {
   const configDetails = describeTournamentConfig(tournament?.configuracion, tournament?.tipo)
   const currentState = String(tournament?.estado || '').trim().toUpperCase()
   const currentType = String(tournament?.tipo || '').trim().toUpperCase()
+  const isPvpTournament = currentType === 'PVP'
   const bracketRounds = Array.isArray(bracket?.rounds) ? bracket.rounds : []
+  const bracketChampionMatch = isPvpTournament ? getBracketChampionMatch(bracketRounds) : null
+  const bracketChampionName = String(bracketChampionMatch?.winner?.name || '').trim()
   const currentUserPvpMatch =
-    currentType === 'PVP'
+    isPvpTournament
       ? bracketRounds
           .flatMap((round) => (Array.isArray(round?.matches) ? round.matches : []))
-          .find((match) => {
-            const matchStatus = String(match?.status || '').trim().toUpperCase()
-            if (matchStatus !== 'LISTO') return false
-            const playerIds = [match?.playerA?.userId, match?.playerB?.userId].map((value) =>
-              String(value || '').trim(),
-            )
-            return playerIds.includes(currentUserId)
-          }) || null
+          .find((match) => String(match?.status || '').trim().toUpperCase() === 'LISTO' && isUserInBracketMatch(match, currentUserId)) || null
       : null
   const isClosedState = currentState === 'FINALIZADO' || currentState === 'CANCELADO'
   const shouldSignalOfficialJoin = isAvailableOfficialTournament(tournament) && !isParticipant && !isClosedState
-  const canPlayTournament = isAuthenticated && isParticipant && currentState === 'ACTIVO' && currentType !== 'PVP'
-  const canOpenPvpMatch = isAuthenticated && isParticipant && currentState === 'ACTIVO' && currentType === 'PVP' && Boolean(currentUserPvpMatch)
+  const canPlayTournament = isAuthenticated && isParticipant && currentState === 'ACTIVO' && !isPvpTournament
+  const canOpenPvpMatch = isAuthenticated && isParticipant && currentState === 'ACTIVO' && isPvpTournament && Boolean(currentUserPvpMatch)
   const inviteLink =
     tournament?.esPublico === false
       ? buildTournamentInviteLink(tournament?._id, tournament?.codigoAcceso)
@@ -676,6 +700,34 @@ function TournamentManagePage() {
                   <span className="stat-chip">Cupos: {bracket?.bracketSize || '-'}</span>
                 </div>
 
+                {bracketChampionName || currentUserPvpMatch ? (
+                  <div className="tournament-bracket-summary-grid">
+                    {bracketChampionName ? (
+                      <article className="tournament-bracket-summary-card tournament-bracket-summary-card--champion">
+                        <span>Campeón actual</span>
+                        <strong>{bracketChampionName}</strong>
+                        <p>
+                          {bracketChampionMatch?.roundTitle
+                            ? `Ganó la ${String(bracketChampionMatch.roundTitle).toLowerCase()}.`
+                            : 'Ganó el torneo PvP.'}
+                        </p>
+                      </article>
+                    ) : null}
+
+                    {currentUserPvpMatch ? (
+                      <article className="tournament-bracket-summary-card">
+                        <span>Tu cruce actual</span>
+                        <strong>
+                          {currentUserPvpMatch.roundTitle} · Match {currentUserPvpMatch.matchNumber}
+                        </strong>
+                        <p>
+                          {currentUserPvpMatch.playerA.name} vs {currentUserPvpMatch.playerB.name}
+                        </p>
+                      </article>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <div className="tournament-bracket-rounds">
                   {bracketRounds.map((round) => (
                     <section key={round.roundNumber} className="tournament-bracket-round">
@@ -688,14 +740,23 @@ function TournamentManagePage() {
                         {round.matches.map((match) => (
                           <article
                             key={match.matchId || `${round.roundNumber}-${match.matchNumber}`}
-                            className="tournament-bracket-match"
+                            className={[
+                              'tournament-bracket-match',
+                              isUserInBracketMatch(match, currentUserId) ? 'tournament-bracket-match--mine' : '',
+                              String(match?.winner?.userId || '').trim() ? 'tournament-bracket-match--finished' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
                           >
                             <div className="tournament-bracket-match-head">
                               <span>Match {match.matchNumber}</span>
-                              <span className="tournament-badge tournament-badge--outline">
-                                {String(match.status || 'PENDIENTE').toLowerCase()}
+                              <span className={`tournament-bracket-status tournament-bracket-status--${getBracketStatusTone(match.status)}`}>
+                                {getBracketStatusLabel(match.status)}
                               </span>
                             </div>
+                            {isUserInBracketMatch(match, currentUserId) ? (
+                              <span className="tournament-bracket-flag">Tu cruce</span>
+                            ) : null}
                             <div className="tournament-bracket-player-row">
                               <span
                                 className={
@@ -715,10 +776,25 @@ function TournamentManagePage() {
                                     ? 'tournament-bracket-player tournament-bracket-player--winner'
                                     : 'tournament-bracket-player'
                                 }
-                              >
+                                >
                                 {match.playerB.name}
                               </span>
                             </div>
+                            {match.winner?.userId ? (
+                              <p className="tournament-bracket-winner">
+                                Ganador: <strong>{match.winner.name}</strong>
+                              </p>
+                            ) : null}
+                            {match.pvpMatchId ? (
+                              <p className="tournament-bracket-meta">Match PvP: {match.pvpMatchId}</p>
+                            ) : null}
+                            {canOpenPvpMatch && currentUserPvpMatch?.roundNumber === match.roundNumber && currentUserPvpMatch?.matchNumber === match.matchNumber ? (
+                              <div className="tournament-bracket-inline-actions">
+                                <button className="btn primary" type="button" disabled={actionBusy} onClick={handleOpenPvpMatch}>
+                                  Abrir cruce PvP
+                                </button>
+                              </div>
+                            ) : null}
                           </article>
                         ))}
                       </div>
@@ -755,18 +831,18 @@ function TournamentManagePage() {
                   <tr>
                     <th>#</th>
                     <th>Usuario</th>
-                    <th>Puntaje</th>
-                    <th>Tiempo</th>
-                    <th>Registro</th>
+                    <th>{isPvpTournament ? 'Victorias' : 'Puntaje'}</th>
+                    <th>{isPvpTournament ? 'Resultado' : 'Tiempo'}</th>
+                    <th>{isPvpTournament ? 'Cierre' : 'Registro'}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {ranking.map((row, index) => (
                     <tr key={row._id || `${row.usuarioId}-${row.fechaRegistro}`}>
-                      <td>{index + 1}</td>
+                      <td>{row?.puestoFinal || index + 1}</td>
                       <td>{getParticipantLabel(row)}</td>
-                      <td>{row.puntaje}</td>
-                      <td>{formatElapsedSeconds(row.tiempo)}</td>
+                      <td>{isPvpTournament ? row?.victorias ?? row?.puntaje ?? 0 : row.puntaje}</td>
+                      <td>{isPvpTournament ? row?.resultadoPvp || 'Sin definir' : formatElapsedSeconds(row.tiempo)}</td>
                       <td>{formatTournamentDate(row.fechaRegistro)}</td>
                     </tr>
                   ))}

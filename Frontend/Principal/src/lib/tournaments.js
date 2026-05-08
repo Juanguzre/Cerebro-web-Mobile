@@ -29,6 +29,12 @@ export const sudokuDifficultyOptions = [
   { value: 'Profesional', label: 'Profesional' },
 ]
 
+export const serieBoardCountOptions = [
+  { value: '1', label: '1 tablero' },
+  { value: '6', label: '6 tableros' },
+  { value: '12', label: '12 tableros' },
+]
+
 export const pvpDifficultyOptions = [
   { value: 'muy-facil', label: 'Principiante' },
   { value: 'facil', label: 'Iniciado' },
@@ -45,7 +51,7 @@ export const pvpBracketSizeOptions = [
 ]
 
 const SERIE_CONFIG_KEYS = [
-  'duracionMaximaMin',
+  'serieVersion',
   'dificultad',
   'numeroTableros',
 ]
@@ -74,18 +80,19 @@ const PVP_DIFFICULTY_LABEL_BY_KEY = Object.fromEntries(
 const CONFIG_ENTRY_DEFINITIONS_BY_TYPE = {
   SERIE: [
     {
-      key: 'duracionMaximaMin',
-      label: 'Duracion maxima',
-      format: (value) => `${value} min`,
+      key: 'numeroTableros',
+      label: 'Serie',
+      format: (value) => {
+        const totalBoards = Number(value)
+        if (totalBoards === 1) return '1 tablero'
+        if (totalBoards === 6) return '6 tableros (uno por dificultad)'
+        if (totalBoards === 12) return '12 tableros (dos por dificultad)'
+        return `${value} tableros`
+      },
     },
     {
       key: 'dificultad',
       label: 'Dificultad',
-      format: (value) => String(value),
-    },
-    {
-      key: 'numeroTableros',
-      label: 'Numero de tableros',
       format: (value) => String(value),
     },
   ],
@@ -179,8 +186,7 @@ export function getTournamentFormDefaults() {
     fechaInicioLocal: toDateTimeLocal(start.toISOString()),
     fechaFinLocal: toDateTimeLocal(end.toISOString()),
     recurrencia: 'NINGUNA',
-    duracionMaximaMin: '20',
-    numeroTableros: '3',
+    numeroTableros: '6',
     dificultad: 'Intermedio',
     bracketMode: 'ELIMINACION_SIMPLE',
     bracketSize: '8',
@@ -372,9 +378,9 @@ export function splitTournamentConfig(configuracion, tournamentType = 'SERIE') {
   const normalizedType = normalizeTournamentType(tournamentType)
 
   const common = {
-    duracionMaximaMin:
-      Object.prototype.hasOwnProperty.call(config, 'duracionMaximaMin') && config.duracionMaximaMin !== null
-        ? String(config.duracionMaximaMin)
+    serieVersion:
+      Object.prototype.hasOwnProperty.call(config, 'serieVersion') && config.serieVersion !== null
+        ? String(config.serieVersion)
         : '',
     dificultad:
       Object.prototype.hasOwnProperty.call(config, 'dificultad') && config.dificultad !== null
@@ -437,17 +443,13 @@ export function buildTournamentConfig(tournamentTypeOrCommon, commonValuesOrExtr
     return config
   }
 
-  const duracionMaximaMin = Number(common.duracionMaximaMin)
   const numeroTableros = Number(common.numeroTableros)
-
-  if (String(common.duracionMaximaMin || '').trim() && Number.isFinite(duracionMaximaMin)) {
-    config.duracionMaximaMin = duracionMaximaMin
-  }
-  if (String(common.dificultad || '').trim()) {
-    config.dificultad = String(common.dificultad).trim()
-  }
+  config.serieVersion = 2
   if (String(common.numeroTableros || '').trim() && Number.isFinite(numeroTableros)) {
     config.numeroTableros = numeroTableros
+  }
+  if (numeroTableros === 1 && String(common.dificultad || '').trim()) {
+    config.dificultad = String(common.dificultad).trim()
   }
 
   return config

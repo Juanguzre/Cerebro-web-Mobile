@@ -20,8 +20,8 @@ describe('TorneosService', () => {
     esPublico: true,
     estado: 'PROGRAMADO',
     tipo: 'PVP',
-    fechaInicio: '2026-05-07T15:00:00.000Z',
-    fechaFin: '2026-05-07T17:00:00.000Z',
+    fechaInicio: '2099-05-07T15:00:00.000Z',
+    fechaFin: '2099-05-07T17:00:00.000Z',
     recurrencia: 'NINGUNA',
     fechaCreacion: '2026-05-06T12:00:00.000Z',
     configuracion: {
@@ -41,6 +41,73 @@ describe('TorneosService', () => {
     { torneoId: 'torneo-pvp-1', usuarioId: 'user-3', fechaUnion: '2026-05-06T12:02:00.000Z' },
     { torneoId: 'torneo-pvp-1', usuarioId: 'user-4', fechaUnion: '2026-05-06T12:03:00.000Z' },
   ];
+
+  const finalizedPvpTournament = {
+    ...fullPvpTournament,
+    estado: 'FINALIZADO',
+    fechaInicio: '2026-05-06T10:00:00.000Z',
+    fechaFin: '2026-05-06T18:00:00.000Z',
+    configuracion: {
+      ...fullPvpTournament.configuracion,
+      bracketSnapshot: {
+        torneoId: 'torneo-pvp-1',
+        tournamentType: 'PVP',
+        bracketMode: 'ELIMINACION_SIMPLE',
+        bracketSize: 4,
+        generatedAt: '2026-05-06T15:10:00.000Z',
+        rounds: [
+          {
+            roundNumber: 1,
+            title: 'Semifinal',
+            matches: [
+              {
+                matchId: null,
+                roundNumber: 1,
+                roundTitle: 'Semifinal',
+                matchNumber: 1,
+                status: 'FINALIZADO',
+                playerA: { userId: 'user-1', name: 'Alice' },
+                playerB: { userId: 'user-2', name: 'Bob' },
+                winner: { userId: 'user-1', name: 'Alice' },
+                nextMatch: { roundNumber: 2, matchNumber: 1, slot: 'A' },
+                pvpMatchId: 'semi-1',
+              },
+              {
+                matchId: null,
+                roundNumber: 1,
+                roundTitle: 'Semifinal',
+                matchNumber: 2,
+                status: 'FINALIZADO',
+                playerA: { userId: 'user-3', name: 'Carla' },
+                playerB: { userId: 'user-4', name: 'Diego' },
+                winner: { userId: 'user-4', name: 'Diego' },
+                nextMatch: { roundNumber: 2, matchNumber: 1, slot: 'B' },
+                pvpMatchId: 'semi-2',
+              },
+            ],
+          },
+          {
+            roundNumber: 2,
+            title: 'Final',
+            matches: [
+              {
+                matchId: null,
+                roundNumber: 2,
+                roundTitle: 'Final',
+                matchNumber: 1,
+                status: 'FINALIZADO',
+                playerA: { userId: 'user-1', name: 'Alice' },
+                playerB: { userId: 'user-4', name: 'Diego' },
+                winner: { userId: 'user-1', name: 'Alice' },
+                nextMatch: null,
+                pvpMatchId: 'final-1',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
 
   beforeEach(() => {
     roble = {
@@ -353,5 +420,264 @@ describe('TorneosService', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('advances the winner to the next bracket match and marks it as ready when both slots are defined', async () => {
+    const activeTournament = {
+      ...fullPvpTournament,
+      estado: 'ACTIVO',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2026-05-06T23:00:00.000Z',
+      configuracion: {
+        ...fullPvpTournament.configuracion,
+        bracketSnapshot: {
+          torneoId: 'torneo-pvp-1',
+          tournamentType: 'PVP',
+          bracketMode: 'ELIMINACION_SIMPLE',
+          bracketSize: 4,
+          generatedAt: '2026-05-06T15:10:00.000Z',
+          rounds: [
+            {
+              roundNumber: 1,
+              title: 'Semifinal',
+              matches: [
+                {
+                  matchId: null,
+                  roundNumber: 1,
+                  roundTitle: 'Semifinal',
+                  matchNumber: 1,
+                  status: 'FINALIZADO',
+                  playerA: { userId: 'user-1', name: 'Alice' },
+                  playerB: { userId: 'user-2', name: 'Bob' },
+                  winner: { userId: 'user-1', name: 'Alice' },
+                  nextMatch: { roundNumber: 2, matchNumber: 1, slot: 'A' },
+                  pvpMatchId: 'semi-1',
+                },
+                {
+                  matchId: null,
+                  roundNumber: 1,
+                  roundTitle: 'Semifinal',
+                  matchNumber: 2,
+                  status: 'LISTO',
+                  playerA: { userId: 'user-3', name: 'Carla' },
+                  playerB: { userId: 'user-4', name: 'Diego' },
+                  winner: null,
+                  nextMatch: { roundNumber: 2, matchNumber: 1, slot: 'B' },
+                  pvpMatchId: 'semi-2',
+                },
+              ],
+            },
+            {
+              roundNumber: 2,
+              title: 'Final',
+              matches: [
+                {
+                  matchId: null,
+                  roundNumber: 2,
+                  roundTitle: 'Final',
+                  matchNumber: 1,
+                  status: 'PENDIENTE',
+                  playerA: { userId: 'user-1', name: 'Alice' },
+                  playerB: { userId: null, name: 'Por definir' },
+                  winner: null,
+                  nextMatch: null,
+                  pvpMatchId: null,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [activeTournament];
+      }
+
+      return [];
+    });
+    roble.update.mockResolvedValue(activeTournament as never);
+
+    const result = await service.sincronizarResultadoBracketPvpDesdeMatch(
+      'token-1',
+      {
+        externalMatchId: 'semi-2',
+        torneoId: 'torneo-pvp-1',
+        status: 'FINISHED',
+        winnerUserId: 'user-4',
+      },
+    );
+
+    expect(result).toEqual({ updated: true, tournamentFinished: false });
+    const snapshotCall = roble.update.mock.calls.find(
+      (call) => call[1] === 'Torneos' && 'configuracion' in (call[4] as Record<string, unknown>),
+    );
+    const snapshot = (snapshotCall?.[4] as any)?.configuracion?.bracketSnapshot;
+    expect(snapshot.rounds[0].matches[1].winner).toEqual({
+      userId: 'user-4',
+      name: 'Diego',
+    });
+    expect(snapshot.rounds[1].matches[0].playerB).toEqual({
+      userId: 'user-4',
+      name: 'Diego',
+    });
+    expect(snapshot.rounds[1].matches[0].status).toBe('LISTO');
+  });
+
+  it('marks the tournament as finalized when the PvP final already has a winner', async () => {
+    const activeTournament = {
+      ...fullPvpTournament,
+      estado: 'ACTIVO',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2026-05-06T23:00:00.000Z',
+      configuracion: {
+        ...fullPvpTournament.configuracion,
+        bracketSnapshot: {
+          torneoId: 'torneo-pvp-1',
+          tournamentType: 'PVP',
+          bracketMode: 'ELIMINACION_SIMPLE',
+          bracketSize: 4,
+          generatedAt: '2026-05-06T15:10:00.000Z',
+          rounds: [
+            {
+              roundNumber: 2,
+              title: 'Final',
+              matches: [
+                {
+                  matchId: null,
+                  roundNumber: 2,
+                  roundTitle: 'Final',
+                  matchNumber: 1,
+                  status: 'LISTO',
+                  playerA: { userId: 'user-1', name: 'Alice' },
+                  playerB: { userId: 'user-4', name: 'Diego' },
+                  winner: null,
+                  nextMatch: null,
+                  pvpMatchId: 'final-1',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [activeTournament];
+      }
+
+      return [];
+    });
+    roble.update.mockResolvedValue(activeTournament as never);
+
+    const result = await service.sincronizarResultadoBracketPvpDesdeMatch(
+      'token-1',
+      {
+        externalMatchId: 'final-1',
+        torneoId: 'torneo-pvp-1',
+        status: 'FINISHED',
+        winnerUserId: 'user-1',
+      },
+    );
+
+    expect(result).toEqual({ updated: true, tournamentFinished: true });
+    expect(
+      roble.update.mock.calls.some(
+        (call) => call[1] === 'Torneos' && (call[4] as Record<string, unknown>)?.estado === 'FINALIZADO',
+      ),
+    ).toBe(true);
+  });
+
+  it('builds a final PvP classification from the bracket when the tournament is finished', async () => {
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [finalizedPvpTournament];
+      }
+
+      if (tableName === 'Participantes' && filters?.usuarioId === 'user-1') {
+        return [fullParticipants[0]];
+      }
+
+      if (tableName === 'Perfil') {
+        return [];
+      }
+
+      return [];
+    });
+
+    const ranking = await service.obtenerRanking(
+      'token-1',
+      'torneo-pvp-1',
+      'user-1',
+      'player',
+    );
+
+    expect(
+      ranking.map((row) => ({
+        usuarioId: row.usuarioId,
+        puestoFinal: row.puestoFinal,
+        victorias: row.victorias,
+        resultadoPvp: row.resultadoPvp,
+      })),
+    ).toEqual([
+      {
+        usuarioId: 'user-1',
+        puestoFinal: 1,
+        victorias: 2,
+        resultadoPvp: 'Campeon',
+      },
+      {
+        usuarioId: 'user-4',
+        puestoFinal: 2,
+        victorias: 1,
+        resultadoPvp: 'Subcampeon',
+      },
+      {
+        usuarioId: 'user-2',
+        puestoFinal: 3,
+        victorias: 0,
+        resultadoPvp: 'Eliminado en Semifinal',
+      },
+      {
+        usuarioId: 'user-3',
+        puestoFinal: 4,
+        victorias: 0,
+        resultadoPvp: 'Eliminado en Semifinal',
+      },
+    ]);
+  });
+
+  it('includes the final PvP place and result in participant history cards', async () => {
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Participantes' && filters?.usuarioId === 'user-4') {
+        return [fullParticipants[3]];
+      }
+
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [finalizedPvpTournament];
+      }
+
+      if (tableName === 'ResultadosTorneo') {
+        return [];
+      }
+
+      if (tableName === 'Perfil') {
+        return [];
+      }
+
+      return [];
+    });
+
+    const history = await service.listarHistorialParticipacion('token-1', 'user-4');
+
+    expect(history).toHaveLength(1);
+    expect(history[0]).toMatchObject({
+      _id: 'torneo-pvp-1',
+      miPosicion: 2,
+      miPuntaje: 1,
+      miResultadoPvp: 'Subcampeon',
+    });
   });
 });

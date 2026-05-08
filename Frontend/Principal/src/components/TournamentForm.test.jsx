@@ -22,9 +22,9 @@ describe('TournamentForm', () => {
           fechaFin: '2026-03-29T14:00:00.000Z',
           recurrencia: 'NINGUNA',
           configuracion: {
-            duracionMaximaMin: 20,
+            serieVersion: 2,
+            numeroTableros: 1,
             dificultad: 'Intermedio',
-            numeroTableros: 3,
             esOficial: true,
           },
         }}
@@ -38,12 +38,38 @@ describe('TournamentForm', () => {
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
         configuracion: expect.objectContaining({
-          duracionMaximaMin: 20,
+          serieVersion: 2,
           dificultad: 'Intermedio',
-          numeroTableros: 3,
+          numeroTableros: 1,
           esOficial: true,
         }),
       }),
     )
+  })
+
+  it('builds the new ascending serie config without max duration when choosing 6 boards', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+
+    render(<TournamentForm submitLabel="Crear torneo" onSubmit={onSubmit} />)
+
+    await user.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Serie ascendente')
+    await user.type(screen.getByRole('textbox', { name: 'Descripcion' }), 'Serie nueva')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Serie de tableros' }), '6')
+    await user.click(screen.getByRole('button', { name: 'Crear torneo' }))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: 'SERIE',
+        configuracion: expect.objectContaining({
+          serieVersion: 2,
+          numeroTableros: 6,
+        }),
+      }),
+    )
+    expect(onSubmit.mock.calls[0][0].configuracion).not.toHaveProperty('duracionMaximaMin')
+    expect(onSubmit.mock.calls[0][0].configuracion).not.toHaveProperty('dificultad')
   })
 })
