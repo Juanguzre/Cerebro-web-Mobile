@@ -20,6 +20,7 @@ import { UpdateTorneoDto } from './dto/update-torneo.dto';
 import { RobleAuthGuard } from 'src/common/guards/roble-auth.guard';
 import * as robleAuthGuard from 'src/common/guards/roble-auth.guard';
 import { FinishTorneoSessionDto } from './dto/finish-torneo-session.dto';
+import { AdvanceSerieBoardDto } from './dto/advance-serie-board.dto';
 import { PersonalTrackingBootstrapService } from 'src/personal-tracking/bootstrap/personal-tracking-bootstrap.service';
 
 @ApiTags('Torneos')
@@ -313,6 +314,27 @@ export class TorneosController {
     const usuarioId = this.getUserId(req);
 
     return this.service.finalizarSesionTorneo(
+      req.accessToken,
+      torneoId,
+      sessionId,
+      usuarioId,
+      dto,
+    );
+  }
+
+  @Post(':id/sesiones/:sessionId/serie/avanzar')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async avanzarTableroSerie(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Param('id') torneoId: string,
+    @Param('sessionId') sessionId: string,
+    @Body() dto: AdvanceSerieBoardDto,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+
+    return this.service.avanzarTableroSerieTorneo(
       req.accessToken,
       torneoId,
       sessionId,

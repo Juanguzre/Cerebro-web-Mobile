@@ -544,6 +544,15 @@ export const apiClient = {
     })
   },
 
+  advanceTournamentSeriesBoard(tournamentId, sessionId, payload, accessToken) {
+    return request(`torneos/${tournamentId}/sesiones/${sessionId}/serie/avanzar`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    })
+  },
+
   createPvpMatch(payload = {}, accessToken) {
     return request('match', {
       method: 'POST',

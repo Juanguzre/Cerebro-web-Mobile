@@ -418,6 +418,7 @@ function TournamentForm({
                 <span>1 tablero: eliges la dificultad manualmente.</span>
                 <span>6 tableros: una partida por cada dificultad.</span>
                 <span>12 tableros: dos partidas por cada dificultad.</span>
+                <span>La progresion jugable de esta nueva serie se activara en la siguiente fase.</span>
               </div>
             </div>
           </div>

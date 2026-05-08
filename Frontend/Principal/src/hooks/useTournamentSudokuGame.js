@@ -79,6 +79,56 @@ function getElapsedSecondsFromSnapshot(snapshot, referenceMs = Date.now()) {
   return baseElapsedSeconds + extraElapsedSeconds
 }
 
+function isSerieV2Game(game) {
+  return Number(game?.serieVersion) === 2 && game?.progressionMode === 'ASCENDENTE'
+}
+
+function getSeriesProgress(session) {
+  return session?.serieProgress && typeof session.serieProgress === 'object' ? session.serieProgress : null
+}
+
+function getSeriesProgressBoard(session, boardIndex) {
+  const progress = getSeriesProgress(session)
+  if (!progress || !Array.isArray(progress.boards)) return null
+  return progress.boards[boardIndex] || null
+}
+
+function getSessionCurrentBoardIndex(session, totalBoards = 0) {
+  const progress = getSeriesProgress(session)
+  const configuredIndex = Number(progress?.currentBoardIndex)
+  if (Number.isInteger(configuredIndex) && configuredIndex >= 0) {
+    return configuredIndex
+  }
+
+  if (progress && Array.isArray(progress.boards)) {
+    const firstPendingIndex = progress.boards.findIndex(
+      (entry) => entry?.status === 'PENDIENTE' || entry?.status === 'EN_CURSO',
+    )
+    if (firstPendingIndex >= 0) {
+      return firstPendingIndex
+    }
+  }
+
+  return Math.max(0, Math.min(totalBoards - 1, 0))
+}
+
+function getElapsedSecondsFromSeriesBoard(progressBoard, referenceMs = Date.now()) {
+  if (!progressBoard || typeof progressBoard !== 'object') return 0
+
+  const baseElapsedSeconds = normalizeElapsedSeconds(progressBoard.elapsedSeconds)
+  if (progressBoard.status !== 'EN_CURSO') {
+    return baseElapsedSeconds
+  }
+
+  const startedAtMs = parseTournamentSessionDate(progressBoard.startedAt)
+  if (!startedAtMs) {
+    return baseElapsedSeconds
+  }
+
+  const computedElapsed = normalizeElapsedSeconds(Math.floor((referenceMs - startedAtMs) / 1000))
+  return Math.max(baseElapsedSeconds, computedElapsed)
+}
+
 function noteViolatesCurrentBoard(board, row, col, num) {
   for (let currentCol = 0; currentCol < 9; currentCol += 1) {
     if (currentCol !== col && board[row][currentCol] === num) return 'ya existe en la fila'
@@ -185,8 +235,7 @@ function clearSnapshot(sessionId) {
 }
 
 function buildSeriesBoards(game, session) {
-  const resolvedDifficulty = getDifficultyByKey(game?.difficultyKey)
-  const holes = Number(game?.holes || resolvedDifficulty?.holes || 40)
+  const progress = getSeriesProgress(session)
   const baseBoards =
     Array.isArray(game?.boards) && game.boards.length
       ? game.boards
@@ -194,18 +243,28 @@ function buildSeriesBoards(game, session) {
 
   return baseBoards.map((entry, index) => {
     const seed = String(entry?.seed || index + 1).trim() || String(index + 1)
+    const boardDifficultyKey = String(entry?.difficultyKey || game?.difficultyKey || 'medio')
+    const resolvedDifficulty = getDifficultyByKey(boardDifficultyKey)
+    const holes = Number(entry?.holes || game?.holes || resolvedDifficulty?.holes || 40)
     const solution = generateSolution(seed)
     const puzzle = createPuzzle(solution, holes, seed)
+    const progressBoard = progress?.boards?.[index] || null
 
     return {
       index,
       position: Number(entry?.index) || index + 1,
       seed,
+      difficultyKey: boardDifficultyKey,
+      difficultyLabel: String(entry?.difficultyLabel || resolvedDifficulty?.label || game?.difficultyLabel || 'Intermedio'),
+      holes,
       puzzle,
       solution,
-      board: cloneBoard(puzzle),
+      board: cloneBoard(progressBoard?.status === 'COMPLETADO' ? solution : puzzle),
       notes: createEmptyNotes(),
-      solved: false,
+      solved: progressBoard?.status === 'COMPLETADO',
+      status: String(progressBoard?.status || 'PENDIENTE'),
+      score: Number(progressBoard?.score || 0),
+      elapsedSeconds: normalizeElapsedSeconds(progressBoard?.elapsedSeconds),
     }
   })
 }
@@ -233,9 +292,12 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   const [submissionRequested, setSubmissionRequested] = useState(false)
   const [seriesBoards, setSeriesBoards] = useState([])
   const [currentBoardIndex, setCurrentBoardIndex] = useState(0)
+  const [seriesPrompt, setSeriesPrompt] = useState(null)
+  const [pendingRequestKind, setPendingRequestKind] = useState(null)
 
   const finishInFlightRef = useRef(false)
   const autoSubmittedRef = useRef(false)
+  const autoCompletedBoardRef = useRef('')
   const seriesBoardsRef = useRef([])
   const currentBoardIndexRef = useRef(0)
   const undoHistoryRef = useRef([])
@@ -314,12 +376,9 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     currentBoardIndexRef.current = currentBoardIndex
   }, [currentBoardIndex])
 
-  const difficulty = game ? getDifficultyByKey(game.difficultyKey) : getDifficultyByKey('medio')
-  const timeLimitSeconds = Number.isFinite(Number(game?.timeLimitSeconds)) ? Number(game.timeLimitSeconds) : null
-  const timeRemainingSeconds =
-    timeLimitSeconds === null ? null : Math.max(0, timeLimitSeconds - elapsedSeconds)
   const isCompleted = Boolean(completedOutcome)
   const controlsDisabled = loading || submissionRequested || isCompleted
+  const isSeriesV2 = isSerieV2Game(game)
 
   function hydrateSeriesBoard(series, index, options = {}) {
     const target = series[index]
@@ -356,6 +415,49 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     })
   }
 
+  function applySeriesSessionState(nextTournament, nextSession, nextGame, options = {}) {
+    const nextSeriesBoards = buildSeriesBoards(nextGame, nextSession)
+    const defaultBoardIndex = getSessionCurrentBoardIndex(nextSession, nextSeriesBoards.length)
+    const displayBoardIndex =
+      Number.isInteger(options.displayBoardIndex) &&
+      options.displayBoardIndex >= 0 &&
+      options.displayBoardIndex < nextSeriesBoards.length
+        ? options.displayBoardIndex
+        : defaultBoardIndex
+    const progressBoard = getSeriesProgressBoard(nextSession, displayBoardIndex)
+
+    setTournament(nextTournament)
+    setSession(nextSession)
+    setGame(nextGame)
+    setSeriesBoards(nextSeriesBoards)
+    setCurrentBoardIndex(displayBoardIndex)
+    setErrorCount(Math.max(0, Number(progressBoard?.errorCount || 0)))
+    setElapsedSeconds(getElapsedSecondsFromSeriesBoard(progressBoard))
+
+    if (nextSeriesBoards[displayBoardIndex] && options.hydrate !== false) {
+      hydrateSeriesBoard(nextSeriesBoards, displayBoardIndex, {
+        noteMode: options.noteMode ?? noteMode,
+        highlightEnabled: options.highlightEnabled ?? highlightEnabled,
+      })
+    }
+
+    return {
+      seriesBoards: nextSeriesBoards,
+      displayBoardIndex,
+      defaultBoardIndex,
+      progressBoard,
+    }
+  }
+
+  const currentSeriesBoard = seriesBoards[currentBoardIndex] || null
+  const difficulty = getDifficultyByKey(currentSeriesBoard?.difficultyKey || game?.difficultyKey || 'medio')
+  const timeLimitSeconds =
+    isSeriesV2 || !Number.isFinite(Number(game?.timeLimitSeconds))
+      ? null
+      : Number(game.timeLimitSeconds)
+  const timeRemainingSeconds =
+    timeLimitSeconds === null ? null : Math.max(0, timeLimitSeconds - elapsedSeconds)
+
   async function loadTournamentSession() {
     if (!tournamentId || !accessToken) {
       setLoading(false)
@@ -368,7 +470,10 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     setPageStatus('')
     setSubmissionRequested(false)
     setCompletedOutcome(null)
+    setSeriesPrompt(null)
+    setPendingRequestKind(null)
     autoSubmittedRef.current = false
+    autoCompletedBoardRef.current = ''
     finishInFlightRef.current = false
 
     try {
@@ -379,6 +484,22 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
 
       if (!nextTournament || !nextSession || !nextGame) {
         throw new Error('La respuesta del backend no trajo la sesión del torneo.')
+      }
+
+      if (isSerieV2Game(nextGame)) {
+        applySeriesSessionState(nextTournament, nextSession, nextGame)
+        if (payload?.completedOutcome) {
+          setCompletedOutcome(payload.completedOutcome)
+        }
+        setPageStatus(
+          payload?.notice ||
+            (payload?.completedOutcome
+              ? 'La serie quedo cerrada y ya puedes revisar el resultado oficial.'
+              : payload?.resumed
+                ? 'Retomaste tu serie activa del torneo.'
+                : 'Sesion de torneo iniciada. Resuelve el reto actual para seguir avanzando.'),
+        )
+        return
       }
 
       const baseSeriesBoards = buildSeriesBoards(nextGame, nextSession)
@@ -469,6 +590,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
 
   useEffect(() => {
     if (!session?._id || !seriesBoards.length || isCompleted) return
+    if (isSeriesV2) return
 
     const liveSeriesBoards = getLiveSeriesBoards()
     const payload = {
@@ -497,6 +619,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     notes,
     seriesBoards,
     session?._id,
+    isSeriesV2,
   ])
 
   useEffect(() => {
@@ -508,6 +631,125 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
 
     return () => window.clearInterval(interval)
   }, [isCompleted, session, submissionRequested])
+
+  async function submitSeriesBoardAction(action, options = {}) {
+    if (!accessToken || !tournamentId || !session?._id || finishInFlightRef.current || !isSeriesV2) {
+      return null
+    }
+
+    finishInFlightRef.current = true
+    setSubmissionRequested(true)
+    setPendingRequestKind('ADVANCE')
+    setPageError('')
+
+    try {
+      const requestPayload = {
+        action,
+        errorCount: options.errorCount ?? errorCount,
+        hintsUsed: 0,
+        ...(action === 'COMPLETE'
+          ? { board: cloneBoard(options.boardOverride || board) }
+          : {}),
+      }
+      const response = await apiClient.advanceTournamentSeriesBoard(
+        tournamentId,
+        session._id,
+        requestPayload,
+        accessToken,
+      )
+
+      const nextTournament = response?.tournament || tournament
+      const nextSession = response?.session || session
+      const nextGame = response?.game || game
+      const preservedBoardIndex =
+        Number.isInteger(options.displayBoardIndexOverride) &&
+        options.displayBoardIndexOverride >= 0
+          ? options.displayBoardIndexOverride
+          : null
+      const nextBoardStarted = response?.nextBoardStarted === true
+      const displayBoardIndex = nextBoardStarted
+        ? undefined
+        : preservedBoardIndex ?? currentBoardIndexRef.current
+
+      applySeriesSessionState(nextTournament, nextSession, nextGame, {
+        displayBoardIndex,
+      })
+
+      setSeriesPrompt(null)
+      if (response?.completedOutcome) {
+        setCompletedOutcome(response.completedOutcome)
+      } else if (action === 'COMPLETE' && response?.nextBoardStarted !== true) {
+        setSeriesPrompt({
+          mode: 'CONTINUE_AFTER_COMPLETE',
+          boardNumber: currentBoardIndexRef.current + 1,
+          nextBoardNumber: Number(response?.nextBoardNumber) || null,
+          boardScore: Number(response?.boardScore || 0),
+          totalScore: Number(response?.totalScore || 0),
+        })
+      }
+
+      if (nextBoardStarted) {
+        autoCompletedBoardRef.current = ''
+        setStatus('Nuevo reto cargado.', true)
+      }
+
+      setPageStatus(
+        response?.notice ||
+          (action === 'COMPLETE'
+            ? 'Reto completado correctamente.'
+            : action === 'START_NEXT'
+              ? 'Continuas con el siguiente reto.'
+              : 'Se avanzo al siguiente reto.'),
+      )
+
+      return response
+    } catch (error) {
+      setPageError(error.message || 'No se pudo registrar el avance del reto actual.')
+      return null
+    } finally {
+      autoSubmittedRef.current = false
+      finishInFlightRef.current = false
+      setSubmissionRequested(false)
+      setPendingRequestKind(null)
+    }
+  }
+
+  async function startNextSeriesBoard() {
+    if (!isSeriesV2) return null
+    return submitSeriesBoardAction('START_NEXT')
+  }
+
+  async function skipCurrentSeriesBoard() {
+    if (!isSeriesV2) return null
+    return submitSeriesBoardAction('SKIP')
+  }
+
+  function requestNextSeriesBoard() {
+    if (!isSeriesV2 || submissionRequested || isCompleted) return
+
+    const activeBoard = seriesBoards[currentBoardIndex]
+    if (!activeBoard) return
+
+    if (activeBoard.solved) {
+      setSeriesPrompt((current) =>
+        current?.mode === 'CONTINUE_AFTER_COMPLETE'
+          ? current
+          : {
+              mode: 'CONTINUE_AFTER_COMPLETE',
+              boardNumber: currentBoardIndex + 1,
+              nextBoardNumber: Number(session?.serieProgress?.boards?.[session?.serieProgress?.currentBoardIndex]?.index) || null,
+              boardScore: Number(activeBoard.score || 0),
+              totalScore: Number(session?.serieProgress?.accumulatedScore || 0),
+            },
+      )
+      return
+    }
+
+    setSeriesPrompt({
+      mode: 'CONFIRM_SKIP',
+      boardNumber: currentBoardIndex + 1,
+    })
+  }
 
   async function finalizeGame(providedBoards) {
     if (!accessToken || !tournamentId || !session?._id || finishInFlightRef.current) {
@@ -547,12 +789,38 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
       setPageError(error.message || 'No se pudo cerrar la partida del torneo.')
     } finally {
       finishInFlightRef.current = false
+      setSubmissionRequested(false)
     }
   }
 
   useEffect(() => {
     if (!seriesBoards.length || !board.length || !solution.length || submissionRequested || isCompleted) return
     if (!isBoardSolved(board, solution)) return
+
+    if (isSeriesV2) {
+      const solvedBoardKey = `${session?._id || 'session'}:${currentBoardIndex}:${currentSeriesBoard?.seed || 'seed'}`
+      if (autoCompletedBoardRef.current === solvedBoardKey) return
+      autoCompletedBoardRef.current = solvedBoardKey
+
+      setSeriesBoards((current) =>
+        current.map((entry, index) =>
+          index === currentBoardIndex
+            ? {
+                ...entry,
+                board: cloneBoard(board),
+                notes: cloneNotes(notes),
+                solved: true,
+              }
+            : entry,
+        ),
+      )
+
+      void submitSeriesBoardAction('COMPLETE', {
+        boardOverride: cloneBoard(board),
+        displayBoardIndexOverride: currentBoardIndex,
+      })
+      return
+    }
 
     const liveSeriesBoards = getLiveSeriesBoards().map((entry, index) =>
       index === currentBoardIndex
@@ -592,15 +860,27 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     seriesBoards.length,
     solution,
     submissionRequested,
+    isSeriesV2,
+    session?._id,
+    currentSeriesBoard?.seed,
   ])
 
   useEffect(() => {
+    if (isSeriesV2) {
+      if (submissionRequested || isCompleted) return
+      if (elapsedSeconds <= 3 * 60 * 60) return
+      if (autoSubmittedRef.current) return
+      autoSubmittedRef.current = true
+      void submitSeriesBoardAction('TIMEOUT')
+      return
+    }
+
     if (timeLimitSeconds === null || submissionRequested || isCompleted) return
     if (elapsedSeconds <= timeLimitSeconds) return
     if (autoSubmittedRef.current) return
     autoSubmittedRef.current = true
     void finalizeGame()
-  }, [elapsedSeconds, isCompleted, submissionRequested, timeLimitSeconds])
+  }, [elapsedSeconds, isCompleted, submissionRequested, timeLimitSeconds, isSeriesV2])
 
   function applyValue(num, asNote = false) {
     if (!selectedCell || controlsDisabled) return
@@ -707,16 +987,23 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     setStatus,
   })
 
-  const completedBoardCount = seriesBoards.reduce((total, entry, index) => {
-    if (index === currentBoardIndex && board.length && solution.length) {
-      return total + (isBoardSolved(board, solution) ? 1 : 0)
-    }
+  const completedBoardCount = isSeriesV2
+    ? seriesBoards.reduce((total, entry) => total + (entry.status === 'COMPLETADO' ? 1 : 0), 0)
+    : seriesBoards.reduce((total, entry, index) => {
+        if (index === currentBoardIndex && board.length && solution.length) {
+          return total + (isBoardSolved(board, solution) ? 1 : 0)
+        }
 
-    return total + (entry.solved ? 1 : 0)
-  }, 0)
+        return total + (entry.solved ? 1 : 0)
+      }, 0)
   const totalBoards = Number(game?.boardCount || seriesBoards.length || 0)
   const currentBoardNumber = totalBoards ? Math.min(currentBoardIndex + 1, totalBoards) : 0
-  const currentSeriesBoard = seriesBoards[currentBoardIndex] || null
+  const currentProgressBoard = getSeriesProgressBoard(session, getSessionCurrentBoardIndex(session, totalBoards))
+  const accumulatedScore = Math.max(0, Number(session?.serieProgress?.accumulatedScore || 0))
+  const hasPendingNextBoard =
+    isSeriesV2 &&
+    currentProgressBoard?.status === 'PENDIENTE' &&
+    getSessionCurrentBoardIndex(session, totalBoards) !== currentBoardIndex
   const progress = puzzle.length ? calculateProgress(puzzle, board, solution) : { correct: 0, editable: 0, percentage: 0 }
   const correctCounts = solution.length ? countCorrectByNumber(board, solution) : Array(10).fill(0)
 
@@ -746,6 +1033,15 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     currentBoardNumber,
     totalBoards,
     completedBoardCount,
+    accumulatedScore,
+    hasPendingNextBoard,
+    isSeriesV2,
+    seriesPrompt,
+    pendingRequestKind,
+    requestNextSeriesBoard,
+    startNextSeriesBoard,
+    skipCurrentSeriesBoard,
+    setSeriesPrompt,
     currentBoardSeed: currentSeriesBoard?.seed || null,
     loadTournamentSession,
     applyValue,
