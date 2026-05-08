@@ -93,6 +93,7 @@ export class PvpController {
       dto.value,
       dto.esCorrecta,
       req.accessToken,
+      dto.attemptValues,
     );
   }
 
