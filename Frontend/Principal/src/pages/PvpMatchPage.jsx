@@ -27,6 +27,7 @@ import { createPvpRealtimeClient, PVP_REALTIME_EVENTS } from '../services/pvpRea
 const MATCH_FETCH_TIMEOUT_MS = 8000
 const MOVE_QUEUE_FLUSH_DELAY_MS = 90
 const UNDO_HISTORY_LIMIT = 200
+const GAME_ID_PVP_SUDOKU = 'pvp-sudoku'
 
 function findFirstEditableCell(puzzle, boardState) {
   for (let row = 0; row < 9; row += 1) {
@@ -185,6 +186,18 @@ function getMatchElapsedSeconds(nextMatch, referenceMs = Date.now()) {
   return normalizeElapsedSeconds(Math.floor((effectiveReferenceMs - startedAtMs) / 1000))
 }
 
+function normalizePvpDurationSeconds(player, nextMatch, fallbackSeconds = 0) {
+  const durationMs = Number(player?.durationMs)
+  if (Number.isFinite(durationMs) && durationMs >= 0) {
+    return normalizeElapsedSeconds(Math.round(durationMs / 1000))
+  }
+
+  const matchElapsed = getMatchElapsedSeconds(nextMatch)
+  if (matchElapsed !== null) return matchElapsed
+
+  return normalizeElapsedSeconds(fallbackSeconds)
+}
+
 function removeCandidateFromPeerNotes(notes, row, col, num) {
   for (let currentCol = 0; currentCol < 9; currentCol += 1) {
     if (currentCol !== col) notes[row][currentCol].delete(num)
@@ -252,6 +265,8 @@ function PvpMatchPageContent({
   const moveProcessorInFlightRef = useRef(false)
   const opponentFinishedRef = useRef(false)
   const winnerModalShownRef = useRef(false)
+  const pvpRankingBeforeMatchRef = useRef(null)
+  const persistedPvpSessionKeysRef = useRef(new Set())
   const timerBaselineRef = useRef({
     syncedAtMs: Date.now(),
     elapsedSeconds: 0,
@@ -1157,6 +1172,7 @@ function PvpMatchPageContent({
 
   useEffect(() => {
     winnerModalShownRef.current = false
+    pvpRankingBeforeMatchRef.current = null
     setWinnerModalOpen(false)
     moveQueueRef.current = []
     if (moveQueueFlushTimerRef.current !== null) {
@@ -1169,6 +1185,80 @@ function PvpMatchPageContent({
     onPendingLockedCellsChange({})
     clearUndoHistory()
   }, [matchId, onPendingLockedCellsChange])
+
+  useEffect(() => {
+    if (!matchId || !c2AccessToken || match?.estado !== 'ACTIVE') return
+    if (pvpRankingBeforeMatchRef.current?.matchId === matchId) return
+
+    let cancelled = false
+    apiClient
+      .getMyPvpRanking(c2AccessToken)
+      .then((ranking) => {
+        if (cancelled) return
+        const elo = Number(ranking?.elo)
+        pvpRankingBeforeMatchRef.current = {
+          matchId,
+          elo: Number.isFinite(elo) ? elo : null,
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return
+        pvpRankingBeforeMatchRef.current = { matchId, elo: null }
+        console.warn('No se pudo capturar el ELO PvP previo al cierre:', error)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [c2AccessToken, match?.estado, matchId])
+
+  useEffect(() => {
+    if (!matchId || !match || match.estado !== 'FINISHED' || !c1AccessToken) return
+    if (!myGame?.playerId || !match.ganadorId) return
+    if (match.ganadorId !== myGame.playerId) return
+
+    const persistenceKey = `${matchId}:${myGame.playerId}:${match.estado}`
+    if (persistedPvpSessionKeysRef.current.has(persistenceKey)) return
+    persistedPvpSessionKeysRef.current.add(persistenceKey)
+
+    const puntaje = Number(myGame.score)
+    const tiempo = normalizePvpDurationSeconds(myGame, match, elapsedSecondsRef.current)
+    const seed = match.seed ?? undefined
+
+    async function persistPvpSession() {
+      let cambioElo = 0
+
+      try {
+        const rankingAfter = await apiClient.getMyPvpRanking(c2AccessToken || c1AccessToken)
+        const eloBefore =
+          pvpRankingBeforeMatchRef.current?.matchId === matchId
+            ? Number(pvpRankingBeforeMatchRef.current?.elo)
+            : Number.NaN
+        const eloAfter = Number(rankingAfter?.elo)
+        if (Number.isFinite(eloBefore) && Number.isFinite(eloAfter)) {
+          cambioElo = eloAfter - eloBefore
+        }
+      } catch (error) {
+        console.warn('No se pudo calcular el cambio de ELO PvP para SesionJuego:', error)
+      }
+
+      try {
+        await apiClient.createGameSession(c1AccessToken, {
+          juegoId: GAME_ID_PVP_SUDOKU,
+          puntaje: Number.isFinite(puntaje) ? puntaje : 0,
+          resultado: 'victoria',
+          cambioElo,
+          tiempo,
+          seed,
+        })
+        window.dispatchEvent(new Event('sudokuStatsUpdated'))
+      } catch (error) {
+        console.warn('No se pudo persistir la victoria PvP en SesionJuego:', error)
+      }
+    }
+
+    void persistPvpSession()
+  }, [c1AccessToken, c2AccessToken, match, matchId, myGame])
 
   useEffect(() => {
     if (!match || redirectScheduled) return
