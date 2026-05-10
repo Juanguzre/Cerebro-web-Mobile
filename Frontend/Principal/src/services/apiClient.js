@@ -590,6 +590,18 @@ export const apiClient = {
     })
   },
 
+  getBestSudokuTimesByDifficulty(accessToken, userId) {
+    const query = new URLSearchParams({
+      usuarioId: String(userId || '').trim(),
+    })
+
+    return request(`game-stats/best-times-by-difficulty?${query.toString()}`, {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    })
+  },
+
   getAchievements(accessToken) {
     return request('achievements', {
       method: 'GET',
