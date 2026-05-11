@@ -133,20 +133,49 @@ export class CerebroPvpSyncService {
     return accessToken;
   }
 
-  async syncMatchSnapshot(snapshot: CerebroPvpSyncMatchSnapshot) {
-    if (!this.isConfigured()) {
+  async syncMatchSnapshot(
+    snapshot: CerebroPvpSyncMatchSnapshot,
+    requesterAccessToken?: string | null,
+  ) {
+    const requesterToken = String(requesterAccessToken || '').trim();
+    const serviceAvailable = this.isConfigured();
+
+    if (!requesterToken && !serviceAvailable) {
       this.warnMissingConfigOnce();
       return { ok: false, skipped: true };
     }
 
-    try {
-      const accessToken = await this.getServiceAccessToken();
+    const syncWithToken = async (accessToken: string) => {
       const response = await firstValueFrom(
         this.http.post(`${this.contenedor1BaseUrl}/pvp-history/sync`, snapshot, {
           headers: { Authorization: `Bearer ${accessToken}` },
         }),
       );
       return response.data;
+    };
+
+    try {
+      if (serviceAvailable) {
+        try {
+          const accessToken = await this.getServiceAccessToken();
+          return await syncWithToken(accessToken);
+        } catch (error: any) {
+          if (!requesterToken) {
+            throw error;
+          }
+
+          this.logger.warn(
+            `No se pudo sincronizar match PvP ${snapshot.externalMatchId} con credenciales de servicio. Se intentara con el token del jugador.`,
+          );
+        }
+      }
+
+      if (requesterToken) {
+        return await syncWithToken(requesterToken);
+      }
+
+      this.warnMissingConfigOnce();
+      return { ok: false, skipped: true };
     } catch (error: any) {
       this.logger.warn(
         `No se pudo sincronizar match PvP ${snapshot.externalMatchId} hacia Cerebro: ${error?.response?.data?.message || error?.message || error}`,

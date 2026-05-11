@@ -34,6 +34,12 @@ function SignUpPage() {
       return 'Completa todos los campos del registro.'
     }
 
+    const universityDomains = ['@uninorte.edu.co', '@uninorte.co']
+    const lowerEmail = form.email.trim().toLowerCase()
+    if (universityDomains.some(domain => lowerEmail.endsWith(domain))) {
+      return 'No utilizar la cuenta institucional de la Universidad Del Norte'
+    }
+
     if (!passwordPolicy.test(form.password)) {
       return 'La contraseña debe tener mínimo 8 caracteres, mayúscula, número y símbolo.'
     }

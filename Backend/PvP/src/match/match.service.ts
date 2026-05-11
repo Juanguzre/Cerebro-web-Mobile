@@ -826,9 +826,11 @@ export class MatchService {
       forfeitedByUserId?: string | null;
       eloAfterByUserId?: Record<string, number | null>;
     },
+    requesterAccessToken?: string | null,
   ) {
     await this.cerebroPvpSyncService.syncMatchSnapshot(
       this.buildCerebroMatchSnapshot(state, options),
+      requesterAccessToken,
     );
   }
 
@@ -887,15 +889,19 @@ export class MatchService {
     const finalState = this.applyAuthoritativeCompletion(
       await this.rebuildState(matchId, token),
     );
-    await this.syncCerebroMatch(finalState, {
-      endedReason: 'completed',
-      eloAfterByUserId: eloResult
-        ? {
-            [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
-            [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
-          }
-        : undefined,
-    });
+    await this.syncCerebroMatch(
+      finalState,
+      {
+        endedReason: 'completed',
+        eloAfterByUserId: eloResult
+          ? {
+              [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
+              [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
+            }
+          : undefined,
+      },
+      token,
+    );
 
     return {
       state: finalState,
@@ -1245,7 +1251,7 @@ export class MatchService {
     this.rememberMatchOwnerToken(created._id!, usuarioId, token);
     this.rememberReservedJoinCode(inviteToken);
     const state = await this.rebuildState(created._id!, token);
-    await this.syncCerebroMatch(state);
+    await this.syncCerebroMatch(state, undefined, token);
     return this.stripSolution(state);
   }
 
@@ -1309,7 +1315,7 @@ export class MatchService {
         },
       )
 
-    await this.syncCerebroMatch(updated);
+    await this.syncCerebroMatch(updated, undefined, token);
     return this.stripSolution(updated);
   }
 
@@ -1664,14 +1670,18 @@ export class MatchService {
         token,
       );
       const finalState = await this.rebuildState(matchId, token);
-      await this.syncCerebroMatch(finalState, {
-        endedReason: 'forfeit',
-        forfeitedByUserId: usuarioId,
-        eloAfterByUserId: {
-          [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
-          [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
+      await this.syncCerebroMatch(
+        finalState,
+        {
+          endedReason: 'forfeit',
+          forfeitedByUserId: usuarioId,
+          eloAfterByUserId: {
+            [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
+            [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
+          },
         },
-      });
+        token,
+      );
 
       this.pvpEventsGateway.emit('player.forfeit', [state.jugador1Id, j2Id], {
         matchId,

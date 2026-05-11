@@ -257,6 +257,22 @@ export class AdminController {
     }
   }
 
+  @Get('torneos/:id/bracket')
+  @ApiOperation({ summary: 'Obtener bracket PvP de un torneo desde Contenedor1' })
+  @ApiParam({ name: 'id', type: String })
+  async getTorneoBracket(@Req() req: RobleRequest, @Param('id') id: string) {
+    try {
+      const data = await this.adminService.getTorneoBracket(req.accessToken, id);
+      return { source: 'contenedor1', data };
+    } catch (error) {
+      throw new BadGatewayException({
+        message: 'No fue posible consultar el bracket PvP del torneo solicitado.',
+        details: error instanceof Error ? error.message : String(error),
+        source: 'contenedor-admin',
+      });
+    }
+  }
+
   @Get('torneos/:id/sesiones/diagnostico')
   @ApiOperation({ summary: 'Auditar sesiones y resultados de un torneo desde Contenedor1' })
   @ApiParam({ name: 'id', type: String })

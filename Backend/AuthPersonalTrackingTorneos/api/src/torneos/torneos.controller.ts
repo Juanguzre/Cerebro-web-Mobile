@@ -20,6 +20,7 @@ import { UpdateTorneoDto } from './dto/update-torneo.dto';
 import { RobleAuthGuard } from 'src/common/guards/roble-auth.guard';
 import * as robleAuthGuard from 'src/common/guards/roble-auth.guard';
 import { FinishTorneoSessionDto } from './dto/finish-torneo-session.dto';
+import { AdvanceSerieBoardDto } from './dto/advance-serie-board.dto';
 import { PersonalTrackingBootstrapService } from 'src/personal-tracking/bootstrap/personal-tracking-bootstrap.service';
 
 @ApiTags('Torneos')
@@ -99,6 +100,11 @@ export class TorneosController {
     return this.service.obtenerRankingPublico(torneoId);
   }
 
+  @Get('public/:id/bracket')
+  async bracketPublico(@Param('id') torneoId: string) {
+    return this.service.obtenerBracketPvpPublico(torneoId);
+  }
+
   @Get()
   @ApiBearerAuth()
   @UseGuards(RobleAuthGuard)
@@ -108,6 +114,25 @@ export class TorneosController {
     const userRole = this.getUserRole(req);
 
     return this.service.listarTorneos(req.accessToken, usuarioId, userRole);
+  }
+
+  @Post('resolver-codigo')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async resolverPrivadoPorCodigo(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Body() dto: UnirseTorneoDto,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+    const userRole = this.getUserRole(req);
+
+    return this.service.resolverTorneoPrivadoPorCodigo(
+      req.accessToken,
+      dto.codigoAcceso ?? '',
+      usuarioId,
+      userRole,
+    );
   }
 
   @Get('usuarios/:usuarioId/resultados')
@@ -297,6 +322,27 @@ export class TorneosController {
     );
   }
 
+  @Post(':id/sesiones/:sessionId/serie/avanzar')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async avanzarTableroSerie(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Param('id') torneoId: string,
+    @Param('sessionId') sessionId: string,
+    @Body() dto: AdvanceSerieBoardDto,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+
+    return this.service.avanzarTableroSerieTorneo(
+      req.accessToken,
+      torneoId,
+      sessionId,
+      usuarioId,
+      dto,
+    );
+  }
+
   @Get(':id/participantes')
   @ApiBearerAuth()
   @UseGuards(RobleAuthGuard)
@@ -345,6 +391,43 @@ export class TorneosController {
     const usuarioId = this.getUserId(req);
     const userRole = this.getUserRole(req);
     return this.service.obtenerRanking(
+      req.accessToken,
+      torneoId,
+      usuarioId,
+      userRole,
+    );
+  }
+
+  @Get(':id/bracket')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async bracket(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Param('id') torneoId: string,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+    const userRole = this.getUserRole(req);
+    return this.service.obtenerBracketPvp(
+      req.accessToken,
+      torneoId,
+      usuarioId,
+      userRole,
+    );
+  }
+
+  @Post(':id/pvp/abrir-match')
+  @ApiBearerAuth()
+  @UseGuards(RobleAuthGuard)
+  async abrirCrucePvp(
+    @Req() req: robleAuthGuard.RobleRequest,
+    @Param('id') torneoId: string,
+  ) {
+    await this.ensureCurrentUserProfile(req);
+    const usuarioId = this.getUserId(req);
+    const userRole = this.getUserRole(req);
+
+    return this.service.abrirCrucePvpActual(
       req.accessToken,
       torneoId,
       usuarioId,

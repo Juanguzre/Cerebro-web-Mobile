@@ -421,6 +421,15 @@ export const apiClient = {
     })
   },
 
+  resolveTournamentByAccessCode(payload, accessToken) {
+    return request('torneos/resolver-codigo', {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    })
+  },
+
   getPublicTournament(tournamentId) {
     return request(`torneos/public/${tournamentId}`, {
       method: 'GET',
@@ -451,8 +460,31 @@ export const apiClient = {
     })
   },
 
+  getTournamentBracket(tournamentId, accessToken) {
+    return request(`torneos/${tournamentId}/bracket`, {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    })
+  },
+
+  openTournamentPvpMatch(tournamentId, accessToken) {
+    return request(`torneos/${tournamentId}/pvp/abrir-match`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+    })
+  },
+
   getPublicTournamentRanking(tournamentId) {
     return request(`torneos/public/${tournamentId}/ranking`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    })
+  },
+
+  getPublicTournamentBracket(tournamentId) {
+    return request(`torneos/public/${tournamentId}/bracket`, {
       method: 'GET',
       baseUrl: 'auth',
     })
@@ -505,6 +537,15 @@ export const apiClient = {
 
   finishTournamentSession(tournamentId, sessionId, payload, accessToken) {
     return request(`torneos/${tournamentId}/sesiones/${sessionId}/finalizar`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    })
+  },
+
+  advanceTournamentSeriesBoard(tournamentId, sessionId, payload, accessToken) {
+    return request(`torneos/${tournamentId}/sesiones/${sessionId}/serie/avanzar`, {
       method: 'POST',
       baseUrl: 'auth',
       token: accessToken,

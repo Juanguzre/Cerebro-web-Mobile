@@ -387,6 +387,13 @@ export function createAuthModule({
         return;
       }
 
+      const universityDomains = ["@uninorte.edu.co", "@uninorte.co"];
+      const lowerEmail = email.toLowerCase();
+      if (universityDomains.some(domain => lowerEmail.endsWith(domain))) {
+        setAuthMessage("No utilizar la cuenta institucional de la Universidad Del Norte", "error");
+        return;
+      }
+
       if (password.length < 8) {
         setAuthMessage("La contrasena debe tener al menos 8 caracteres.", "error");
         return;

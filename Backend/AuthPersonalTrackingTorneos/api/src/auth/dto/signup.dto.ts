@@ -5,15 +5,31 @@ import {
   IsString,
   Matches,
   MinLength,
+  Validate,
 } from 'class-validator';
+import { ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
+
+@ValidatorConstraint({ name: 'isNotUniversityEmail', async: false })
+export class IsNotUniversityEmailConstraint implements ValidatorConstraintInterface {
+  validate(email: string) {
+    const universityDomains = ['@uninorte.edu.co', '@uninorte.co'];
+    const lowerEmail = email.toLowerCase();
+    return !universityDomains.some(domain => lowerEmail.endsWith(domain));
+  }
+
+  defaultMessage() {
+    return 'No utilizar la cuenta institucional de la Universidad Del Norte';
+  }
+}
 
 export class SignupDto {
   @ApiProperty({
-    example: 'usuario@uninorte.edu.co',
-    description: 'Correo institucional',
+    example: 'usuario@ejemplo.com',
+    description: 'Correo del usuario',
   })
   @IsEmail({}, { message: 'El correo no es valido' })
   @IsNotEmpty({ message: 'El correo es obligatorio' })
+  @Validate(IsNotUniversityEmailConstraint)
   email!: string;
 
   @ApiProperty({

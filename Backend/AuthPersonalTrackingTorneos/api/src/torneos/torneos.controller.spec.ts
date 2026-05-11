@@ -10,6 +10,7 @@ describe('TorneosController', () => {
       | 'listarTorneos'
       | 'crearTorneo'
       | 'obtenerTorneoDetalle'
+      | 'resolverTorneoPrivadoPorCodigo'
       | 'listarTorneosPublicos'
       | 'obtenerTorneoDetallePublico'
       | 'unirseATorneo'
@@ -18,6 +19,7 @@ describe('TorneosController', () => {
       | 'diagnosticarSesionesTorneo'
       | 'obtenerRanking'
       | 'obtenerRankingPublico'
+      | 'abrirCrucePvpActual'
     >
   >;
   let bootstrapService: jest.Mocked<
@@ -29,6 +31,7 @@ describe('TorneosController', () => {
       listarTorneos: jest.fn(),
       crearTorneo: jest.fn(),
       obtenerTorneoDetalle: jest.fn(),
+      resolverTorneoPrivadoPorCodigo: jest.fn(),
       listarTorneosPublicos: jest.fn(),
       obtenerTorneoDetallePublico: jest.fn(),
       unirseATorneo: jest.fn(),
@@ -37,6 +40,7 @@ describe('TorneosController', () => {
       diagnosticarSesionesTorneo: jest.fn(),
       obtenerRanking: jest.fn(),
       obtenerRankingPublico: jest.fn(),
+      abrirCrucePvpActual: jest.fn(),
     };
 
     bootstrapService = {
@@ -164,6 +168,38 @@ describe('TorneosController', () => {
       'ABC123',
     );
     expect(result).toEqual({ ok: true });
+  });
+
+  it('resolves a private tournament by access code for authenticated users', async () => {
+    service.resolverTorneoPrivadoPorCodigo.mockResolvedValue({ _id: 'torneo-42' } as never);
+
+    const req = {
+      accessToken: 'token-code',
+      robleUser: {
+        sub: 'user-9',
+        role: 'player',
+        name: 'Carla',
+        email: 'carla@example.com',
+      },
+    } as never;
+
+    const result = await controller.resolverPrivadoPorCodigo(req, {
+      codigoAcceso: 'ABC123',
+    });
+
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-code',
+      'user-9',
+      'Carla',
+      'carla@example.com',
+    );
+    expect(service.resolverTorneoPrivadoPorCodigo).toHaveBeenCalledWith(
+      'token-code',
+      'ABC123',
+      'user-9',
+      'player',
+    );
+    expect(result).toEqual({ _id: 'torneo-42' });
   });
 
   it('delegates state transitions with the current user role', async () => {
@@ -296,6 +332,45 @@ describe('TorneosController', () => {
     expect(result).toEqual({
       torneoId: 'torneo-finalizado',
       resumen: { inscritos: 33, resultados: 11 },
+    });
+  });
+
+  it('delegates opening the current PvP match with current user context', async () => {
+    service.abrirCrucePvpActual.mockResolvedValue({
+      tournamentId: 'torneo-pvp',
+      pvpMatchId: 'match-22',
+      shouldAutoJoin: true,
+      matchPath: '/pvp/match-22?torneoId=torneo-pvp&difficultyKey=medio&join=1',
+    } as never);
+
+    const req = {
+      accessToken: 'token-pvp',
+      robleUser: {
+        sub: 'player-9',
+        role: 'player',
+        name: 'Nina',
+        email: 'nina@example.com',
+      },
+    } as never;
+
+    const result = await controller.abrirCrucePvp(req, 'torneo-pvp');
+
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-pvp',
+      'player-9',
+      'Nina',
+      'nina@example.com',
+    );
+    expect(service.abrirCrucePvpActual).toHaveBeenCalledWith(
+      'token-pvp',
+      'torneo-pvp',
+      'player-9',
+      'player',
+    );
+    expect(result).toMatchObject({
+      tournamentId: 'torneo-pvp',
+      pvpMatchId: 'match-22',
+      shouldAutoJoin: true,
     });
   });
 

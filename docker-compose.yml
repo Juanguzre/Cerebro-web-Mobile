@@ -24,6 +24,8 @@ services:
       dockerfile: Dockerfile
     env_file:
       - "./Backend/AuthPersonalTrackingTorneos/api/.env"
+    environment:
+      CONTENEDOR2_BASE_URL: "${CONTENEDOR2_BASE_URL:-http://backend-pvp:3001}"
     restart: unless-stopped
 
   backend-pvp:

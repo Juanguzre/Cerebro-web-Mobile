@@ -7,8 +7,8 @@ import { useTournamentSudokuGame } from '../hooks/useTournamentSudokuGame.js'
 import { useLiveHeartbeat } from '../hooks/useLiveHeartbeat.js'
 import {
   formatTournamentDate,
+  formatTournamentModeLabel,
   formatTournamentState,
-  formatTournamentType,
   getTournamentVisibilityLabel,
   summarizeTournamentConfig,
 } from '../lib/tournaments.js'
@@ -44,6 +44,15 @@ function TournamentSudokuPageContent() {
     currentBoardNumber,
     totalBoards,
     completedBoardCount,
+    accumulatedScore,
+    hasPendingNextBoard,
+    isSeriesV2,
+    seriesPrompt,
+    pendingRequestKind,
+    requestNextSeriesBoard,
+    startNextSeriesBoard,
+    skipCurrentSeriesBoard,
+    setSeriesPrompt,
     currentBoardSeed,
     loadTournamentSession,
     applyValue,
@@ -57,15 +66,16 @@ function TournamentSudokuPageContent() {
     accessToken,
   })
 
-  const configSummary = summarizeTournamentConfig(tournament?.configuracion)
+  const configSummary = summarizeTournamentConfig(tournament?.configuracion, tournament?.tipo)
   const timerCopy =
-    timeLimitSeconds === null
+    isSeriesV2 || timeLimitSeconds === null
       ? formatSudokuTime(elapsedSeconds)
       : formatSudokuTime(timeRemainingSeconds)
-  const timerLabel = timeLimitSeconds === null ? 'Tiempo oficial' : 'Tiempo restante'
+  const timerLabel = isSeriesV2 ? 'Tiempo del tablero' : timeLimitSeconds === null ? 'Tiempo oficial' : 'Tiempo restante'
   const closingError = Boolean(pageError) && submissionRequested && !completedOutcome
   const resolvedTotalBoards = totalBoards || Number(game?.boardCount || 1)
   const seriesProgressLabel = `${completedBoardCount}/${resolvedTotalBoards} tableros completados`
+  const continueButtonLabel = hasPendingNextBoard ? 'Continuar con el siguiente reto' : 'Mostrar siguiente reto'
 
   useLiveHeartbeat(
     {
@@ -123,8 +133,9 @@ function TournamentSudokuPageContent() {
           <p className="eyebrow">Modo torneo</p>
           <h1>{tournament?.nombre || 'Torneo Sudoku'}</h1>
           <p className="lead">
-            Juegas una serie oficial de Sudokus bajo un tiempo total compartido. Este resultado no
-            impacta single player ni PvP.
+            {isSeriesV2
+              ? 'Juegas una serie oficial con dificultad ascendente. Cada reto suma puntos por separado y decides si continúas con el siguiente.'
+              : 'Juegas una serie oficial de Sudokus bajo un tiempo total compartido. Cada tablero completado suma puntos como single player y conservas lo alcanzado si el tiempo se acaba.'}
           </p>
 
           <div className="tournament-badge-row">
@@ -132,7 +143,7 @@ function TournamentSudokuPageContent() {
               {formatTournamentState(tournament?.estado)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
-              {formatTournamentType(tournament?.tipo)}
+              {formatTournamentModeLabel(tournament)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
               {getTournamentVisibilityLabel(tournament)}
@@ -147,6 +158,7 @@ function TournamentSudokuPageContent() {
             ))}
             <span className="stat-chip">Juego: Sudoku</span>
             <span className="stat-chip">Serie: {seriesProgressLabel}</span>
+            {isSeriesV2 ? <span className="stat-chip">Puntaje acumulado: {accumulatedScore}</span> : null}
             <span className="stat-chip">
               Intento: {session?.intentoNumero || 1}/{game?.attemptLimit || 1}
             </span>
@@ -237,6 +249,18 @@ function TournamentSudokuPageContent() {
             noteDisabled={controlsDisabled}
             highlightDisabled={controlsDisabled}
           >
+            {isSeriesV2 && !closingError ? (
+              <div className="tournament-actions-stack tournament-play-actions">
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={hasPendingNextBoard ? startNextSeriesBoard : requestNextSeriesBoard}
+                  disabled={controlsDisabled}
+                >
+                  {continueButtonLabel}
+                </button>
+              </div>
+            ) : null}
             {closingError ? (
               <div className="tournament-actions-stack tournament-play-actions">
                 <button className="btn primary" type="button" onClick={finalizeGame}>
@@ -261,11 +285,56 @@ function TournamentSudokuPageContent() {
 
           <p className={`status${statusOk ? ' ok' : ''}`}>
             {submissionRequested && !isCompleted
-              ? 'Estamos cerrando tu serie con el backend oficial del torneo.'
+              ? pendingRequestKind === 'ADVANCE'
+                ? 'Estamos registrando el avance del reto actual.'
+                : 'Estamos cerrando tu serie con el backend oficial del torneo.'
               : status}
           </p>
         </div>
       </section>
+
+      {seriesPrompt && !completedOutcome ? (
+        <div className="sudoku-pause-overlay" role="dialog" aria-modal="true">
+          <div className="sudoku-pause-card sudoku-completion-card">
+            <h3 className="sudoku-pause-title">
+              {seriesPrompt.mode === 'CONTINUE_AFTER_COMPLETE' ? 'Reto completado' : 'Continuar al siguiente reto'}
+            </h3>
+            <p className="sudoku-pause-text">
+              {seriesPrompt.mode === 'CONTINUE_AFTER_COMPLETE'
+                ? `Tu reto actual ya fue registrado. ${seriesPrompt.nextBoardNumber ? `Deseas continuar con el reto ${seriesPrompt.nextBoardNumber}?` : 'Deseas continuar?'}` 
+                : 'Esta seguro que desea continuar con el siguiente reto? Porque se le pondra puntaje de 0 en el actual.'}
+            </p>
+            {seriesPrompt.mode === 'CONTINUE_AFTER_COMPLETE' ? (
+              <>
+                <p className="sudoku-pause-text">Puntaje del reto: {seriesPrompt.boardScore}</p>
+                <p className="sudoku-pause-text">Puntaje acumulado: {seriesPrompt.totalScore}</p>
+              </>
+            ) : null}
+            <div className="tournament-actions-stack tournament-play-actions">
+              <button
+                className="btn primary"
+                type="button"
+                onClick={
+                  seriesPrompt.mode === 'CONTINUE_AFTER_COMPLETE'
+                    ? startNextSeriesBoard
+                    : skipCurrentSeriesBoard
+                }
+                disabled={submissionRequested}
+              >
+                {seriesPrompt.mode === 'CONTINUE_AFTER_COMPLETE' ? 'Si, continuar' : 'Si, continuar y poner 0'}
+              </button>
+              <button
+                className="btn ghost"
+                type="button"
+                onClick={() => setSeriesPrompt(null)}
+                disabled={submissionRequested}
+              >
+                Seguir despues
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {completedOutcome ? (
         <div className="sudoku-pause-overlay" role="alertdialog" aria-modal="true">
@@ -275,7 +344,7 @@ function TournamentSudokuPageContent() {
             </h3>
             <p className="sudoku-pause-text">
               {completedOutcome.outcome === 'EXPIRADA'
-                ? 'Tu serie se cerro por limite de tiempo.'
+                ? `Tu serie se cerro por limite de tiempo. Puntaje oficial: ${completedOutcome.score}`
                 : `Puntaje oficial: ${completedOutcome.score}`}
             </p>
             <p className="sudoku-pause-text">

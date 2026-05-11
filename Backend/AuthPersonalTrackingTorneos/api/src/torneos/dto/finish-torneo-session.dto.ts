@@ -55,4 +55,26 @@ export class FinishTorneoSessionDto {
   @IsInt()
   @Min(0)
   hintsUsed?: number;
+
+  @ApiProperty({
+    example: [85, 91, 120],
+    required: false,
+    description:
+      'Tiempo consumido por cada tablero completado de la serie, en segundos y en el mismo orden recibido al iniciar la sesion.',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  boardElapsedSeconds?: number[];
+
+  @ApiProperty({
+    example: [1, 0, 2],
+    required: false,
+    description:
+      'Errores cometidos por cada tablero completado de la serie, en el mismo orden recibido al iniciar la sesion.',
+    type: [Number],
+  })
+  @IsOptional()
+  @IsArray()
+  boardErrorCounts?: number[];
 }
