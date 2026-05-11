@@ -18,7 +18,11 @@ export const profileModeLabels: Record<ProfileModeKey, string> = {
   pvp: 'PvP',
 };
 
-export const profileModeOrder: ProfileModeKey[] = ['sudoku', 'torneos', 'pvp'];
+export const profileModeOrder: ProfileModeKey[] = [
+  'sudoku',
+  'torneos',
+  // 'pvp',
+];
 
 export type { ProfileModeKey };
 
