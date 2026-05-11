@@ -42,6 +42,13 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="pvp"
         options={{
+          href: null,
+        }}
+      />
+      {/*
+      <Tabs.Screen
+        name="pvp"
+        options={{
           title: 'PvP',
           headerShown: true,
           headerTransparent: true,
@@ -63,6 +70,7 @@ export default function TabsLayout() {
           ),
         }}
       />
+      */}
       <Tabs.Screen
         name="profile"
         options={{
