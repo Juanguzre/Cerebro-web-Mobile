@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 
-import { AuthProvider } from '@/context';
 import { ThemeMode, ThemeModeContext, darkTheme, lightTheme } from '@/constants/theme';
+import { AuthProvider } from '@/context/AuthContext';
 import { rootStackScreens } from '@/routes';
 
 export default function RootLayout() {

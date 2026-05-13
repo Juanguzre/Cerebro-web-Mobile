@@ -8,8 +8,14 @@
     "scheme": "cerebrosapp",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "version": "1.0.0",
+    "android": {
+      "versionCode": 1 // Increment this for each release on the Play Store
+    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.uninorte.cerebro",
+      "buildNumber": "1"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +24,8 @@
         "monochromeImage": "./assets/app_icon.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.uninorte.cerebro"
     },
     "web": {
       "output": "static",
