@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { UpdateTorneoEstadoDto } from './dto/update-torneo-estado.dto';
 import { CreateTorneoDto } from './dto/create-torneo.dto';
 
@@ -33,6 +33,16 @@ type TorneoRankingRecord = {
   puntaje?: number;
   tiempo?: number | string | null;
   fechaRegistro?: string;
+};
+
+type TorneoSessionAuditResponse = {
+  torneoId?: string;
+  generadoEn?: string;
+  errores?: Record<string, unknown>;
+  resumen?: Record<string, unknown>;
+  participantes?: unknown[];
+  sesionesHuerfanas?: unknown[];
+  resultadosHuerfanos?: unknown[];
 };
 
 type RankingRecord = {
@@ -160,6 +170,12 @@ export class AdminService {
     maestro: 'Profesional',
   };
   private readonly tournamentTypeSerie = 'SERIE';
+  private readonly tournamentTypePvp = 'PVP';
+  private readonly defaultPvpBracketMode = 'ELIMINACION_SIMPLE';
+  private readonly defaultPvpBracketSize = 8;
+  private readonly allowedPvpBracketSizes = [4, 8, 16];
+  private readonly allowedSerieBoardCounts = [1, 6, 12, 18];
+  private readonly defaultLegacySerieDurationMinutes = 15;
 
   private isPlainObject(value: unknown): value is Record<string, unknown> {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -183,22 +199,103 @@ export class AdminService {
     return match || 'Intermedio';
   }
 
+  private normalizeTournamentType(value: unknown, strict = false) {
+    const normalized = this.normalizeText(value).toUpperCase();
+    if (!normalized) return this.tournamentTypeSerie;
+    if (
+      normalized === this.tournamentTypeSerie ||
+      normalized === this.tournamentTypePvp
+    ) {
+      return normalized;
+    }
+    if (strict) {
+      throw new BadRequestException('El tipo de torneo debe ser SERIE o PVP.');
+    }
+    return this.tournamentTypeSerie;
+  }
+
+  private resolvePvpDifficultyKey(value: unknown) {
+    const raw = this.normalizeText(value);
+    if (!raw) return undefined;
+
+    const directKey = raw.toLowerCase();
+    if (this.pvpDifficultyLabelsByKey[directKey]) {
+      return directKey;
+    }
+
+    const byLabel = Object.entries(this.pvpDifficultyLabelsByKey).find(
+      ([, label]) => label.toLowerCase() === raw.toLowerCase(),
+    );
+    return byLabel?.[0];
+  }
+
+  private resolvePvpBracketSize(value: unknown) {
+    const parsed = this.resolvePositiveInteger(value);
+    if (!parsed) return undefined;
+    return this.allowedPvpBracketSizes.includes(parsed) ? parsed : undefined;
+  }
+
+  private resolveSerieBoardCount(value: unknown, allowLegacy = false) {
+    const parsed = this.resolvePositiveInteger(value);
+    if (!parsed) return undefined;
+    if (allowLegacy) return parsed;
+    return this.allowedSerieBoardCounts.includes(parsed) ? parsed : undefined;
+  }
+
   private normalizeTournamentRecurrence(value: unknown) {
     const normalized = this.normalizeText(value).toUpperCase();
     const allowed = ['NINGUNA', 'DIARIA', 'SEMANAL', 'MENSUAL'];
     return allowed.includes(normalized) ? normalized : 'NINGUNA';
   }
 
-  private sanitizeTournamentConfig(value: unknown): Record<string, unknown> {
+  private sanitizeTournamentConfig(
+    value: unknown,
+    tournamentType: string,
+  ): Record<string, unknown> {
     const config = this.isPlainObject(value) ? value : {};
+
+    if (tournamentType === this.tournamentTypePvp) {
+      return {
+        bracketMode: this.defaultPvpBracketMode,
+        bracketSize:
+          this.resolvePvpBracketSize(
+            config.bracketSize ?? config.maxParticipantes ?? config.cupos,
+          ) ?? this.defaultPvpBracketSize,
+        difficultyKey:
+          this.resolvePvpDifficultyKey(
+            config.difficultyKey ?? config.dificultad,
+          ) ?? 'medio',
+        esOficial: config.esOficial === true,
+      };
+    }
+
+    const requestedSerieVersion = Number(config.serieVersion);
+    const isLegacySerie =
+      requestedSerieVersion === 1 ||
+      Object.prototype.hasOwnProperty.call(config, 'duracionMaximaMin');
+    const numeroTableros =
+      this.resolveSerieBoardCount(
+        config.numeroTableros ?? config.cantidadTableros ?? config.tableros,
+        isLegacySerie,
+      ) ?? 6;
+    const dificultad = this.resolveTournamentDifficulty(config.dificultad);
+
+    if (isLegacySerie) {
+      return {
+        serieVersion: 1,
+        duracionMaximaMin:
+          this.resolvePositiveInteger(config.duracionMaximaMin) ??
+          this.defaultLegacySerieDurationMinutes,
+        dificultad,
+        numeroTableros,
+        esOficial: config.esOficial === true,
+      };
+    }
+
     return {
-      duracionMaximaMin:
-        this.resolvePositiveInteger(config.duracionMaximaMin) ?? 20,
-      dificultad: this.resolveTournamentDifficulty(config.dificultad),
-      numeroTableros:
-        this.resolvePositiveInteger(
-          config.numeroTableros ?? config.cantidadTableros ?? config.tableros,
-        ) ?? 3,
+      serieVersion: 2,
+      ...(numeroTableros === 1 ? { dificultad } : {}),
+      numeroTableros,
       esOficial: config.esOficial === true,
     };
   }
@@ -208,12 +305,16 @@ export class AdminService {
     options: { forceOfficial?: boolean } = {},
   ): Record<string, unknown> {
     const source = this.isPlainObject(value) ? value : {};
-    const config = this.sanitizeTournamentConfig(source.configuracion);
+    const tournamentType = this.normalizeTournamentType(source.tipo, true);
+    const config = this.sanitizeTournamentConfig(
+      source.configuracion,
+      tournamentType,
+    );
     if (options.forceOfficial) {
       config.esOficial = true;
     }
     const payload: Record<string, unknown> = {
-      tipo: this.tournamentTypeSerie,
+      tipo: tournamentType,
       recurrencia: this.normalizeTournamentRecurrence(source.recurrencia),
       configuracion: config,
     };
@@ -585,6 +686,42 @@ export class AdminService {
       return payloadRecord.data as TorneoRankingRecord[];
     }
     return [] as TorneoRankingRecord[];
+  }
+
+  async getTorneoBracket(accessToken: string, torneoId: string) {
+    return this.requestContenedor1(
+      `torneos/${torneoId}/bracket`,
+      'GET',
+      undefined,
+      { accessToken },
+    );
+  }
+
+  async getTorneoSesionesDiagnostico(accessToken: string, torneoId: string) {
+    const payload = await this.requestContenedor1(
+      `torneos/${torneoId}/sesiones/diagnostico`,
+      'GET',
+      undefined,
+      { accessToken },
+    );
+    const payloadRecord = payload as { data?: unknown } | null;
+    if (
+      payloadRecord?.data &&
+      typeof payloadRecord.data === 'object' &&
+      !Array.isArray(payloadRecord.data)
+    ) {
+      return payloadRecord.data as TorneoSessionAuditResponse;
+    }
+    if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+      return payload as TorneoSessionAuditResponse;
+    }
+    return {
+      torneoId,
+      resumen: {},
+      participantes: [],
+      sesionesHuerfanas: [],
+      resultadosHuerfanos: [],
+    } as TorneoSessionAuditResponse;
   }
 
   async updateTorneo(

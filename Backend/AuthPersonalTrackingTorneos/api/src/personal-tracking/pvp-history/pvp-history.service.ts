@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { RobleService } from '../../roble/roble.service';
+import { TorneosService } from '../../torneos/torneos.service';
 import {
   SyncPvpHistoryDto,
   SyncPvpHistoryPlayerDto,
@@ -46,7 +47,10 @@ export class PvpHistoryService {
   private readonly matchesTable = 'pvp_matches';
   private readonly playersTable = 'pvp_match_players';
 
-  constructor(private readonly robleService: RobleService) {}
+  constructor(
+    private readonly robleService: RobleService,
+    private readonly torneosService: TorneosService,
+  ) {}
 
   private normalizeOptionalString(value: unknown): string | null {
     if (value === undefined || value === null) return null;
@@ -225,6 +229,22 @@ export class PvpHistoryService {
           identity.idColumn,
           identity.idValue,
           playerPayload,
+        );
+      }
+
+      if (
+        dto.mode === 'torneo' &&
+        dto.torneoId &&
+        (dto.status === 'FINISHED' || dto.status === 'FORFEIT')
+      ) {
+        await this.torneosService.sincronizarResultadoBracketPvpDesdeMatch(
+          accessToken,
+          {
+            externalMatchId: dto.externalMatchId,
+            torneoId: dto.torneoId,
+            status: dto.status,
+            winnerUserId: dto.winnerUserId,
+          },
         );
       }
 

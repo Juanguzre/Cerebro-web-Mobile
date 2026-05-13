@@ -4,7 +4,48 @@ export type SudokuDifficultyDefinition = {
   holes: number;
 };
 
+export type SudokuSeriesBoardDefinition = {
+  index: number;
+  seed: string;
+  difficultyKey: string;
+  difficultyLabel: string;
+  holes: number;
+};
+
+export type SudokuSeriesBoardProgressState = {
+  index: number;
+  seed: string;
+  difficultyKey: string;
+  difficultyLabel: string;
+  holes: number;
+  status: 'PENDIENTE' | 'EN_CURSO' | 'COMPLETADO' | 'OMITIDO' | 'VENCIDO';
+  startedAt: string | null;
+  deadlineAt: string | null;
+  completedAt: string | null;
+  elapsedSeconds: number;
+  score: number;
+  errorCount: number;
+  hintsUsed: number;
+};
+
+export type SudokuSeriesProgressState = {
+  version: 2;
+  currentBoardIndex: number;
+  totalBoards: number;
+  accumulatedScore: number;
+  boardTimeoutSeconds: number;
+  boards: SudokuSeriesBoardProgressState[];
+};
+
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const ascendingDifficultyKeys = [
+  'muy-facil',
+  'facil',
+  'medio',
+  'dificil',
+  'experto',
+  'maestro',
+] as const;
 
 const difficultyDefinitions: SudokuDifficultyDefinition[] = [
   { key: 'muy-facil', label: 'Principiante', holes: 20 },
@@ -194,6 +235,33 @@ export function resolveSudokuTournamentSeed(
   return String(hashStringToSeed(source));
 }
 
+export function buildSudokuSeriesPlan(args: {
+  boardCount: number;
+  seriesSeed: string;
+  selectedDifficulty?: unknown;
+}): SudokuSeriesBoardDefinition[] {
+  const safeBoardCount = Math.max(1, Math.trunc(Number(args.boardCount) || 1));
+  const difficulties: SudokuDifficultyDefinition[] =
+    safeBoardCount === 1
+      ? [resolveSudokuTournamentDifficulty(args.selectedDifficulty)]
+      : Array.from({ length: safeBoardCount }, (_, index) => {
+          const key =
+            ascendingDifficultyKeys[index % ascendingDifficultyKeys.length];
+          return resolveSudokuTournamentDifficulty(key);
+        });
+
+  return difficulties.map((difficulty, index) => ({
+    index: index + 1,
+    seed: resolveSudokuTournamentSeed(
+      undefined,
+      `${String(args.seriesSeed || 'serie')}:${index + 1}`,
+    ),
+    difficultyKey: difficulty.key,
+    difficultyLabel: difficulty.label,
+    holes: difficulty.holes,
+  }));
+}
+
 export function createSeededRandom(seed: string | number): () => number {
   let state = (Number(seed) || 1) >>> 0;
 
@@ -251,6 +319,44 @@ export function createSudokuPuzzle(
   return puzzle;
 }
 
+export function createSudokuSeriesProgress(args: {
+  boards: SudokuSeriesBoardDefinition[];
+  startedAt: string;
+  boardTimeoutSeconds: number;
+}): SudokuSeriesProgressState {
+  const safeTimeoutSeconds = Math.max(
+    1,
+    Math.trunc(Number(args.boardTimeoutSeconds) || 0),
+  );
+  const startTimestamp = new Date(String(args.startedAt || '')).getTime();
+  const deadlineAt = Number.isFinite(startTimestamp)
+    ? new Date(startTimestamp + safeTimeoutSeconds * 1000).toISOString()
+    : null;
+
+  return {
+    version: 2,
+    currentBoardIndex: 0,
+    totalBoards: args.boards.length,
+    accumulatedScore: 0,
+    boardTimeoutSeconds: safeTimeoutSeconds,
+    boards: args.boards.map((board, index) => ({
+      index: board.index || index + 1,
+      seed: board.seed,
+      difficultyKey: board.difficultyKey,
+      difficultyLabel: board.difficultyLabel,
+      holes: board.holes,
+      status: index === 0 ? 'EN_CURSO' : 'PENDIENTE',
+      startedAt: index === 0 ? args.startedAt : null,
+      deadlineAt: index === 0 ? deadlineAt : null,
+      completedAt: null,
+      elapsedSeconds: 0,
+      score: 0,
+      errorCount: 0,
+      hintsUsed: 0,
+    })),
+  };
+}
+
 export function validateSudokuBoardShape(value: unknown): number[][] | null {
   if (!Array.isArray(value) || value.length !== 9) {
     return null;
@@ -305,6 +411,94 @@ export function countEditableCells(puzzle: number[][]): number {
   }
 
   return editable;
+}
+
+export function getSudokuTournamentDifficultyBonus(
+  difficulty: SudokuDifficultyDefinition,
+): number {
+  return difficultyBonusByLabel[normalizeDifficulty(difficulty.label)] ?? 0;
+}
+
+export function countSolvedEditableCells(
+  puzzle: number[][],
+  board: number[][],
+  solution: number[][],
+): number {
+  let solved = 0;
+
+  for (let row = 0; row < 9; row += 1) {
+    for (let col = 0; col < 9; col += 1) {
+      if (puzzle[row][col] === 0 && board[row][col] === solution[row][col]) {
+        solved += 1;
+      }
+    }
+  }
+
+  return solved;
+}
+
+export function calculateSudokuBoardScoreFromProgress(args: {
+  solvedEditableCells: number;
+  elapsedSeconds: number;
+  errorCount: number;
+  hintsUsed: number;
+  difficulty: SudokuDifficultyDefinition;
+}): number {
+  const pointsPerCorrectMove = 100;
+  const timePenaltyPerSecond = 2;
+  const errorPenalty = 50;
+  const hintPenalty = 100;
+  const safeSolvedEditableCells = Math.max(
+    0,
+    Math.trunc(Number(args.solvedEditableCells) || 0),
+  );
+  const safeElapsedSeconds = Math.max(
+    0,
+    Math.trunc(Number(args.elapsedSeconds) || 0),
+  );
+  const safeErrorCount = Math.max(0, Math.trunc(Number(args.errorCount) || 0));
+  const safeHintsUsed = Math.max(0, Math.trunc(Number(args.hintsUsed) || 0));
+
+  const earnedPoints =
+    safeSolvedEditableCells * pointsPerCorrectMove +
+    getSudokuTournamentDifficultyBonus(args.difficulty);
+  const penalty =
+    safeElapsedSeconds * timePenaltyPerSecond +
+    safeErrorCount * errorPenalty +
+    safeHintsUsed * hintPenalty;
+
+  return Math.max(0, earnedPoints - penalty);
+}
+
+export function calculateSudokuBoardScore(args: {
+  puzzle: number[][];
+  board: number[][];
+  solution: number[][];
+  elapsedSeconds: number;
+  errorCount: number;
+  hintsUsed: number;
+  difficulty: SudokuDifficultyDefinition;
+}): number {
+  return calculateSudokuBoardScoreFromProgress({
+    solvedEditableCells: countSolvedEditableCells(
+      args.puzzle,
+      args.board,
+      args.solution,
+    ),
+    elapsedSeconds: args.elapsedSeconds,
+    errorCount: args.errorCount,
+    hintsUsed: args.hintsUsed,
+    difficulty: args.difficulty,
+  });
+}
+
+export function calculateSudokuSeriesAggregateScore(
+  boardScores: Array<number | null | undefined>,
+): number {
+  return boardScores.reduce<number>((total, score) => {
+    const safeScore = Math.max(0, Math.trunc(Number(score) || 0));
+    return total + safeScore;
+  }, 0);
 }
 
 export function calculateSudokuTournamentScore(args: {

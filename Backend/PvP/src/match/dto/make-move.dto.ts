@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, Min, Max } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class MakeMoveDto {
@@ -23,4 +23,17 @@ export class MakeMoveDto {
   @ApiProperty({ example: true, description: 'Resultado de validacion calculado por el cliente' })
   @IsBoolean()
   esCorrecta: boolean;
+
+  @ApiProperty({
+    required: false,
+    type: [Number],
+    example: [1, 2, 3, 4, 5, 6],
+    description: 'Secuencia de intentos rapidos sobre la misma celda; el valor final debe coincidir con "value".',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(9, { each: true })
+  attemptValues?: number[];
 }

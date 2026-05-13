@@ -400,22 +400,34 @@ function ProfilePage() {
                   </div>
 
                   <dl className="profile-history-meta">
-                    <div>
-                      <dt>Creador</dt>
-                      <dd>{getTournamentOwnerLabel(tournament, user)}</dd>
-                    </div>
-                    <div>
-                      <dt>Puntaje</dt>
-                      <dd>{tournament?.miPuntaje ?? 'Sin registro'}</dd>
-                    </div>
-                    <div>
-                      <dt>Tiempo</dt>
-                      <dd>{formatElapsedSeconds(tournament?.miTiempo)}</dd>
-                    </div>
-                    <div>
-                      <dt>Puesto</dt>
-                      <dd>{tournament?.miPosicion ? `#${tournament.miPosicion}` : 'Sin puesto'}</dd>
-                    </div>
+                    {(() => {
+                      const isPvpTournament = String(tournament?.tipo || '').trim().toUpperCase() === 'PVP'
+
+                      return (
+                        <>
+                          <div>
+                            <dt>Creador</dt>
+                            <dd>{getTournamentOwnerLabel(tournament, user)}</dd>
+                          </div>
+                          <div>
+                            <dt>{isPvpTournament ? 'Victorias' : 'Puntaje'}</dt>
+                            <dd>{tournament?.miPuntaje ?? 'Sin registro'}</dd>
+                          </div>
+                          <div>
+                            <dt>{isPvpTournament ? 'Resultado' : 'Tiempo'}</dt>
+                            <dd>
+                              {isPvpTournament
+                                ? tournament?.miResultadoPvp || 'Sin registro'
+                                : formatElapsedSeconds(tournament?.miTiempo)}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Puesto</dt>
+                            <dd>{tournament?.miPosicion ? `#${tournament.miPosicion}` : 'Sin puesto'}</dd>
+                          </div>
+                        </>
+                      )
+                    })()}
                   </dl>
 
                   <div className="profile-history-actions">

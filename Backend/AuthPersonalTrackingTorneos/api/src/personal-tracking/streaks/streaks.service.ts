@@ -16,10 +16,7 @@ export class StreaksService {
   // ================================
   // AUMENTAR RACHA
   // ================================
-  async increaseStreak(usuarioId: string, accessToken: string) {
-    const perfil = await this.getProfile(usuarioId, accessToken);
-    const rachaActual = Number(perfil.rachaActual ?? 0);
-    const latestSessions = await this.getLatestSessions(usuarioId, accessToken, 2);
+  async increaseStreak(usuarioId: string, accessToken: string) {    const perfil = await this.getProfile(usuarioId, accessToken);    const rachaActual = Number(perfil.rachaActual ?? 0);    const latestSessions = await this.getLatestSessions(usuarioId, accessToken, 2);
     const currentSession = latestSessions[0] ?? null;
     const previousSession = latestSessions[1] ?? null;
     const currentSessionDay = this.getSessionDayKey(currentSession?.jugadoEn);
@@ -59,7 +56,6 @@ export class StreaksService {
     }
 
     const nuevaRacha: number = rachaActual + 1;
-
     const nuevaRachaMaxima: number =
       nuevaRacha > perfil.rachaMaxima ? nuevaRacha : perfil.rachaMaxima;
 
@@ -187,7 +183,8 @@ export class StreaksService {
       'Perfil',
       { usuarioId },
     );
-
+    
+    this.logger.log(`[RAW PERFILES] ${JSON.stringify(perfiles)}`);
     if (!perfiles.length) {
       throw new HttpException('Perfil no encontrado', HttpStatus.NOT_FOUND);
     }

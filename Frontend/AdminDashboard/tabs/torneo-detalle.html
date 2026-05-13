@@ -40,8 +40,9 @@
           </label>
           <label>
             Tipo
-            <select id="tipo" disabled>
+            <select id="tipo">
               <option value="SERIE">SERIE</option>
+              <option value="PVP">PVP</option>
             </select>
           </label>
           <label>
@@ -57,6 +58,7 @@
             <div class="code-row">
               <input id="codigoAcceso" type="text" readonly />
               <button id="copyCodigoBtn" type="button" class="secondary-btn">Copiar</button>
+              <button id="copyInviteBtn" type="button" class="secondary-btn">Copiar invitacion</button>
             </div>
             <p id="codigoAccesoHint" class="helper-text"></p>
           </div>
@@ -87,13 +89,16 @@
           </label>
           <section class="full config-builder">
             <h4>Reglas del torneo</h4>
-            <p class="helper-text">
-              Usa las mismas reglas del front principal: duracion maxima, dificultad y numero de tableros.
+            <p id="configHelpText" class="helper-text">
+              Usa las mismas reglas del front principal para series ascendentes.
             </p>
-            <div class="config-grid">
+            <div id="serieConfigFields" class="config-grid">
               <label>
-                Duracion maxima (min)
-                <input id="cfgDuracionMaximaMin" type="number" min="1" step="1" />
+                Modo de serie
+                <select id="cfgSerieVersion">
+                  <option value="2">Serie de retos con dificultad ascendente</option>
+                  <option value="1">Serie por tiempo</option>
+                </select>
               </label>
               <label>
                 Dificultad
@@ -106,9 +111,49 @@
                   <option value="Profesional">Profesional</option>
                 </select>
               </label>
-              <label>
+              <label id="cfgNumeroTablerosField">
                 Numero de tableros
-                <input id="cfgNumeroTableros" type="number" min="1" step="1" />
+                <select id="cfgNumeroTableros">
+                  <option value="1">1 tablero</option>
+                  <option value="6">6 tableros</option>
+                  <option value="12">12 tableros</option>
+                  <option value="18">18 tableros</option>
+                </select>
+              </label>
+              <label id="cfgNumeroTablerosLegacyField" style="display: none">
+                Numero de tableros
+                <input id="cfgNumeroTablerosLegacy" type="number" min="1" step="1" />
+              </label>
+              <label id="cfgDuracionMaximaMinField" style="display: none">
+                Tiempo maximo (min)
+                <input id="cfgDuracionMaximaMin" type="number" min="1" step="1" />
+              </label>
+            </div>
+            <div id="pvpConfigFields" class="config-grid" style="display: none">
+              <label>
+                Formato de llave
+                <select id="cfgBracketMode">
+                  <option value="ELIMINACION_SIMPLE">ELIMINACION_SIMPLE</option>
+                </select>
+              </label>
+              <label>
+                Cupos del bracket
+                <select id="cfgBracketSize">
+                  <option value="4">4 jugadores</option>
+                  <option value="8">8 jugadores</option>
+                  <option value="16">16 jugadores</option>
+                </select>
+              </label>
+              <label>
+                Dificultad PvP
+                <select id="cfgDifficultyKey">
+                  <option value="muy-facil">Principiante</option>
+                  <option value="facil">Iniciado</option>
+                  <option value="medio">Intermedio</option>
+                  <option value="dificil">Avanzado</option>
+                  <option value="experto">Experto</option>
+                  <option value="maestro">Profesional</option>
+                </select>
               </label>
             </div>
           </section>
@@ -162,7 +207,7 @@
         <div class="history-head">
           <div>
             <h3>Ranking</h3>
-            <p class="helper-text">Revisa posiciones, puntajes y tiempos registrados en el torneo.</p>
+            <p class="helper-text">Revisa posiciones y tiempos registrados en el torneo.</p>
           </div>
           <span id="rankingCount" class="history-chip">0</span>
         </div>
@@ -172,18 +217,58 @@
               <tr>
                 <th>#</th>
                 <th>Usuario</th>
-                <th>Puntaje</th>
                 <th>Tiempo</th>
                 <th>Registro</th>
               </tr>
             </thead>
             <tbody id="rankingBody">
               <tr>
-                <td colspan="5">Cargando ranking...</td>
+                <td colspan="4">Cargando ranking...</td>
               </tr>
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section class="card" id="sesionesDiagnosticoSection">
+        <div class="history-head">
+          <div>
+            <h3>Diagnostico de sesiones</h3>
+            <p class="helper-text">Cruza inscritos, sesiones iniciadas/finalizadas y resultados oficiales.</p>
+          </div>
+          <span id="sesionesDiagnosticoCount" class="history-chip">0</span>
+        </div>
+        <div id="sesionesDiagnosticoSummary" class="diagnostic-summary"></div>
+        <div class="history-table-wrap">
+          <table class="history-table diagnostic-table">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Diagnostico</th>
+                <th>Sesiones</th>
+                <th>Resultado</th>
+                <th>Ultima actividad</th>
+              </tr>
+            </thead>
+            <tbody id="sesionesDiagnosticoBody">
+              <tr>
+                <td colspan="5">Cargando diagnostico...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="bracketSection" style="display: none">
+        <div class="history-head">
+          <div>
+            <h3>Bracket PvP</h3>
+            <p class="helper-text">Revisa la llave generada para el torneo PvP.</p>
+          </div>
+          <span id="bracketCount" class="history-chip">0</span>
+        </div>
+        <div id="bracketMeta" class="helper-text"></div>
+        <div id="bracketBody" class="bracket-admin-list"></div>
       </section>
     </main>
 

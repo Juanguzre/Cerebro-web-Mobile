@@ -136,7 +136,7 @@ input, textarea, select {
 
 .code-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: 0.5rem;
 }
 
@@ -318,12 +318,206 @@ button {
   font-size: 0.92rem;
 }
 
+.bracket-admin-list,
+.bracket-admin-round,
+.bracket-admin-match {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.bracket-admin-list {
+  margin-top: 0.8rem;
+}
+
+.bracket-admin-round {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0.85rem;
+  background: #f8fbff;
+}
+
+.bracket-admin-round-head,
+.bracket-admin-match-head,
+.bracket-admin-player-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.bracket-admin-round-head span,
+.bracket-admin-match-head span,
+.bracket-admin-vs {
+  color: var(--muted);
+}
+
+.bracket-admin-match-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.bracket-admin-match {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.75rem;
+  background: #fff;
+}
+
+.bracket-admin-match--finished {
+  background: #f7fbff;
+}
+
+.bracket-admin-player-row {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.bracket-admin-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  margin: 0.8rem 0 0.95rem;
+}
+
+.bracket-admin-summary-card {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0.85rem;
+  background: #f8fbff;
+}
+
+.bracket-admin-summary-card span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bracket-admin-summary-card strong {
+  font-size: 1.05rem;
+  color: #0f2f57;
+}
+
+.bracket-admin-summary-card p,
+.bracket-admin-winner,
+.bracket-admin-meta {
+  margin: 0;
+  color: var(--muted);
+}
+
+.bracket-admin-summary-card--champion {
+  background:
+    radial-gradient(circle at top right, rgba(217, 133, 55, 0.18), transparent 42%),
+    #fff9ef;
+  border-color: rgba(217, 133, 55, 0.45);
+}
+
+.bracket-admin-status {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.22rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.bracket-admin-status--ok {
+  background: #e8fbf3;
+  color: #075c41;
+}
+
+.bracket-admin-status--warning {
+  background: #fff8e7;
+  color: #735314;
+}
+
+.bracket-admin-status--outline {
+  background: #eef5ff;
+  color: #0f2f57;
+}
+
 .history-table td {
   color: var(--text);
 }
 
 .history-empty {
   color: var(--muted);
+}
+
+.diagnostic-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.9rem;
+}
+
+.diagnostic-stat {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.7rem;
+  background: #f8fbff;
+}
+
+.diagnostic-stat span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.diagnostic-stat strong {
+  display: block;
+  margin-top: 0.15rem;
+  color: #0f2f57;
+  font-size: 1.25rem;
+}
+
+.diagnostic-table {
+  min-width: 860px;
+}
+
+.diagnostic-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.28rem 0.55rem;
+  background: #eef5ff;
+  border: 1px solid #cdd9ee;
+  color: #0f2f57;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.diagnostic-badge--ok {
+  background: #e8fbf3;
+  border-color: #b8efd8;
+  color: #075c41;
+}
+
+.diagnostic-badge--warn {
+  background: #fff8e7;
+  border-color: #f2dda0;
+  color: #735314;
+}
+
+.diagnostic-badge--danger {
+  background: #fff0f0;
+  border-color: #f1c2c2;
+  color: #8a1d1d;
+}
+
+.diagnostic-detail {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.diagnostic-mini-list {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 
 @media (max-width: 760px) {
@@ -335,4 +529,5 @@ button {
   .estado-row { flex-direction: column; align-items: stretch; }
   .history-head { flex-direction: column; align-items: stretch; }
   .history-chip { align-self: flex-start; }
+  .diagnostic-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
