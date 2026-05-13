@@ -7,6 +7,7 @@ export type SudokuDifficultyDefinition = {
 export type SudokuSeriesBoardDefinition = {
   index: number;
   seed: string;
+  seedId?: string | null;
   difficultyKey: string;
   difficultyLabel: string;
   holes: number;
@@ -15,6 +16,7 @@ export type SudokuSeriesBoardDefinition = {
 export type SudokuSeriesBoardProgressState = {
   index: number;
   seed: string;
+  seedId?: string | null;
   difficultyKey: string;
   difficultyLabel: string;
   holes: number;
@@ -342,6 +344,7 @@ export function createSudokuSeriesProgress(args: {
     boards: args.boards.map((board, index) => ({
       index: board.index || index + 1,
       seed: board.seed,
+      seedId: board.seedId ?? null,
       difficultyKey: board.difficultyKey,
       difficultyLabel: board.difficultyLabel,
       holes: board.holes,

@@ -48,6 +48,44 @@ describe('TorneosService', () => {
     { torneoId: 'torneo-pvp-1', usuarioId: 'user-4', fechaUnion: '2026-05-06T12:03:00.000Z' },
   ];
 
+  const sudokuSeedRows = [
+    { id: 'seed-principiante-1', seed: 101, dificultad: 'Principiante', huecos: 20 },
+    { id: 'seed-principiante-2', seed: 102, dificultad: 'Principiante', huecos: 20 },
+    { id: 'seed-iniciado-1', seed: 201, dificultad: 'Iniciado', huecos: 40 },
+    { id: 'seed-iniciado-2', seed: 202, dificultad: 'Iniciado', huecos: 40 },
+    { id: 'seed-intermedio-1', seed: 301, dificultad: 'Intermedio', huecos: 40 },
+    { id: 'seed-intermedio-2', seed: 302, dificultad: 'Intermedio', huecos: 40 },
+    { id: 'seed-avanzado-1', seed: 401, dificultad: 'Avanzado', huecos: 45 },
+    { id: 'seed-avanzado-2', seed: 402, dificultad: 'Avanzado', huecos: 45 },
+    { id: 'seed-experto-1', seed: 501, dificultad: 'Experto', huecos: 50 },
+    { id: 'seed-experto-2', seed: 502, dificultad: 'Experto', huecos: 50 },
+    { id: 'seed-profesional-1', seed: 601, dificultad: 'Profesional', huecos: 60 },
+    { id: 'seed-profesional-2', seed: 602, dificultad: 'Profesional', huecos: 60 },
+  ];
+
+  const sudokuDifficultyLabelByKey: Record<string, string> = {
+    'muy-facil': 'Principiante',
+    facil: 'Iniciado',
+    medio: 'Intermedio',
+    dificil: 'Avanzado',
+    experto: 'Experto',
+    maestro: 'Profesional',
+  };
+
+  function readMockSudokuSeedRows(
+    tableName: string,
+    filters?: Record<string, unknown>,
+  ) {
+    if (tableName !== 'seedsSudoku') return null;
+    const rawDifficulty = String(filters?.dificultad ?? '').trim();
+    const requestedDifficulty =
+      sudokuDifficultyLabelByKey[rawDifficulty.toLowerCase()] ?? rawDifficulty;
+    return sudokuSeedRows.filter(
+      (row) =>
+        row.dificultad.toLowerCase() === requestedDifficulty.toLowerCase(),
+    );
+  }
+
   const finalizedPvpTournament = {
     ...fullPvpTournament,
     estado: 'FINALIZADO',
@@ -123,6 +161,10 @@ describe('TorneosService', () => {
       update: jest.fn(),
       insert: jest.fn(),
     };
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      const seedRows = readMockSudokuSeedRows(tableName, filters);
+      return (seedRows ?? []) as never;
+    });
 
     service = new TorneosService(roble as unknown as RobleService);
   });
@@ -741,8 +783,8 @@ describe('TorneosService', () => {
     });
   });
 
-  it('builds internal rules for the new serie v2 with ascending boards', () => {
-    const rules = (service as any).getTournamentRules({
+  it('builds internal rules for the new serie v2 with ascending boards', async () => {
+    const rules = await (service as any).getTournamentRules('token', {
       _id: 'serie-v2',
       nombre: 'Serie ascendente',
       descripcion: 'Nueva configuracion',
@@ -780,10 +822,14 @@ describe('TorneosService', () => {
       'experto',
       'maestro',
     ]);
+    expect(rules.boards.every((board: any) => board.seedId)).toBe(true);
+    expect(rules.boards.every((board: any) =>
+      sudokuSeedRows.some((row) => String(row.seed) === String(board.seed)),
+    )).toBe(true);
   });
 
-  it('builds internal rules for the new serie v2 with 18 ascending boards', () => {
-    const rules = (service as any).getTournamentRules({
+  it('builds internal rules for the new serie v2 with 18 ascending boards', async () => {
+    const rules = await (service as any).getTournamentRules('token', {
       _id: 'serie-v2-18',
       nombre: 'Serie ascendente extendida',
       descripcion: 'Nueva configuracion',
@@ -828,8 +874,8 @@ describe('TorneosService', () => {
     ]);
   });
 
-  it('prepares the per-board session progress model for serie v2', () => {
-    const rules = (service as any).getTournamentRules({
+  it('prepares the per-board session progress model for serie v2', async () => {
+    const rules = await (service as any).getTournamentRules('token', {
       _id: 'serie-v2-progress',
       nombre: 'Serie ascendente',
       descripcion: 'Nueva configuracion',
@@ -895,6 +941,9 @@ describe('TorneosService', () => {
     };
 
     roble.read.mockImplementation(async (_token, tableName, filters) => {
+      const seedRows = readMockSudokuSeedRows(tableName, filters);
+      if (seedRows) return seedRows;
+
       if (tableName === 'Torneos' && filters?._id === 'serie-v2-active') {
         return [torneo];
       }
@@ -921,6 +970,7 @@ describe('TorneosService', () => {
       return [];
     });
     roble.insert.mockImplementation(async (_token, tableName, rows) => ({
+      data: null,
       inserted:
         tableName === 'SesionesTorneo'
           ? rows.map((row, index) => ({ _id: `session-${index + 1}`, ...row }))
@@ -948,6 +998,19 @@ describe('TorneosService', () => {
     expect(response.session.serieProgress?.boards?.[0]).toMatchObject({
       status: 'EN_CURSO',
     });
+    expect(response.session.seedId).toBe(response.game.boards[0].seedId);
+    expect(String(response.session.seedId || '')).not.toContain('serie-v2:');
+    const insertedSession = roble.insert.mock.calls.find(
+      (call) => call[1] === 'SesionesTorneo',
+    )?.[2]?.[0] as any;
+    expect(insertedSession).toMatchObject({
+      seed: response.game.boards[0].seed,
+      seedId: response.game.boards[0].seedId,
+    });
+    expect(insertedSession.serieProgress).toMatchObject({
+      version: 2,
+      totalBoards: 6,
+    });
     expect(response.notice).toContain('Resuelve el reto actual')
   });
 
@@ -973,7 +1036,7 @@ describe('TorneosService', () => {
         numeroTableros: 2,
       },
     };
-    const rules = (service as any).getTournamentRules(torneo);
+    const rules = await (service as any).getTournamentRules('token', torneo);
     const solvedBoard = generateSudokuSolution(rules.boards[0].seed);
     const unsolvedBoard = createSudokuPuzzle(
       generateSudokuSolution(rules.boards[1].seed),
@@ -1012,6 +1075,9 @@ describe('TorneosService', () => {
     };
 
     roble.read.mockImplementation(async (_token, tableName, filters) => {
+      const seedRows = readMockSudokuSeedRows(tableName, filters);
+      if (seedRows) return seedRows;
+
       if (tableName === 'Torneos' && filters?._id === 'serie-legacy-expired') {
         return [torneo];
       }
@@ -1034,6 +1100,7 @@ describe('TorneosService', () => {
       ...payload,
     }));
     roble.insert.mockImplementation(async (_token, tableName, rows) => ({
+      data: null,
       inserted:
         tableName === 'ResultadosTorneo'
           ? rows.map((row, index) => ({ _id: `resultado-${index + 1}`, ...row }))
@@ -1085,7 +1152,7 @@ describe('TorneosService', () => {
         numeroTableros: 6,
       },
     };
-    const rules = (service as any).getTournamentRules(torneo);
+    const rules = await (service as any).getTournamentRules('token', torneo);
     const progress = (service as any).buildSerieV2SessionProgress(
       rules,
       startedAt,
@@ -1109,6 +1176,9 @@ describe('TorneosService', () => {
     };
 
     roble.read.mockImplementation(async (_token, tableName, filters) => {
+      const seedRows = readMockSudokuSeedRows(tableName, filters);
+      if (seedRows) return seedRows;
+
       if (tableName === 'Torneos' && filters?._id === 'serie-v2-resume') {
         return [torneo];
       }
@@ -1177,7 +1247,7 @@ describe('TorneosService', () => {
         numeroTableros: 6,
       },
     };
-    const rules = (service as any).getTournamentRules(torneo);
+    const rules = await (service as any).getTournamentRules('token', torneo);
     const progress = (service as any).buildSerieV2SessionProgress(
       rules,
       startedAt,
@@ -1201,6 +1271,9 @@ describe('TorneosService', () => {
     };
 
     roble.read.mockImplementation(async (_token, tableName, filters) => {
+      const seedRows = readMockSudokuSeedRows(tableName, filters);
+      if (seedRows) return seedRows;
+
       if (tableName === 'Torneos' && filters?._id === 'serie-v2-advance') {
         return [torneo];
       }
