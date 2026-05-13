@@ -1,9 +1,11 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
 import DateTimePicker, {
   DateTimePickerAndroid,
 } from "@react-native-community/datetimepicker";
-import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import * as Clipboard from "expo-clipboard";
+import PagerView from "react-native-pager-view";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   ActivityIndicator,
@@ -230,16 +232,19 @@ function DateField({
 }
 
 export default function TournamentCreatePage() {
-  const router = useRouter();
+  const navigation = useNavigation();
   const theme = useAppTheme();
   const { isAuthenticated, isLoading, accessToken } = useAuth();
+  const pagerRef = useRef<PagerView>(null);
+  const currentStepRef = useRef(0);
   const [formData, setFormData] = useState<TournamentFormValues>(
     getTournamentFormDefaults(),
   );
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
+  const [createdAccessCode, setCreatedAccessCode] = useState("");
+  const [copyButtonLabel, setCopyButtonLabel] = useState("Copiar codigo");
   const [iosPickerField, setIosPickerField] = useState<DateFieldKey | null>(null);
   const [iosPickerValue, setIosPickerValue] = useState<Date>(new Date());
 
@@ -352,15 +357,29 @@ export default function TournamentCreatePage() {
     }
   }
 
+  function goToStep(step: number) {
+    currentStepRef.current = step;
+    pagerRef.current?.setPage(step);
+  }
+
+  function goToPreviousStep() {
+    const previousStep = currentStepRef.current - 1;
+
+    if (previousStep < 0) {
+      return false;
+    }
+
+    goToStep(previousStep);
+    return true;
+  }
+
   async function handleSubmit() {
     if (!accessToken) {
       setErrorMessage("No hay sesion activa para crear el torneo.");
-      setSuccessMessage("");
       return;
     }
 
     setErrorMessage("");
-    setSuccessMessage("");
 
     const nombre = String(formData.nombre || "").trim();
     const descripcion = String(formData.descripcion || "").trim();
@@ -506,14 +525,11 @@ export default function TournamentCreatePage() {
       const accessCode = String(created.codigoAcceso || "").trim();
       const createdId = String(created._id || "").trim();
 
-      setSuccessMessage(
-        accessCode
-          ? `Torneo creado correctamente. Codigo de acceso: ${accessCode}`
-          : createdId
-            ? `Torneo creado correctamente. ID: ${createdId}`
-            : "Torneo creado correctamente.",
-      );
+      setCopyButtonLabel("Copiar codigo");
+      setCreatedAccessCode(accessCode || createdId);
       setFormData(getTournamentFormDefaults());
+      setOpenMenu(null);
+      goToStep(0);
     } catch (error) {
       setErrorMessage(
         error instanceof Error && error.message.trim()
@@ -525,12 +541,27 @@ export default function TournamentCreatePage() {
     }
   }
 
-  function handleReset() {
-    setFormData(getTournamentFormDefaults());
-    setErrorMessage("");
-    setSuccessMessage("");
-    setOpenMenu(null);
+  async function handleCopyAccessCode() {
+    if (!createdAccessCode) {
+      return;
+    }
+
+    await Clipboard.setStringAsync(createdAccessCode);
+    setCopyButtonLabel("Codigo copiado");
   }
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener("beforeRemove", (event) => {
+      if (currentStepRef.current === 0) {
+        return;
+      }
+
+      event.preventDefault();
+      goToPreviousStep();
+    });
+
+    return unsubscribe;
+  }, [navigation]);
 
   if (isLoading) {
     return (
@@ -556,407 +587,408 @@ export default function TournamentCreatePage() {
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.section}>
-          <Text style={[styles.eyebrow, { color: theme.colors.primary }]}>
-            NUEVO TORNEO
-          </Text>
-          <Text style={[styles.title, { color: theme.colors.onSurface }]}>
-            Crea una competencia a tu medida
-          </Text>
-        </View>
-
-        <View
-          style={[
-            styles.panel,
-            {
-              backgroundColor: theme.dark
-                ? "#363c47"
-                : theme.colors.elevation.level2,
-              borderColor: theme.colors.outline,
-            },
-          ]}
+      <View style={styles.content}>
+        <PagerView
+          ref={pagerRef}
+          style={styles.pager}
+          initialPage={0}
+          scrollEnabled={false}
+          onPageSelected={(event) => {
+            currentStepRef.current = event.nativeEvent.position;
+          }}
         >
-          <Text style={[styles.panelKicker, { color: theme.colors.primary }]}>
-            DATOS BASE
-          </Text>
+          <ScrollView
+            key="step-0"
+            contentContainerStyle={styles.pageContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <View
+              style={[
+                styles.panel,
+                styles.pageCard,
+                styles.stepPanel,
+                styles.heroPanel,
+              ]}
+            >
+              <Text style={[styles.eyebrow, { color: theme.colors.primary }]}>
+                NUEVO TORNEO
+              </Text>
+              <Text style={[styles.title, { color: theme.colors.onSurface }]}>
+                Crea una competencia a tu medida
+              </Text>
 
-          <TextInput
-            mode="outlined"
-            label="Nombre"
-            value={formData.nombre}
-            onChangeText={(value) => setField("nombre", value)}
-            placeholder="Ej. Torneo relampago"
-            disabled={submitting}
-          />
+              <Button
+                mode="contained"
+                onPress={() => goToStep(1)}
+                contentStyle={styles.primaryButtonContent}
+                style={styles.primaryButton}
+              >
+                Empezar
+              </Button>
+            </View>
+          </ScrollView>
 
-          <SelectField
-            label="Formato"
-            value={formData.tipo}
-            options={tournamentFormTypeOptions}
-            menuKey="tipo"
-            openMenu={openMenu}
-            disabled={submitting}
-            onOpen={setOpenMenu}
-            onClose={() => setOpenMenu(null)}
-            onSelect={(value) =>
-              setField("tipo", value as TournamentFormValues["tipo"])
-            }
-          />
+          <ScrollView
+            key="step-1"
+            contentContainerStyle={styles.pageContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View
+              style={[
+                styles.panel,
+                styles.pageCard,
+                styles.stepPanel,
+              ]}
+            >
+              <Text style={[styles.panelKicker, { color: theme.colors.primary }]}>
+                DATOS BASE
+              </Text>
 
-          <TextInput
-            mode="outlined"
-            label="Descripcion"
-            value={formData.descripcion}
-            onChangeText={(value) => setField("descripcion", value)}
-            placeholder="Describe la dinamica, premio o reglas del torneo."
-            disabled={submitting}
-            multiline
-            numberOfLines={4}
-          />
+              <TextInput
+                mode="outlined"
+                label="Nombre"
+                value={formData.nombre}
+                onChangeText={(value) => setField("nombre", value)}
+                placeholder="Ej. Torneo relampago"
+                disabled={submitting}
+              />
 
-          <DateField
-            label="Fecha de inicio"
-            value={startDate}
-            disabled={submitting}
-            onPress={() => openNativeDatePicker("fechaInicioLocal")}
-          />
+              <SelectField
+                label="Formato"
+                value={formData.tipo}
+                options={tournamentFormTypeOptions}
+                menuKey="tipo"
+                openMenu={openMenu}
+                disabled={submitting}
+                onOpen={setOpenMenu}
+                onClose={() => setOpenMenu(null)}
+                onSelect={(value) =>
+                  setField("tipo", value as TournamentFormValues["tipo"])
+                }
+              />
 
-          <DateField
-            label="Fecha de fin"
-            value={endDate}
-            disabled={submitting}
-            onPress={() => openNativeDatePicker("fechaFinLocal")}
-          />
+              <TextInput
+                mode="outlined"
+                label="Descripcion"
+                value={formData.descripcion}
+                onChangeText={(value) => setField("descripcion", value)}
+                placeholder="Describe la dinamica, premio o reglas del torneo."
+                disabled={submitting}
+                multiline
+                numberOfLines={4}
+              />
 
-          <SelectField
-            label="Recurrencia"
-            value={formData.recurrencia}
-            options={tournamentRecurrenceOptions}
-            menuKey="recurrencia"
-            openMenu={openMenu}
-            disabled={submitting}
-            onOpen={setOpenMenu}
-            onClose={() => setOpenMenu(null)}
-            onSelect={(value) => setField("recurrencia", value)}
-          />
+              <DateField
+                label="Fecha de inicio"
+                value={startDate}
+                disabled={submitting}
+                onPress={() => openNativeDatePicker("fechaInicioLocal")}
+              />
 
-          <View style={styles.visibilityBlock}>
-            <View style={styles.visibilityHeader}>
-              <View style={styles.visibilityCopy}>
+              <DateField
+                label="Fecha de fin"
+                value={endDate}
+                disabled={submitting}
+                onPress={() => openNativeDatePicker("fechaFinLocal")}
+              />
+
+              <SelectField
+                label="Recurrencia"
+                value={formData.recurrencia}
+                options={tournamentRecurrenceOptions}
+                menuKey="recurrencia"
+                openMenu={openMenu}
+                disabled={submitting}
+                onOpen={setOpenMenu}
+                onClose={() => setOpenMenu(null)}
+                onSelect={(value) => setField("recurrencia", value)}
+              />
+
+              <View style={styles.visibilityBlock}>
+                <View style={styles.visibilityHeader}>
+                  <Text
+                    style={[styles.fieldLabel, { color: theme.colors.onSurface }]}
+                  >
+                    Visibilidad
+                  </Text>
+                  <Switch
+                    value={formData.esPublico}
+                    onValueChange={(value) => setField("esPublico", value)}
+                    disabled={submitting}
+                  />
+                </View>
                 <Text
-                  style={[styles.fieldLabel, { color: theme.colors.onSurface }]}
+                  style={[styles.visibilityLabel, { color: theme.colors.primary }]}
                 >
-                  Visibilidad
-                </Text>
-                <Text
-                  style={[
-                    styles.helperText,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {formData.esPublico
-                    ? "Cualquier usuario autenticado puede inscribirse."
-                    : "El backend generara un codigo de acceso automaticamente."}
+                  {formData.esPublico ? "Torneo publico" : "Torneo privado"}
                 </Text>
               </View>
-              <Switch
-                value={formData.esPublico}
-                onValueChange={(value) => setField("esPublico", value)}
+
+              <Button
+                mode="contained"
+                onPress={() => goToStep(2)}
                 disabled={submitting}
-              />
+                contentStyle={styles.primaryButtonContent}
+                style={styles.primaryButton}
+              >
+                Continuar
+              </Button>
             </View>
-            <Text
-              style={[styles.visibilityLabel, { color: theme.colors.primary }]}
+          </ScrollView>
+
+          <ScrollView
+            key="step-2"
+            contentContainerStyle={styles.pageContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View
+              style={[
+                styles.panel,
+                styles.pageCard,
+                styles.stepPanel,
+              ]}
             >
-              {formData.esPublico ? "Torneo publico" : "Torneo privado"}
-            </Text>
-          </View>
-        </View>
+              <Text style={[styles.panelKicker, { color: theme.colors.primary }]}>
+                REGLAS BASE
+              </Text>
+              <Text style={[styles.panelTitle, { color: theme.colors.onSurface }]}>
+                {sectionTitle}
+              </Text>
 
-        <View
-          style={[
-            styles.panel,
-            {
-              backgroundColor: theme.dark
-                ? "#363c47"
-                : theme.colors.elevation.level2,
-              borderColor: theme.colors.outline,
-            },
-          ]}
-        >
-          <Text style={[styles.panelKicker, { color: theme.colors.primary }]}>
-            REGLAS BASE
-          </Text>
-          <Text style={[styles.panelTitle, { color: theme.colors.onSurface }]}>
-            {sectionTitle}
-          </Text>
+              {currentType === "PVP" ? (
+                <>
+                  <SelectField
+                    label="Dificultad PvP"
+                    value={formData.difficultyKey}
+                    options={pvpDifficultyOptions}
+                    menuKey="difficultyKey"
+                    openMenu={openMenu}
+                    disabled={submitting}
+                    onOpen={setOpenMenu}
+                    onClose={() => setOpenMenu(null)}
+                    onSelect={(value) => setField("difficultyKey", value)}
+                  />
 
-          {currentType === "PVP" ? (
-            <>
-              <SelectField
-                label="Dificultad PvP"
-                value={formData.difficultyKey}
-                options={pvpDifficultyOptions}
-                menuKey="difficultyKey"
-                openMenu={openMenu}
-                disabled={submitting}
-                onOpen={setOpenMenu}
-                onClose={() => setOpenMenu(null)}
-                onSelect={(value) => setField("difficultyKey", value)}
-              />
+                  <SelectField
+                    label="Cupos del bracket"
+                    value={formData.bracketSize}
+                    options={pvpBracketSizeOptions}
+                    menuKey="bracketSize"
+                    openMenu={openMenu}
+                    disabled={submitting}
+                    onOpen={setOpenMenu}
+                    onClose={() => setOpenMenu(null)}
+                    onSelect={(value) => setField("bracketSize", value)}
+                  />
 
-              <SelectField
-                label="Cupos del bracket"
-                value={formData.bracketSize}
-                options={pvpBracketSizeOptions}
-                menuKey="bracketSize"
-                openMenu={openMenu}
-                disabled={submitting}
-                onOpen={setOpenMenu}
-                onClose={() => setOpenMenu(null)}
-                onSelect={(value) => setField("bracketSize", value)}
-              />
+                  <StaticField label="Formato de llave">
+                    Eliminacion simple
+                  </StaticField>
 
-              <StaticField label="Formato de llave">
-                Eliminacion simple
-              </StaticField>
+                  <StaticField label="Reglas fijas">
+                    <View style={styles.stackCopy}>
+                      <Text
+                        style={[
+                          styles.staticStrong,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        Esta fase prepara el torneo PvP.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        Los brackets y cruces se activaran en el siguiente tramo.
+                      </Text>
+                    </View>
+                  </StaticField>
+                </>
+              ) : currentSerieVersion === 1 ? (
+                <>
+                  <SelectField
+                    label="Dificultad"
+                    value={formData.dificultad}
+                    options={sudokuDifficultyOptions.filter(
+                      (option) => option.value,
+                    )}
+                    menuKey="dificultad"
+                    openMenu={openMenu}
+                    disabled={submitting}
+                    onOpen={setOpenMenu}
+                    onClose={() => setOpenMenu(null)}
+                    onSelect={(value) => setField("dificultad", value)}
+                  />
 
-              <StaticField label="Reglas fijas">
-                <View style={styles.stackCopy}>
-                  <Text
-                    style={[
-                      styles.staticStrong,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    Esta fase prepara el torneo PvP.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    Los brackets y cruces se activaran en el siguiente tramo.
-                  </Text>
-                </View>
-              </StaticField>
-            </>
-          ) : currentSerieVersion === 1 ? (
-            <>
-              <SelectField
-                label="Dificultad"
-                value={formData.dificultad}
-                options={sudokuDifficultyOptions.filter(
-                  (option) => option.value,
-                )}
-                menuKey="dificultad"
-                openMenu={openMenu}
-                disabled={submitting}
-                onOpen={setOpenMenu}
-                onClose={() => setOpenMenu(null)}
-                onSelect={(value) => setField("dificultad", value)}
-              />
+                  <TextInput
+                    mode="outlined"
+                    label="Numero de tableros"
+                    value={formData.numeroTableros}
+                    onChangeText={(value) => setField("numeroTableros", value)}
+                    disabled={submitting}
+                    keyboardType="number-pad"
+                  />
 
-              <TextInput
-                mode="outlined"
-                label="Numero de tableros"
-                value={formData.numeroTableros}
-                onChangeText={(value) => setField("numeroTableros", value)}
-                disabled={submitting}
-                keyboardType="number-pad"
-              />
+                  <TextInput
+                    mode="outlined"
+                    label="Tiempo maximo (min)"
+                    value={formData.duracionMaximaMin}
+                    onChangeText={(value) => setField("duracionMaximaMin", value)}
+                    disabled={submitting}
+                    keyboardType="number-pad"
+                  />
 
-              <TextInput
-                mode="outlined"
-                label="Tiempo maximo (min)"
-                value={formData.duracionMaximaMin}
-                onChangeText={(value) => setField("duracionMaximaMin", value)}
-                disabled={submitting}
-                keyboardType="number-pad"
-              />
-
-              <StaticField label="Reglas fijas">
-                <View style={styles.stackCopy}>
-                  <Text
-                    style={[
-                      styles.staticStrong,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    Todos juegan la misma serie oficial de Sudokus.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    El puntaje final es la suma de los tableros que logres
-                    completar.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    Si el tiempo se acaba, conservas el puntaje acumulado hasta
-                    ese momento.
-                  </Text>
-                </View>
-              </StaticField>
-            </>
-          ) : (
-            <>
-              <SelectField
-                label="Serie de tableros"
-                value={formData.numeroTableros}
-                options={serieBoardCountOptions}
-                menuKey="numeroTableros"
-                openMenu={openMenu}
-                disabled={submitting}
-                onOpen={setOpenMenu}
-                onClose={() => setOpenMenu(null)}
-                onSelect={(value) => setField("numeroTableros", value)}
-              />
-
-              {currentSerieBoardCount === 1 ? (
-                <SelectField
-                  label="Dificultad"
-                  value={formData.dificultad}
-                  options={sudokuDifficultyOptions.filter(
-                    (option) => option.value,
-                  )}
-                  menuKey="dificultad"
-                  openMenu={openMenu}
-                  disabled={submitting}
-                  onOpen={setOpenMenu}
-                  onClose={() => setOpenMenu(null)}
-                  onSelect={(value) => setField("dificultad", value)}
-                />
+                  <StaticField label="Reglas fijas">
+                    <View style={styles.stackCopy}>
+                      <Text
+                        style={[
+                          styles.staticStrong,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        Todos juegan la misma serie oficial de Sudokus.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        El puntaje final es la suma de los tableros que logres
+                        completar.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        Si el tiempo se acaba, conservas el puntaje acumulado hasta
+                        ese momento.
+                      </Text>
+                    </View>
+                  </StaticField>
+                </>
               ) : (
-                <StaticField label="Dificultad">
-                  {currentSerieBoardCount === 18
-                    ? "Ascendente: tres tableros por cada dificultad."
-                    : currentSerieBoardCount === 12
-                      ? "Ascendente: dos tableros por cada dificultad."
-                      : "Ascendente: un tablero por cada dificultad."}
-                </StaticField>
+                <>
+                  <SelectField
+                    label="Serie de tableros"
+                    value={formData.numeroTableros}
+                    options={serieBoardCountOptions}
+                    menuKey="numeroTableros"
+                    openMenu={openMenu}
+                    disabled={submitting}
+                    onOpen={setOpenMenu}
+                    onClose={() => setOpenMenu(null)}
+                    onSelect={(value) => setField("numeroTableros", value)}
+                  />
+
+                  {currentSerieBoardCount === 1 ? (
+                    <SelectField
+                      label="Dificultad"
+                      value={formData.dificultad}
+                      options={sudokuDifficultyOptions.filter(
+                        (option) => option.value,
+                      )}
+                      menuKey="dificultad"
+                      openMenu={openMenu}
+                      disabled={submitting}
+                      onOpen={setOpenMenu}
+                      onClose={() => setOpenMenu(null)}
+                      onSelect={(value) => setField("dificultad", value)}
+                    />
+                  ) : (
+                    <StaticField label="Dificultad">
+                      {currentSerieBoardCount === 18
+                        ? "Ascendente: tres tableros por cada dificultad."
+                        : currentSerieBoardCount === 12
+                          ? "Ascendente: dos tableros por cada dificultad."
+                          : "Ascendente: un tablero por cada dificultad."}
+                    </StaticField>
+                  )}
+
+                  <StaticField label="Reglas fijas">
+                    <View style={styles.stackCopy}>
+                      <Text
+                        style={[
+                          styles.staticStrong,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        Todos juegan la misma serie oficial de Sudokus.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        1 tablero: eliges la dificultad manualmente.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        6 tableros: una partida por cada dificultad.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        12 tableros: dos partidas por cada dificultad.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        18 tableros: tres partidas por cada dificultad.
+                      </Text>
+                      <Text
+                        style={[
+                          styles.staticText,
+                          { color: theme.colors.onSurface },
+                        ]}
+                      >
+                        Si dejas un reto inactivo por 45 minutos, queda en 0 y
+                        avanza al siguiente.
+                      </Text>
+                    </View>
+                  </StaticField>
+                </>
               )}
 
-              <StaticField label="Reglas fijas">
-                <View style={styles.stackCopy}>
-                  <Text
-                    style={[
-                      styles.staticStrong,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    Todos juegan la misma serie oficial de Sudokus.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    1 tablero: eliges la dificultad manualmente.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    6 tableros: una partida por cada dificultad.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    12 tableros: dos partidas por cada dificultad.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    18 tableros: tres partidas por cada dificultad.
-                  </Text>
-                  <Text
-                    style={[
-                      styles.staticText,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    Si dejas un reto inactivo por 45 minutos, queda en 0 y
-                    avanza al siguiente.
-                  </Text>
-                </View>
-              </StaticField>
-            </>
-          )}
-        </View>
+              {errorMessage ? (
+                <Text style={[styles.statusError, { color: theme.colors.error }]}>
+                  {errorMessage}
+                </Text>
+              ) : null}
 
-        {errorMessage ? (
-          <Text style={[styles.statusError, { color: theme.colors.error }]}>
-            {errorMessage}
-          </Text>
-        ) : null}
-
-        {successMessage ? (
-          <Text style={[styles.statusOk, { color: theme.colors.primary }]}>
-            {successMessage}
-          </Text>
-        ) : null}
-
-        <View style={styles.actions}>
-          <Button
-            mode="contained"
-            onPress={() => {
-              void handleSubmit();
-            }}
-            disabled={submitting}
-            loading={submitting}
-            contentStyle={styles.primaryButtonContent}
-            style={styles.primaryButton}
-          >
-            {submitting ? "Creando..." : "Crear torneo"}
-          </Button>
-
-          <Button
-            mode="outlined"
-            onPress={handleReset}
-            disabled={submitting}
-            contentStyle={styles.secondaryButtonContent}
-            style={[
-              styles.secondaryButton,
-              { borderColor: theme.colors.primary },
-            ]}
-            textColor={theme.colors.primary}
-          >
-            Restablecer
-          </Button>
-
-          <Button
-            mode="text"
-            onPress={() => router.back()}
-            disabled={submitting}
-            textColor={theme.colors.onSurfaceVariant}
-          >
-            Volver
-          </Button>
-        </View>
-      </ScrollView>
+              <Button
+                mode="contained"
+                onPress={() => {
+                  void handleSubmit();
+                }}
+                disabled={submitting}
+                loading={submitting}
+                contentStyle={styles.primaryButtonContent}
+                style={styles.primaryButton}
+              >
+                {submitting ? "Finalizando..." : "Finalizar"}
+              </Button>
+            </View>
+          </ScrollView>
+        </PagerView>
+      </View>
 
       {Platform.OS === "ios" && iosPickerField ? (
         <Portal>
@@ -1007,6 +1039,54 @@ export default function TournamentCreatePage() {
           </Modal>
         </Portal>
       ) : null}
+
+      <Portal>
+        <Modal
+          visible={Boolean(createdAccessCode)}
+          onDismiss={() => {
+            setCreatedAccessCode("");
+            setCopyButtonLabel("Copiar codigo");
+          }}
+          contentContainerStyle={styles.sheetContainer}
+          style={styles.sheetOverlay}
+        >
+          <View
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outline,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.sheetHandle,
+                { backgroundColor: theme.colors.onSurfaceVariant },
+              ]}
+            />
+
+            <Text style={[styles.sheetTitle, { color: theme.colors.onSurface }]}>
+              Torneo generado
+            </Text>
+
+            <Text style={[styles.sheetCode, { color: theme.colors.onSurface }]}>
+              {createdAccessCode}
+            </Text>
+
+            <Button
+              mode="contained"
+              onPress={() => {
+                void handleCopyAccessCode();
+              }}
+              contentStyle={styles.primaryButtonContent}
+              style={styles.sheetButton}
+            >
+              {copyButtonLabel}
+            </Button>
+          </View>
+        </Modal>
+      </Portal>
     </View>
   );
 }
@@ -1021,9 +1101,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingHorizontal: 20,
+    flex: 1,
+  },
+  pager: {
+    flex: 1,
+  },
+  pageContent: {
+    flexGrow: 1,
+    justifyContent: "center",
     paddingVertical: 24,
-    gap: 18,
   },
   section: {
     gap: 8,
@@ -1048,6 +1134,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     gap: 14,
+  },
+  pageCard: {
+    marginHorizontal: 20,
+  },
+  stepPanel: {
+    backgroundColor: "transparent",
+    borderWidth: 0,
+  },
+  heroPanel: {
+    justifyContent: "space-between",
+    minHeight: 320,
   },
   panelKicker: {
     fontSize: 13,
@@ -1097,10 +1194,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
   },
-  visibilityCopy: {
-    flex: 1,
-    gap: 4,
-  },
   visibilityLabel: {
     fontSize: 14,
     lineHeight: 20,
@@ -1122,6 +1215,45 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "flex-end",
     gap: 10,
+  },
+  sheetOverlay: {
+    justifyContent: "flex-end",
+    margin: 0,
+  },
+  sheetContainer: {
+    justifyContent: "flex-end",
+  },
+  sheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 28,
+    alignItems: "center",
+    gap: 18,
+  },
+  sheetHandle: {
+    width: 56,
+    height: 5,
+    borderRadius: 999,
+  },
+  sheetTitle: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  sheetCode: {
+    fontSize: 48,
+    lineHeight: 54,
+    fontWeight: "900",
+    textAlign: "center",
+    letterSpacing: 1.2,
+  },
+  sheetButton: {
+    width: "100%",
+    borderRadius: 22,
   },
   staticField: {
     borderWidth: 1,
@@ -1146,15 +1278,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "600",
-  },
-  statusOk: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "600",
-  },
-  actions: {
-    gap: 12,
-    paddingBottom: 24,
   },
   primaryButton: {
     borderRadius: 20,
