@@ -8,6 +8,7 @@ export const appRoutes = {
   pvpJoin: "/pvp-join" as const,
   signup: "/signup" as const,
   tos: "/tos" as const,
+  tournamentCreate: "/tournament-create" as const,
   tournamentStats: "/tournament-stats" as const,
 };
 
@@ -47,6 +48,10 @@ export const rootStackScreens = [
   {
     name: "tos" as const,
     options: { title: "Politica de Privacidad y Terminos de Uso" },
+  },
+  {
+    name: "tournament-create" as const,
+    options: { title: "Crear torneo" },
   },
   {
     name: "tournament-stats" as const,

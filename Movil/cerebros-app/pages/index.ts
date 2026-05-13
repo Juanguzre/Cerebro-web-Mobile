@@ -9,4 +9,6 @@ export { default as PvpMatchLobbyPage } from './PvpMatchLobbyPage';
 export { default as PvpPage } from './PvpPage';
 export { default as SignupPage } from './SignupPage';
 export { default as TermsOfServicePage } from './TermsOfServicePage';
+export { default as TorneosPage } from './TorneosPage';
+export { default as TournamentCreatePage } from './TournamentCreatePage';
 export { default as TournamentStatsPage } from './TournamentStatsPage';

@@ -1,4 +1,5 @@
-import { FontAwesome6, MaterialCommunityIcons } from '@expo/vector-icons';
+import { FontAwesome6, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { Pressable } from 'react-native';
 import { Tabs } from 'expo-router';
 
 import { useAppTheme } from '@/constants/theme';
@@ -57,6 +58,43 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="sword-cross"
+              color={color}
+              size={size}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="torneos"
+        options={{
+          title: 'Torneos',
+          headerShown: true,
+          headerTransparent: true,
+          headerTitle: 'Torneos',
+          headerTintColor: theme.dark ? '#ffffff' : '#000000',
+          headerTitleStyle: {
+            color: theme.dark ? '#ffffff' : '#000000',
+          },
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: 'transparent',
+          },
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buscar torneos"
+              style={{ paddingRight: 16 }}
+            >
+              <MaterialIcons
+                name="search"
+                size={24}
+                color={theme.dark ? '#ffffff' : '#000000'}
+              />
+            </Pressable>
+          ),
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons
+              name="trophy-outline"
               color={color}
               size={size}
             />
