@@ -1,23 +1,32 @@
 import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { useHeaderHeight } from "@react-navigation/elements";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Button, Text } from "react-native-paper";
+import { useState } from "react";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Button, Dialog, Portal, Text, TextInput } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
-import { useAppStyles } from "@/hooks/useAppStyles";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { appRoutes } from "@/routes";
+import { apiClient } from "@/services";
 
 export default function TorneosPage() {
   const router = useRouter();
   const theme = useAppTheme();
-  const ui = useAppStyles();
   const headerHeight = useHeaderHeight();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, session } = useAuth();
+  const [joinDialogVisible, setJoinDialogVisible] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
+  const [joiningPrivateTournament, setJoiningPrivateTournament] =
+    useState(false);
   const secondaryCardBackground = theme.dark ? "#31363f" : "#ffffff";
+  const accessToken = String(
+    session?.c1AccessToken || session?.accessToken || "",
+  ).trim();
+  const normalizedJoinCode = String(joinCode || "")
+    .trim()
+    .toUpperCase();
 
   if (!isAuthenticated) {
     return (
@@ -28,14 +37,87 @@ export default function TorneosPage() {
     );
   }
 
+  function handleOpenPrivateJoinDialog() {
+    setJoinCode("");
+    setJoinDialogVisible(true);
+  }
+
+  function handleClosePrivateJoinDialog() {
+    if (joiningPrivateTournament) {
+      return;
+    }
+
+    setJoinDialogVisible(false);
+    setJoinCode("");
+  }
+
+  async function handleJoinPrivateTournament() {
+    if (!accessToken) {
+      Alert.alert(
+        "Sesion requerida",
+        "No hay una sesion activa para unirte a un torneo.",
+      );
+      return;
+    }
+
+    if (!normalizedJoinCode) {
+      Alert.alert(
+        "Codigo requerido",
+        "Escribe un codigo de acceso para continuar.",
+      );
+      return;
+    }
+
+    try {
+      setJoiningPrivateTournament(true);
+
+      const tournament = await apiClient.resolveTournamentByAccessCode(
+        { codigoAcceso: normalizedJoinCode },
+        accessToken,
+      );
+      const tournamentId = String(
+        (tournament as Record<string, unknown>)?._id || "",
+      ).trim();
+
+      if (!tournamentId) {
+        throw new Error(
+          "No encontramos un torneo privado disponible con ese codigo.",
+        );
+      }
+
+      await apiClient.joinTournament(
+        tournamentId,
+        { codigoAcceso: normalizedJoinCode },
+        accessToken,
+      );
+
+      const tournamentName = String(
+        (tournament as Record<string, unknown>)?.nombre || "",
+      ).trim();
+
+      setJoinDialogVisible(false);
+      setJoinCode("");
+
+      Alert.alert(
+        "Torneo encontrado",
+        tournamentName
+          ? `Te uniste correctamente a ${tournamentName}.`
+          : "Te uniste correctamente al torneo.",
+      );
+    } catch (error) {
+      Alert.alert(
+        "No se pudo abrir el torneo privado",
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : "No encontramos un torneo privado disponible con ese codigo.",
+      );
+    } finally {
+      setJoiningPrivateTournament(false);
+    }
+  }
+
   return (
-    <LinearGradient
-      colors={ui.gradientColors}
-      locations={ui.gradientLocations}
-      start={ui.gradientStart}
-      end={ui.gradientEnd}
-      style={ui.screenStyle}
-    >
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <View
         style={[
           styles.content,
@@ -65,6 +147,7 @@ export default function TorneosPage() {
         </Pressable>
 
         <Pressable
+          onPress={handleOpenPrivateJoinDialog}
           style={[
             styles.card,
             {
@@ -85,7 +168,7 @@ export default function TorneosPage() {
                 { color: theme.colors.primary },
               ]}
             >
-              Entra con un codigo de acceso aqui
+              Entra con un código de acceso aquí.
             </Text>
           </View>
           <MaterialCommunityIcons
@@ -97,6 +180,7 @@ export default function TorneosPage() {
 
         <View style={styles.shortcutsRow}>
           <Pressable
+            onPress={() => router.push(appRoutes.tournamentJoined)}
             style={[
               styles.shortcutButton,
               {
@@ -118,6 +202,7 @@ export default function TorneosPage() {
           </Pressable>
 
           <Pressable
+            onPress={() => router.push(appRoutes.tournamentOwned)}
             style={[
               styles.shortcutButton,
               {
@@ -139,6 +224,7 @@ export default function TorneosPage() {
           </Pressable>
 
           <Pressable
+            onPress={() => router.push(appRoutes.tournamentExplore)}
             style={[
               styles.shortcutButton,
               {
@@ -171,11 +257,71 @@ export default function TorneosPage() {
           Stats de torneos
         </Button>
       </View>
-    </LinearGradient>
+
+      <Portal>
+        <Dialog
+          visible={joinDialogVisible}
+          onDismiss={handleClosePrivateJoinDialog}
+          style={[styles.joinDialog, { backgroundColor: theme.colors.surface }]}
+        >
+          <Dialog.Title>Entrar con codigo</Dialog.Title>
+          <Dialog.Content style={styles.joinDialogContent}>
+            <Text
+              style={[
+                styles.joinDialogDescription,
+                { color: theme.colors.onSurfaceVariant },
+              ]}
+            >
+              Si te compartieron solo el codigo de un torneo privado, escribelo
+              aqui y te llevaremos directo al torneo.
+            </Text>
+
+            <TextInput
+              mode="outlined"
+              label="Codigo de acceso"
+              value={normalizedJoinCode}
+              onChangeText={(value) => setJoinCode(value.toUpperCase())}
+              placeholder="Ej. ABC123"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={12}
+              editable={!joiningPrivateTournament}
+              returnKeyType="done"
+              style={styles.joinDialogInput}
+              outlineStyle={styles.joinDialogInputOutline}
+              onSubmitEditing={() => {
+                void handleJoinPrivateTournament();
+              }}
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button
+              onPress={handleClosePrivateJoinDialog}
+              disabled={joiningPrivateTournament}
+            >
+              Cancelar
+            </Button>
+            <Button
+              mode="contained"
+              onPress={() => {
+                void handleJoinPrivateTournament();
+              }}
+              loading={joiningPrivateTournament}
+              disabled={joiningPrivateTournament}
+            >
+              Unirse
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   content: {
     flex: 1,
     justifyContent: "center",
@@ -208,6 +354,22 @@ const styles = StyleSheet.create({
   copyBlock: {
     flex: 1,
     gap: 10,
+  },
+  joinDialog: {
+    borderRadius: 24,
+  },
+  joinDialogContent: {
+    gap: 14,
+  },
+  joinDialogDescription: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  joinDialogInput: {
+    backgroundColor: "transparent",
+  },
+  joinDialogInputOutline: {
+    borderRadius: 18,
   },
   shortcutsRow: {
     width: "100%",

@@ -9,6 +9,9 @@ export const appRoutes = {
   signup: "/signup" as const,
   tos: "/tos" as const,
   tournamentCreate: "/tournament-create" as const,
+  tournamentExplore: "/tournament-explore" as const,
+  tournamentJoined: "/tournament-joined" as const,
+  tournamentOwned: "/tournament-owned" as const,
   tournamentStats: "/tournament-stats" as const,
 };
 
@@ -52,6 +55,18 @@ export const rootStackScreens = [
   {
     name: "tournament-create" as const,
     options: { title: "Crear torneo" },
+  },
+  {
+    name: "tournament-explore" as const,
+    options: { title: "Explorar torneos" },
+  },
+  {
+    name: "tournament-joined" as const,
+    options: { title: "Torneos inscritos" },
+  },
+  {
+    name: "tournament-owned" as const,
+    options: { title: "Mis torneos" },
   },
   {
     name: "tournament-stats" as const,

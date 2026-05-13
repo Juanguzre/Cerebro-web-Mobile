@@ -1,20 +1,17 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useHeaderHeight } from "@react-navigation/elements";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
-import { useAppStyles } from "@/hooks/useAppStyles";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { appRoutes } from "@/routes";
 
 export default function PvpPage() {
   const router = useRouter();
   const theme = useAppTheme();
-  const ui = useAppStyles();
   const headerHeight = useHeaderHeight();
   const { isAuthenticated } = useAuth();
 
@@ -28,13 +25,7 @@ export default function PvpPage() {
   }
 
   return (
-    <LinearGradient
-      colors={ui.gradientColors}
-      locations={ui.gradientLocations}
-      start={ui.gradientStart}
-      end={ui.gradientEnd}
-      style={ui.screenStyle}
-    >
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <View style={[styles.content, { paddingTop: headerHeight + 12 }]}>
         <View style={styles.copyBlock}>
           <MaterialCommunityIcons
@@ -76,11 +67,14 @@ export default function PvpPage() {
           </Button>
         </View>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   content: {
     flex: 1,
     justifyContent: "center",

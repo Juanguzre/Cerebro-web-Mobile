@@ -392,6 +392,21 @@ export const apiClient = {
     });
   },
 
+  getTournaments(accessToken: string) {
+    return request('torneos', {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  getPublicTournaments() {
+    return request('torneos/public', {
+      method: 'GET',
+      baseUrl: 'auth',
+    });
+  },
+
   createTournament(payload: Record<string, unknown>, accessToken: string) {
     return request('torneos', {
       method: 'POST',
@@ -422,6 +437,18 @@ export const apiClient = {
     });
   },
 
+  resolveTournamentByAccessCode(
+    payload: Record<string, unknown>,
+    accessToken: string,
+  ) {
+    return request('torneos/resolver-codigo', {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    });
+  },
+
   getTournamentParticipants(tournamentId: string, accessToken: string) {
     return request(`torneos/${tournamentId}/participantes`, {
       method: 'GET',
@@ -430,12 +457,21 @@ export const apiClient = {
     });
   },
 
-  joinTournament(tournamentId: string, accessToken: string) {
+  joinTournament(
+    tournamentId: string,
+    payloadOrToken: Record<string, unknown> | string = {},
+    maybeAccessToken?: string,
+  ) {
+    const legacySignature =
+      typeof payloadOrToken === 'string' && maybeAccessToken === undefined;
+    const body = legacySignature ? {} : payloadOrToken || {};
+    const accessToken = legacySignature ? payloadOrToken : maybeAccessToken;
+
     return request(`torneos/${tournamentId}/unirse`, {
       method: 'POST',
       baseUrl: 'auth',
       token: accessToken,
-      body: {},
+      body,
     });
   },
 
