@@ -1,0 +1,439 @@
+# Guía para el informe del proyecto
+
+## 1. Introducción
+
+CEREBRO surge en el contexto del crecimiento de las plataformas digitales orientadas al entretenimiento interactivo y al desarrollo de habilidades cognitivas. En este escenario, los juegos de desafío mental, y en particular el Sudoku, representan una oportunidad para construir experiencias que no solo entretengan, sino que también promuevan concentración, constancia, análisis y superación personal. A partir de esta base, el proyecto plantea una plataforma que combine juego, seguimiento del progreso y dinámicas competitivas dentro de un mismo ecosistema tecnológico.
+
+En su situación actual, el proyecto se orienta a la construcción de una primera versión funcional, apoyada en una aplicación web principal, servicios backend especializados, un módulo competitivo PvP, gestión de torneos, seguimiento del usuario y un entorno administrativo para observabilidad y operación. Esta base técnica permite que la solución no se limite a un juego aislado, sino que evolucione hacia una plataforma organizada, modular y desplegable mediante contenedores.
+
+La necesidad que motiva el desarrollo de CEREBRO radica en que muchas soluciones existentes ofrecen experiencias fragmentadas: se enfocan solo en la resolución individual del juego, presentan poca gamificación, carecen de modos competitivos bien estructurados o no cuentan con una arquitectura preparada para crecer. Frente a ello, CEREBRO busca responder con una propuesta integral que articule autenticación, progreso, logros, rankings, torneos y validación competitiva, creando una experiencia más completa, coherente y escalable para el usuario.
+
+## 2. Marco conceptual
+
+El marco conceptual de CEREBRO se fundamenta en la idea de una plataforma de desafío mental que trasciende la resolución aislada de partidas; articulando juego, progreso y competencia dentro de un mismo ecosistema digital. En este contexto, el Sudoku se asume como juego base por su capacidad para desarrollar lógica, concentración y reconocimiento de patrones, pero también como un problema técnico que requiere generación de tableros válidos, control de dificultad, verificación de soluciones y reproducibilidad. Sobre esta base se incorpora la gamificación, entendida como el uso de mecánicas como experiencia, niveles, rachas, logros y estadísticas para aumentar la motivación, la retención y la constancia del usuario a partir de métricas objetivas de desempeño.
+
+Desde la dimensión competitiva, el proyecto se apoya en los conceptos de PvP, torneos, rankings y equidad competitiva. El modo jugador contra jugador exige que ambos participantes resuelvan el mismo tablero bajo condiciones equivalentes, mientras que los torneos requieren reglas, control de estado, clasificación y seguimiento de resultados. Para sostener esta integridad, una decisión técnica central es la validación server-side, mediante la cual el backend actúa como fuente de verdad para confirmar jugadas, resultados y cierres de partida, reduciendo inconsistencias y previniendo manipulaciones desde el cliente. Este enfoque convierte la competencia en una experiencia confiable, auditable y coherente con los objetivos del sistema.
+
+A nivel de solución tecnológica, CEREBRO se comprende desde una arquitectura modular basada en contenedores, donde frontend, backend central, backend PvP y backend administrativo se separan por responsabilidades para favorecer mantenibilidad, desacoplamiento y escalabilidad. La comunicación entre componentes se apoya en APIs REST con contratos formales, mientras que la persistencia y autenticación dependen de ROBLE como servicio externo compartido. Complementariamente, el proyecto incorpora observabilidad mediante métricas, heartbeats y snapshots administrativos, y utiliza técnicas como el uso de semillas para reproducir tableros y algoritmos especializados para asegurar validez y unicidad en Sudoku. En conjunto, estos conceptos permiten comprender el problema, justificar la solución propuesta y dar sentido a las principales decisiones técnicas del proyecto.
+
+## 3. Planteamiento del problema
+
+### 3.1 Descripción del problema
+
+En la actualidad existen múltiples aplicaciones de Sudoku y de juegos de desafío mental; sin embargo, gran parte de estas soluciones se centran únicamente en la resolución individual de partidas y no en la construcción de una experiencia integral alrededor del usuario. Con frecuencia, estas plataformas presentan poca continuidad entre sesiones, escaso seguimiento del progreso, mecanismos limitados de gamificación y una oferta competitiva reducida o poco estructurada.
+
+Esta situación afecta directamente a los usuarios que buscan una experiencia más completa y sostenida en el tiempo. La falta de estadísticas, niveles, logros, rankings y torneos disminuye la motivación para continuar jugando y limita las posibilidades de comparar desempeño, asumir nuevos retos o participar en dinámicas competitivas organizadas. A nivel técnico y operativo, también se evidencia la ausencia de soluciones que integren autenticación, validación competitiva, administración y observabilidad dentro de una misma arquitectura.
+
+Por tanto, el problema central que se busca resolver consiste en diseñar y desarrollar una plataforma de desafío mental que no se limite al juego aislado, sino que articule autenticación, juego, seguimiento del progreso, modos competitivos, torneos, rankings y herramientas administrativas en una solución coherente, mantenible y escalable.
+
+### 3.2 Restricciones y supuestos de diseño
+
+El proyecto se plantea bajo un conjunto de restricciones técnicas y operativas que delimitan la solución:
+
+- La plataforma deberá construirse sobre una arquitectura basada en contenedores, separando responsabilidades entre frontend, backend principal, backend PvP y backend administrativo.
+- La persistencia y la autenticación dependerán de la integración con ROBLE, por lo que el funcionamiento de varios módulos estará condicionado por la disponibilidad y correcta configuración de este servicio externo.
+- Los modos competitivos deberán apoyarse en validación server-side, lo que implica una mayor exigencia de coordinación entre servicios y una implementación cuidadosa de reglas de negocio.
+- El desarrollo deberá priorizar el juego de Sudoku como base funcional inicial, evitando ampliar prematuramente el alcance hacia otros juegos de desafío mental.
+- La solución asumirá la disponibilidad de variables de entorno, conectividad entre contenedores y acceso a un navegador moderno para la ejecución del cliente principal.
+
+Además, se asumirá que la primera etapa del proyecto se centrará en consolidar los módulos esenciales antes de incorporar funcionalidades más avanzadas de expansión, automatización u optimización.
+
+### 3.3 Alcance
+
+El alcance del proyecto comprenderá el diseño e implementación de una plataforma funcional centrada inicialmente en Sudoku, con los siguientes entregables y fronteras principales:
+
+- autenticación y gestión básica de usuarios
+- juego individual de Sudoku con validación, pistas y registro de resultados
+- seguimiento del usuario mediante estadísticas, experiencia, niveles, rachas y logros
+- partidas PvP con creación de match, unión por código, validación y cierre
+- gestión de torneos, incluyendo creación, inscripción, control de estado y ranking
+- backend administrativo y dashboard para métricas, observabilidad y operación
+- despliegue reproducible mediante contenedores e integración entre servicios
+
+Fuera del alcance inmediato del proyecto quedarán, por ahora, la incorporación de un catálogo amplio de juegos adicionales, esquemas avanzados de monetización, analítica predictiva, infraestructura distribuida de alta complejidad y cualquier funcionalidad que no sea prioritaria para consolidar la plataforma base.
+
+
+## 4. Objetivos
+
+### 4.1 Objetivo General
+
+Desarrollar una primera versión funcional de la plataforma CEREBRO, centrada inicialmente en Sudoku, que integre juego individual, seguimiento del progreso, gamificación, modos competitivos y una arquitectura modular capaz de sostener la evolución futura del sistema.
+
+### 4.2 Objetivos Específicos
+
+- Implementar un módulo de arquitectura basada en contenedores que separe frontend, backend principal, backend PvP y servicios administrativos, facilitando despliegue, mantenimiento y escalabilidad.
+- Implementar un módulo de autenticación y gestión de usuarios que permita registro, inicio de sesión, verificación de correo, recuperación de contraseña y administración básica del perfil.
+- Implementar un módulo base de Sudoku que asegure generación de tableros, validación de movimientos, uso de pistas y registro del resultado de cada partida.
+- Implementar un módulo de seguimiento del usuario que permita medir estadísticas, experiencia, niveles, rachas y logros asociados al desempeño dentro de la plataforma.
+- Implementar un módulo competitivo que incluya partidas PvP, creación e inscripción a torneos y generación de rankings a partir de resultados validados por el backend.
+- Implementar un módulo de pruebas que permita validar componentes, integraciones, flujos completos y condiciones operativas críticas del sistema.
+
+---
+## 5. Estado del arte / soluciones relacionadas
+
+### 5.1 Gamificación
+
+La gamificación se fundamenta en la incorporación de mecánicas propias de los videojuegos en contextos no lúdicos, tales como niveles, puntos de experiencia, logros, misiones periódicas y recompensas virtuales. Diversas plataformas han demostrado que estas estrategias incrementan la retención, el compromiso y la constancia del usuario.
+
+**Duolingo**
+
+Destaca por su sistema de rachas diarias, progresión por niveles y retroalimentación inmediata. Resultan particularmente relevantes:
+
+- La estructura clara de niveles progresivos.
+- El refuerzo positivo constante tras cada actividad completada.
+- La motivación sostenida mediante metas diarias.
+
+**Khan Academy**
+
+Sobresale por su sistema de insignias y seguimiento detallado del progreso por habilidades. Son de interés:
+
+- El reconocimiento de logros específicos vinculados al desempeño.
+- La visualización estructurada del avance del usuario.
+- La alineación de la gamificación con métricas objetivas de rendimiento.
+
+---
+
+### 5.2 Modo Torneos
+
+Las plataformas competitivas digitales implementan estructuras organizadas que garantizan equidad, escalabilidad y claridad en la clasificación.
+
+**Chess.com**
+
+Se caracteriza por su sistema de torneos automatizados y rankings dinámicos. Resultan relevantes:
+
+- La implementación de sistemas de eliminación directa.
+- Rankings actualizados en tiempo real.
+- Emparejamiento competitivo basado en desempeño.
+
+**Plataformas de eSports**
+
+Estas plataformas destacan por la organización de competencias estructuradas a gran escala. Son de interés:
+
+- La utilización de brackets claramente definidos.
+- Sistemas de clasificación automática.
+- Temporadas competitivas que fomentan continuidad y fidelización.
+
+---
+
+### 5.3 Sudoku Digital
+
+Las aplicaciones modernas de Sudoku incluyen generación automática de tableros, validación de soluciones y múltiples niveles de dificultad.
+
+**Sudoku.com**
+
+Se distingue por su experiencia de usuario intuitiva y variedad de niveles. Resultan relevantes:
+
+- Generación dinámica de tableros.
+- Validación automática de errores.
+- Diseño accesible y claro.
+
+**WebSudoku**
+
+Destaca por su simplicidad y enfoque directo en la experiencia de juego. Son de interés:
+
+- Interfaz minimalista.
+- Claridad en la selección de dificultad.
+- Experiencia rápida sin elementos distractores.
+
+---
+
+### 5.4 PvP Digital
+
+El modo jugador contra jugador en entornos digitales requiere mecanismos que garanticen equidad, sincronización y control centralizado.
+
+**Plataformas de ajedrez online**
+
+Se caracterizan por la validación server-side y sincronización precisa de partidas. Resultan relevantes:
+
+- Control central del estado de la partida.
+- Prevención de trampas mediante validación en servidor.
+- Determinación clara del ganador por tiempo o resultado.
+
+**Juegos de trivia en tiempo real**
+
+Destacan por su dinámica competitiva inmediata. Son de interés:
+
+- Competencia basada en velocidad y precisión.
+- Retroalimentación instantánea.
+- Experiencia dinámica y directa.
+
+---
+
+El análisis de plataformas consolidadas evidencia que la combinación de progresión estructurada, competencia organizada y experiencia intuitiva constituye un factor determinante en la retención y el compromiso de los usuarios.
+
+CEREBRO se posiciona como un aporte relevante al integrar de manera coherente:
+
+- Gamificación basada en métricas objetivas de desempeño.
+- Competencia estructurada mediante PvP y torneos.
+- Juego base sólido con validación centralizada.
+- Experiencia consistente entre entornos web y móvil.
+- Arquitectura tecnológica moderna basada en contenedores.
+
+A diferencia de las plataformas analizadas, que suelen especializarse en uno de estos componentes, CEREBRO propone una integración integral de progresión, competencia y solidez arquitectónica dentro del ámbito de los juegos de desafío mental, configurándose como una contribución innovadora en este contexto.
+
+
+## 6. Requerimientos
+
+### 6.1 Funcionales
+
+Definirán las funciones y comportamientos que deberá ofrecer CEREBRO.
+
+- El sistema deberá permitir el registro, inicio de sesión, verificación de correo y recuperación de contraseña.
+- El sistema deberá ofrecer gestión de perfil de usuario, incluyendo alias, avatar y preferencias básicas.
+- El sistema deberá implementar Sudoku como juego base, permitiendo seleccionar dificultad, generar tableros válidos y validar partidas.
+- El sistema deberá incorporar un sistema de pistas limitadas dentro del modo de juego.
+- El sistema deberá registrar el desempeño del usuario para alimentar progresión, experiencia y niveles.
+- El sistema deberá incluir gamificación, mediante logros, rachas, recompensas y seguimiento del avance personal.
+- El sistema deberá ofrecer un modo PvP, donde dos jugadores compitan resolviendo el mismo tablero en igualdad de condiciones.
+- El sistema deberá permitir la creación, inscripción, ejecución y cierre de torneos.
+- El sistema deberá generar rankings, tanto globales como por torneo o temporada.
+- El sistema deberá incluir herramientas de administración y monitoreo, para consultar métricas del sistema y apoyar la operación de torneos.
+
+### 6.2 No funcionales
+
+Definirán las condiciones de calidad, restricciones técnicas y atributos que deberá cumplir la plataforma.
+
+- La solución deberá construirse bajo una arquitectura basada en contenedores.
+- El backend deberá ser único y compartido entre los clientes web y móvil.
+- El sistema deberá contar con validación server-side, especialmente en modos competitivos, para garantizar integridad y evitar trampas.
+- La plataforma deberá manejar una API formal y documentada, con contratos claros entre frontend y backend.
+- El sistema deberá ser escalable, de forma que permita incorporar nuevos módulos, modos de juego o servicios sin rehacer toda la arquitectura.
+- El sistema deberá ser mantenible, separando responsabilidades entre autenticación, juego, torneos, PvP, métricas y administración.
+- El despliegue deberá ser reproducible, con configuración clara de ambientes de desarrollo, pruebas y producción.
+- La solución deberá garantizar un nivel adecuado de seguridad, mediante autenticación, control de acceso y protección de endpoints sensibles.
+- La plataforma deberá procurar consistencia de experiencia entre sus distintos canales de acceso.
+- El sistema deberá incluir mecanismos de observabilidad, como métricas, monitoreo de actividad y estado de servicios.
+- El producto deberá desarrollarse con enfoque incremental, priorizando funcionalidades esenciales antes de ampliar alcance.
+
+
+## 7. Diseño y arquitectura
+
+Esta sección describe cómo se estructura la solución de CEREBRO a nivel conceptual y técnico, justificando las decisiones que tienen mayor impacto sobre el desarrollo, la mantenibilidad y la escalabilidad del sistema.
+
+### 7.1 Evaluación de alternativas
+
+La evaluación de alternativas se concentró en decisiones estructurales que afectan directamente la reproducibilidad del juego, la integridad competitiva y la coordinación entre módulos. Los criterios considerados fueron equidad, trazabilidad, mantenibilidad, complejidad operativa y capacidad de evolución del sistema.
+
+En el módulo de Sudoku se analizaron alternativas basadas en tableros prefabricados y en generación dinámica. Se adoptó la generación dinámica apoyada en una librería especializada con resolución y verificación de unicidad, porque evita depender de catálogos estáticos y permite controlar con mayor rigor la validez del tablero. Dentro de esta decisión, el uso de semillas se definió como mecanismo central para reproducir exactamente una partida, compartir el mismo reto entre jugadores y auditar resultados posteriores. Esta elección tiene un impacto directo sobre la equidad de PvP y torneos, ya que garantiza que la comparación entre jugadores se realice sobre una misma instancia de juego y no sobre tableros equivalentes solo de manera aproximada.
+
+También se evaluó cómo representar la dificultad, el puntaje y la progresión del jugador. Frente a un enfoque centrado únicamente en completar partidas, se adoptó un esquema que relaciona dificultad del tablero, desempeño del usuario, estadísticas, experiencia, niveles y logros. Esta decisión permite que la progresión no dependa solo de la frecuencia de uso, sino también de métricas consistentes con el reto resuelto, haciendo que la gamificación tenga una base medible y coherente con la experiencia competitiva. De esta manera, el sistema puede registrar resultados, comparar rendimiento y sostener rankings y recompensas sobre información homogénea.
+
+En la arquitectura del módulo PvP se compararon alternativas de validación client-side y server-side, así como esquemas de comunicación puramente basados en polling o completamente orientados a sockets. La solución adoptada centraliza en backend la validación de jugadas, el estado oficial del match, la finalización y el abandono, porque en un entorno competitivo la lógica del cliente no puede considerarse fuente confiable. Para la sincronización se adoptó un enfoque híbrido: polling para consultar el estado visible de la partida y webhooks para notificar eventos relevantes entre servicios. Esta combinación reduce complejidad operativa frente a una infraestructura completamente en tiempo real, pero conserva trazabilidad, desacoplamiento y capacidad de integración con otros módulos.
+
+En el módulo de torneos, la evaluación se centró en la necesidad de coordinar inscripción, control de estados, sesiones oficiales de juego y generación de ranking. Frente a una solución donde el torneo fuera solo un contenedor visual de partidas, se adoptó un módulo con reglas explícitas de acceso, participación y cierre, integrado con autenticación, Sudoku y ranking. Esta decisión permite que el torneo funcione como una estructura competitiva real, con control sobre quién participa, cuándo se habilita una sesión oficial, cómo se registran los resultados y de qué manera se actualiza la clasificación. En conjunto, estas decisiones muestran que la evaluación de alternativas no se limitó a elegir tecnologías de interfaz o soporte, sino a justificar los mecanismos que sostienen la reproducibilidad del juego, la progresión del usuario y la integridad competitiva del sistema.
+
+
+### 7.2 Arquitectura
+
+#### 7.2.1 Descripción general de la arquitectura
+
+CEREBRO se organiza bajo una arquitectura cliente-servidor, modular y desplegada mediante contenedores. La solución combina una aplicación principal para el usuario final, varios servicios backend especializados y un entorno administrativo orientado a observabilidad y operación. Este enfoque permite separar responsabilidades entre autenticación, juego, seguimiento del usuario, competencia PvP, torneos y administración, evitando concentrar toda la lógica en un único componente.
+
+De manera general, la solución se apoya en un frontend que centraliza la experiencia del usuario, un backend principal que resuelve autenticación, progreso y torneos, un backend PvP encargado de la lógica competitiva uno contra uno, un backend administrativo para métricas y monitoreo, y ROBLE como proveedor compartido de autenticación y persistencia. Esta organización guarda coherencia con la alternativa seleccionada previamente, ya que responde a criterios de desacoplamiento, mantenibilidad, despliegue reproducible e integridad competitiva.
+#### 7.2.2 Componentes del sistema e interacción
+
+##### 7.2.2.1 Descripción de componentes
+
+Los componentes principales del sistema son el frontend principal, el backend central, el backend PvP, el backend administrativo, el dashboard administrativo, la librería de Sudoku y ROBLE como servicio externo. El frontend principal tiene la responsabilidad de ofrecer los flujos de autenticación, juego, perfil, torneos y acceso al modo PvP. El backend central concentra autenticación, gestión de usuarios, experiencia, niveles, rachas, logros, estadísticas y torneos. El backend PvP resuelve creación de partidas, validación de jugadas, sincronización competitiva, cierre de match y ranking. El backend administrativo consolida métricas, snapshots y datos operativos para monitoreo. El dashboard administrativo permite visualizar esa información para el rol administrador. La librería de Sudoku encapsula funciones de generación, resolución, verificación de unicidad y evaluación de dificultad, mientras que ROBLE actúa como proveedor común de autenticación y persistencia.
+
+Cada uno de estos componentes se relaciona de forma directa con los requerimientos del sistema. El frontend y el backend central soportan autenticación, perfil, progresión y torneos; el backend PvP y la librería de Sudoku sostienen la equidad competitiva y la validación del juego; el backend y dashboard administrativos responden a la necesidad de observabilidad y operación; y ROBLE permite centralizar usuarios, tokens y datos persistentes. En conjunto, esta distribución asegura que los requerimientos funcionales y no funcionales se atiendan mediante componentes con responsabilidades claramente delimitadas.
+
+![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/DiagramaDeArquitecturaCEREBRO.png)
+
+##### 7.2.2.2 Interacción entre módulos
+
+La comunicación entre los componentes se realiza principalmente mediante APIs REST y mecanismos complementarios de sincronización y notificación. El frontend consume rutas del backend central para autenticación, perfil, progreso y torneos, y consume rutas del backend PvP para partidas competitivas. El backend PvP consulta al backend central cuando requiere validar información relacionada con torneos, participantes o sincronización de historial competitivo. El backend administrativo consulta a los otros servicios para construir vistas agregadas del estado del sistema, mientras que el frontend reporta actividad mediante heartbeats para soportar monitoreo en vivo.
+
+Los flujos de datos muestran una dependencia controlada entre módulos: los clientes envían solicitudes a servicios especializados, estos aplican reglas de negocio y luego consultan o actualizan información en ROBLE. Existen dependencias funcionales entre autenticación, progreso, torneos y PvP, pero se mantienen mediante interfaces claras, lo que reduce el acoplamiento y favorece la evolución independiente de cada servicio. Esta interacción refleja una arquitectura modular con colaboración entre dominios, en lugar de un diseño fuertemente acoplado o centralizado.
+
+![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/DiagramaDeInteraccionEntreModulosCEREBRO.png)
+
+##### 7.2.2.3 Comportamiento
+
+El comportamiento de la arquitectura se observa en secuencias como autenticación de usuarios, inicio y cierre de partidas de Sudoku, actualización de estadísticas y logros, inscripción y ejecución de torneos, creación y validación de partidas PvP y consulta de métricas administrativas. Estos flujos muestran que el sistema distribuye sus responsabilidades de manera coherente entre cliente, servicios backend especializados y persistencia compartida. En términos generales, el flujo es adecuado para el tipo de solución propuesta porque cada operación crítica se resuelve en el módulo que concentra la responsabilidad correspondiente.
+
+No se identifican pasos claramente innecesarios en los flujos principales, aunque sí existen puntos donde puede aparecer latencia, especialmente en validaciones competitivas, consultas agregadas del panel administrativo o dependencia de ROBLE como servicio externo. Los posibles cuellos de botella se concentran en el backend PvP, la generación o reconstrucción de tableros y la coordinación de torneos en escenarios de concurrencia. Aun así, la interacción refleja un buen desacoplamiento, ya que la lógica de autenticación, juego, torneos, PvP y observabilidad se mantiene separada y coordinada mediante contratos e integraciones controladas.
+
+![Diagrama de secuencia](./Diagramas/DiagramaDeSecuencia/DiagramaDeSecuencia.png)
+
+## 8. Implementación
+
+Esta sección documenta lo construido en CEREBRO, mostrando el avance funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existentes en el repositorio y las integraciones activas entre módulos y servicios externos.
+
+
+### 8.1 Stack tecnológico
+
+El stack implementado combina tecnologías de frontend, backend, despliegue y soporte operativo que responden a las necesidades actuales del proyecto.
+
+- En la aplicación principal se utiliza React 18 con Vite. Esta elección permite trabajar con una interfaz basada en componentes, manejar estados complejos del juego y mantener una estructura adecuada para crecer hacia flujos de autenticación, perfil, torneos y PvP.
+- En el dashboard administrativo se utiliza HTML, CSS y JavaScript del lado del cliente. Esta decisión mantiene el panel ligero y suficiente para tareas operativas, sin introducir una complejidad innecesaria en una interfaz más acotada.
+- En backend se utiliza NestJS con TypeScript. Este framework facilita la organización modular del sistema, la definición de controladores y servicios, el uso de DTOs y validaciones, y una estructura clara para separar autenticación, seguimiento, torneos, PvP y administración.
+- La persistencia y autenticación se apoyan en ROBLE, que actúa como proveedor externo de base de datos y auth. Esto reduce la necesidad de construir infraestructura propia en esta etapa y centraliza usuarios, tokens y datos persistentes.
+- Para despliegue se utilizan Docker, Dockerfiles y docker-compose. Esto permite reproducir el entorno de desarrollo y levantar en conjunto la aplicación principal, los servicios backend y el dashboard administrativo.
+- En la capa web se utiliza Nginx como servidor y proxy para redirigir rutas del frontend hacia los distintos servicios backend.
+- Para documentación técnica de APIs se utiliza Swagger en los servicios NestJS, lo que facilita inspección, prueba y validación de endpoints.
+- Para pruebas se incluyen Jest, Supertest, Vitest y React Testing Library, además de un script en Python para validación del flujo PvP. Esto refleja una estrategia mixta para cubrir frontend, backend e integraciones.
+- Existe además una librería separada de Sudoku publicada, enfocada en generación, resolución y validación de tableros.
+
+En conjunto, este stack muestra una implementación alineada con el objetivo del proyecto: construir una plataforma web funcional, modular, reproducible y extensible.
+
+### 8.2 Componentes
+
+El proyecto se encuentra organizado en varios componentes que ya tienen una responsabilidad técnica definida.
+
+#### 8.2.1 Aplicación principal
+
+La aplicación principal corresponde al frontend para usuario final. Desde esta interfaz se encuentran implementados los flujos de:
+
+- autenticación de usuario
+- juego individual de Sudoku
+- perfil y estadísticas personales
+- exploración y gestión de torneos
+- flujo PvP mediante código de acceso
+
+Este frontend consume varias APIs y centraliza la experiencia del usuario final en una sola aplicación web.
+
+#### 8.2.2 Backend central de autenticación, personal tracking y torneos
+
+Este servicio concentra la mayor parte de la lógica de negocio no relacionada con PvP directo. Entre sus responsabilidades se encuentran:
+
+- login, signup, verificación de correo, refresh y recuperación de contraseña
+- inicialización automática del perfil del usuario autenticado
+- manejo de perfiles, experiencia, niveles y rachas
+- gestión de logros, sesiones de juego y estadísticas por juego
+- creación, consulta, edición y cancelación de torneos
+- inscripción de participantes y generación de ranking por torneo
+- apertura y cierre de sesiones oficiales de torneo para Sudoku
+
+Este backend ya funciona como servicio central para usuarios, progreso y torneos.
+
+#### 8.2.3 Backend PvP
+
+El backend PvP se encuentra separado del backend central y atiende exclusivamente la lógica competitiva uno contra uno. Implementa:
+
+- creación de partidas
+- unión a partidas por código
+- validación de jugadas sobre el tablero compartido
+- detección de finalización o abandono
+- actualización de ranking PvP
+- emisión de eventos mediante webhooks
+- sincronización del historial PvP hacia el backend principal cuando la configuración de servicio lo permite
+
+Este componente representa el dominio más especializado del sistema y se mantiene desacoplado del backend central para favorecer mantenibilidad y crecimiento futuro.
+
+#### 8.2.4 Backend administrativo
+
+El backend administrativo existe como servicio independiente y se orienta a observabilidad y operación. Entre sus funciones se encuentran:
+
+- exponer métricas agregadas del sistema
+- consultar snapshots de usuarios, actividad y torneos
+- recibir heartbeats de presencia desde el frontend
+- ofrecer datos en vivo para el panel administrativo
+- servir como puente operativo hacia los otros servicios
+
+Este componente no se enfoca en la experiencia del jugador, sino en apoyar el monitoreo y la administración del sistema.
+
+#### 8.2.5 Dashboard administrativo
+
+El dashboard administrativo es la interfaz web orientada al rol admin. Desde esta capa se pueden consultar:
+
+- datos agregados del sistema
+- gráficas de actividad
+- sesiones activas y estados en vivo
+- listado y gestión operativa de torneos
+
+Su valor dentro del proyecto está en ofrecer visibilidad del estado del sistema sin depender directamente de herramientas externas.
+
+#### 8.2.6 Librería de Sudoku
+
+El proyecto también incluye una librería especializada en Sudoku. Esta librería concentra funciones de:
+
+- generación de soluciones
+- creación de puzzles
+- verificación de unicidad
+- resolución de tableros
+- evaluación de dificultad
+- soporte para notas y pistas
+
+Este componente es importante porque encapsula la lógica de juego y evita repetir implementaciónes en otras capas.
+
+### 8.3 Integraciones
+
+La implementación no funciona como un conjunto de módulos aislados, sino como una red de servicios conectados entre sí y con componentes externos.
+
+#### 8.3.1 Integración con ROBLE
+
+La integración más importante del proyecto es con ROBLE. Este servicio se utiliza para:
+
+- autenticación de usuarios
+- validación de tokens
+- lectura e insercion de datos
+- actualización de perfiles, torneos, sesiones, rankings y suscripciones
+
+En la práctica, el backend central y el backend PvP dependen de ROBLE como proveedor común de persistencia y autenticación. Esto significa que gran parte del funcionamiento real del sistema está condicionado por la disponibilidad y configuración correcta de este servicio externo.
+
+#### 8.3.2 Integración entre frontend y backends
+
+La aplicación principal consume rutas del backend central para autenticación, perfil, progreso y torneos, y consume rutas del backend PvP para partidas competitivas. Esta integración se realiza mediante endpoints REST y se apoya en configuración centralizada del cliente para resolver bases URL y tokens.
+
+#### 8.3.3 Integración entre servicios internos
+
+También existe comunicación directa entre servicios backend:
+
+- el backend PvP consulta al backend central cuando necesita validar información de torneos o participantes
+- el backend PvP puede sincronizar historial competitivo hacia el backend central
+- el backend administrativo consulta tanto al backend central como al backend PvP para construir vistas agregadas del sistema
+
+Esto muestra que la arquitectura ya no es solo modular a nivel de código, sino también a nivel de colaboración entre servicios.
+
+#### 8.3.4 Integración mediante webhooks
+
+En el módulo PvP se encuentra implementado un sistema de suscripción y emisión de webhooks. Su función es notificar eventos importantes de la partida, como:
+
+- inicio del match
+- finalización de un jugador
+- cierre del match
+- abandono
+
+Esta integración se encuentra operativa en backend y también tiene soporte en frontend mediante rutas receptoras en desarrollo y configuración de proxy.
+
+#### 8.3.5 Integración de observabilidad
+
+El frontend principal envía heartbeats al backend administrativo para reportar actividad de usuario, modo de juego, ruta actual y contexto de sesión. A partir de estos heartbeats, el backend admin construye snapshots en vivo que luego son consumidos por el dashboard.
+
+Esta integración muestra que el proyecto no solo implementa funcionalidad de negocio, sino también mecanismos operativos de monitoreo.
+
+
+## 9. Despliegue y operación
+
+La solución se despliega bajo un esquema basado en contenedores, coordinado mediante `docker-compose`, tanto para entornos locales de desarrollo como para el entorno de despliegue general del proyecto. Este enfoque permite levantar de forma reproducible la aplicación principal, el backend central, el backend PvP, el backend administrativo, el dashboard de administración y un contenedor adicional de simulación para pruebas de PvP. En el caso del despliegue institucional, el proyecto se ejecuta sobre los servidores de OpenLab brindados por la Universidad del Norte, lo que permite contar con una infraestructura accesible para integración, demostración y validación continua del sistema en condiciones más cercanas a un entorno real.
+
+Desde el punto de vista operativo, el proyecto depende de Docker, Docker Compose, Node.js dentro de los contenedores y un conjunto de variables de entorno por servicio. El backend central expone su lógica sobre el puerto `3000`, mientras que el backend PvP y el backend administrativo operan sobre el puerto `3001` dentro de sus contenedores. Hacia el exterior, en el entorno local, el frontend principal se publica en `http://localhost:5051`, el dashboard administrativo en `http://127.0.0.1:5052` y el simulador PvP en `http://localhost:3003`; en el entorno desplegado, estos servicios quedan accesibles a través de la configuración de red y dominio definida en OpenLab. La autenticación y persistencia no se resuelven localmente, sino a través de ROBLE, por lo que el funcionamiento del sistema exige configurar correctamente variables como `ROBLE_AUTH_BASE`, `ROBLE_DB_BASE`, `ROBLE_DBNAME`, además de variables de integración interna como `CONTENEDOR1_BASE_URL`, `CONTENEDOR2_BASE_URL`, `FRONTEND_ORIGIN` y, para el módulo administrativo, credenciales o tokens de administración.
+
+La puesta en marcha del entorno integrado puede realizarse desde la raíz del proyecto mediante `docker compose up --build`, lo que construye las imágenes necesarias y levanta todos los servicios definidos en `docker-compose.yml`. En esta configuración, el frontend depende del backend central, del backend PvP y del backend administrativo; el backend PvP y el backend administrativo dependen del backend central; y el dashboard administrativo depende del backend admin. Esta secuencia asegura que las rutas consumidas por el cliente, los flujos competitivos y las funciones de observabilidad cuenten con los servicios mínimos disponibles antes de iniciar su operación. Para el despliegue general, el repositorio incorpora además un workflow de GitHub Actions en `.github/workflows/main.yml`, activado por `push` a la rama `release`, que se conecta por SSH al servidor de OpenLab, actualiza el repositorio y ejecuta la reconstrucción de los contenedores principales mediante `docker compose build` y `docker compose up -d --remove-orphans`. De esta manera, el despliegue no depende únicamente de ejecución manual, sino también de un mecanismo automatizado de actualización controlada.
+
+En operación, el sistema requiere mantener disponibilidad de ROBLE, conectividad entre contenedores y consistencia en la configuración de endpoints y orígenes permitidos. El frontend principal opera como punto de acceso del usuario final y redirige solicitudes hacia los backends correspondientes mediante la configuración del entorno y del proxy web. El backend PvP añade condiciones particulares de operación, ya que maneja validación server-side, sincronización de partidas y emisión de webhooks, mientras que el backend administrativo recibe heartbeats, consolida snapshots y expone métricas para monitoreo. En el entorno de OpenLab, esto implica además conservar acceso al servidor, integridad de los secretos usados por el workflow de despliegue y consistencia entre la rama publicada y la configuración activa del servicio. En consecuencia, las condiciones mínimas de operación incluyen disponibilidad de red, variables de entorno válidas, acceso a los servicios desplegados y datos de autenticación o prueba para verificar flujos de usuario, torneos, PvP y observabilidad dentro del entorno en ejecución.
+
+## 10. Validación
+
+Presenta el informe de pruebas realizadas para verificar que el sistema funciona correctamente y cumple los requerimientos establecidos.
+
+### 10.1 Pruebas por componentes
+
+Documenta las pruebas unitarias o por módulo ejecutadas, los criterios de éxito, los casos evaluados y los resultados obtenidos.
+
+### 10.2 Pruebas de integración
+
+Describe las pruebas realizadas sobre la interacción entre componentes y servicios, incluyendo flujos completos, manejo de errores y resultados observados.
+
+### 10.3 Pruebas de usabilidad
+
+Expone las pruebas de usabilidad aplicadas para evaluar la experiencia del usuario, indicando metodología, criterios de aceptación, hallazgos y nivel de cumplimiento.
+
+## 11. Resultados y discusión
+
+Presenta los resultados obtenidos a partir del desarrollo y la validación del sistema, e interpreta su significado frente a los objetivos, requerimientos, decisiones de diseño y limitaciones del proyecto.
+
+## 12. Referencias
+
+Incluye todas las fuentes consultadas y citadas en el documento, en el formato de citación definido para el curso o proyecto.

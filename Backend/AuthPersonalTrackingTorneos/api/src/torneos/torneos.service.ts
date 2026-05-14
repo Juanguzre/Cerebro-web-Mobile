@@ -12,7 +12,6 @@ import { EstadoTorneo } from './enums/estado-torneo.enum';
 import { generarCodigoAcceso } from 'src/common/utils/codigo-acceso.util';
 import { UpdateTorneoDto } from './dto/update-torneo.dto';
 import {
-  buildSudokuSeriesPlan,
   calculateSudokuBoardScore,
   calculateSudokuSeriesAggregateScore,
   createSudokuSeriesProgress,
@@ -70,6 +69,14 @@ type PerfilBasicoRecord = {
   nombre?: string | null;
 };
 
+type SudokuSeedRecord = {
+  id?: string;
+  _id?: string;
+  seed?: string | number | null;
+  dificultad?: string | null;
+  huecos?: string | number | null;
+};
+
 type SesionTorneoRecord = {
   _id?: string;
   torneoId: string;
@@ -125,6 +132,7 @@ type TorneoSessionAuditResponse = {
 type SudokuTournamentBoardDefinition = {
   index: number;
   seed: string;
+  seedId?: string | null;
   difficultyKey?: string;
   difficultyLabel?: string;
   holes?: number;
@@ -305,6 +313,7 @@ export class TorneosService {
   private readonly TABLE_PARTICIPANTES = 'Participantes';
   private readonly TABLE_RESULTADOS = 'ResultadosTorneo';
   private readonly TABLE_SESIONES = 'SesionesTorneo';
+  private readonly TABLE_SEEDS_SUDOKU = 'seedsSudoku';
   private readonly TABLE_PVP_BRACKET = 'BracketTorneoPvp';
   private readonly PVP_BRACKET_SNAPSHOT_KEY = 'bracketSnapshot';
   private readonly SESSION_STATUS_INICIADA = 'INICIADA';
@@ -319,6 +328,14 @@ export class TorneosService {
   private readonly SERIE_V2_BOARD_COUNT_OPTIONS = [1, 6, 12, 18] as const;
   private readonly SERIE_V2_CONFIG_VERSION = 2;
   private readonly SERIE_V2_BOARD_TIMEOUT_SECONDS = 45 * 60;
+  private readonly ASCENDING_SUDOKU_DIFFICULTY_KEYS = [
+    'muy-facil',
+    'facil',
+    'medio',
+    'dificil',
+    'experto',
+    'maestro',
+  ] as const;
   private readonly DEFAULT_PVP_BRACKET_SIZE = 8;
   private readonly DEFAULT_PVP_DIFFICULTY_KEY = 'medio';
   private readonly DEFAULT_PVP_BRACKET_MODE = 'ELIMINACION_SIMPLE';
@@ -715,25 +732,199 @@ export class TorneosService {
     return this.sanitizeSerieTournamentConfig(config, strictMode);
   }
 
-  private buildTournamentBoardDefinitions(
-    seriesSeed: string,
+  private normalizeSudokuSeedValue(value: unknown): string | null {
+    if (value === undefined || value === null) return null;
+    const normalized = String(value).trim();
+    if (!normalized) return null;
+
+    if (/^-?\d+(\.\d+)?$/.test(normalized)) {
+      const asNumber = Number(normalized);
+      return Number.isFinite(asNumber) ? String(asNumber) : normalized;
+    }
+
+    return normalized;
+  }
+
+  private getSudokuSeedRecordId(record: SudokuSeedRecord): string | null {
+    return this.normalizeUserId(record?.id) || this.normalizeUserId(record?._id) || null;
+  }
+
+  private resolveSudokuSeedHoles(
+    record: SudokuSeedRecord,
+    difficulty: { label: string },
+  ): number {
+    const parsed = Number(record.huecos);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return Math.floor(parsed);
+    }
+
+    throw new BadRequestException(
+      `El valor de huecos para "${difficulty.label}" es invalido en seedsSudoku.`,
+    );
+  }
+
+  private async readSudokuSeedsByDifficulty(
+    accessToken: string,
+    difficulty: { key: string; label: string },
+  ): Promise<SudokuSeedRecord[]> {
+    const byLabel = await this.roble.read<SudokuSeedRecord>(
+      accessToken,
+      this.TABLE_SEEDS_SUDOKU,
+      { dificultad: difficulty.label },
+    );
+
+    if (Array.isArray(byLabel) && byLabel.length) {
+      return byLabel;
+    }
+
+    if (difficulty.key && difficulty.key !== difficulty.label) {
+      const byKey = await this.roble.read<SudokuSeedRecord>(
+        accessToken,
+        this.TABLE_SEEDS_SUDOKU,
+        { dificultad: difficulty.key },
+      );
+
+      if (Array.isArray(byKey) && byKey.length) {
+        return byKey;
+      }
+    }
+
+    throw new BadRequestException(
+      `No hay seeds configuradas para la dificultad "${difficulty.label}" en seedsSudoku.`,
+    );
+  }
+
+  private pickOfficialSudokuSeedRecord(
+    rows: SudokuSeedRecord[],
+    selectionSource: string,
+    occurrenceOffset: number,
+    difficulty: { label: string },
+  ): SudokuSeedRecord {
+    const candidates = rows
+      .filter((row) => this.normalizeSudokuSeedValue(row?.seed))
+      .sort((left, right) => {
+        const leftKey = `${this.getSudokuSeedRecordId(left) ?? ''}:${this.normalizeSudokuSeedValue(left.seed) ?? ''}`;
+        const rightKey = `${this.getSudokuSeedRecordId(right) ?? ''}:${this.normalizeSudokuSeedValue(right.seed) ?? ''}`;
+        return leftKey.localeCompare(rightKey, 'en');
+      });
+
+    if (!candidates.length) {
+      throw new BadRequestException(
+        `Las seeds configuradas para "${difficulty.label}" no tienen valores validos.`,
+      );
+    }
+
+    const selector = Number(
+      resolveSudokuTournamentSeed(undefined, selectionSource),
+    );
+    const baseIndex =
+      Math.abs(Math.trunc(Number.isFinite(selector) ? selector : 0)) %
+      candidates.length;
+    return candidates[(baseIndex + occurrenceOffset) % candidates.length];
+  }
+
+  private buildOfficialSudokuBoardDefinition(
+    record: SudokuSeedRecord,
+    difficulty: { key: string; label: string; holes: number },
+    index: number,
+  ): SudokuTournamentBoardDefinition {
+    const seed = this.normalizeSudokuSeedValue(record.seed);
+    if (!seed) {
+      throw new BadRequestException(
+        `La seed seleccionada para "${difficulty.label}" es invalida.`,
+      );
+    }
+
+    return {
+      index,
+      seed,
+      seedId: this.getSudokuSeedRecordId(record),
+      difficultyKey: difficulty.key,
+      difficultyLabel: difficulty.label,
+      holes: this.resolveSudokuSeedHoles(record, difficulty),
+    };
+  }
+
+  private resolveSerieBoardDifficulty(
     boardCount: number,
-    difficulty?: {
-      key: string;
-      label: string;
-      holes: number;
+    boardIndex: number,
+    selectedDifficulty?: unknown,
+  ): { key: string; label: string; holes: number } {
+    if (boardCount === 1) {
+      return resolveSudokuTournamentDifficulty(selectedDifficulty);
+    }
+
+    const difficultyCount = this.ASCENDING_SUDOKU_DIFFICULTY_KEYS.length;
+    const difficultyIndex =
+      boardCount > difficultyCount && boardCount % difficultyCount === 0
+        ? Math.min(
+            difficultyCount - 1,
+            Math.floor(boardIndex / (boardCount / difficultyCount)),
+          )
+        : boardIndex % difficultyCount;
+    const difficultyKey = this.ASCENDING_SUDOKU_DIFFICULTY_KEYS[difficultyIndex];
+    return resolveSudokuTournamentDifficulty(difficultyKey);
+  }
+
+  private async buildTournamentBoardDefinitions(
+    accessToken: string,
+    args: {
+      torneo: Pick<TorneoRecord, '_id' | 'nombre' | 'fechaInicio'>;
+      boardCount: number;
+      selectionSource: string;
+      fixedDifficulty?: {
+        key: string;
+        label: string;
+        holes: number;
+      };
+      selectedDifficulty?: unknown;
     },
-  ): SudokuTournamentBoardDefinition[] {
-    return Array.from({ length: boardCount }, (_, index) => ({
-      index: index + 1,
-      seed: resolveSudokuTournamentSeed(
-        undefined,
-        `${seriesSeed}:${index + 1}`,
-      ),
-      difficultyKey: difficulty?.key,
-      difficultyLabel: difficulty?.label,
-      holes: difficulty?.holes,
-    }));
+  ): Promise<SudokuTournamentBoardDefinition[]> {
+    const rowsByDifficulty = new Map<string, Promise<SudokuSeedRecord[]>>();
+    const occurrenceByDifficulty = new Map<string, number>();
+
+    const readRows = (difficulty: { key: string; label: string }) => {
+      const cacheKey = difficulty.label;
+      const cached = rowsByDifficulty.get(cacheKey);
+      if (cached) return cached;
+
+      const rowsPromise = this.readSudokuSeedsByDifficulty(accessToken, difficulty);
+      rowsByDifficulty.set(cacheKey, rowsPromise);
+      return rowsPromise;
+    };
+
+    const boards: SudokuTournamentBoardDefinition[] = [];
+    for (let index = 0; index < args.boardCount; index += 1) {
+      const difficulty =
+        args.fixedDifficulty ??
+        this.resolveSerieBoardDifficulty(
+          args.boardCount,
+          index,
+          args.selectedDifficulty,
+        );
+      const occurrenceKey = difficulty.key;
+      const occurrence = occurrenceByDifficulty.get(occurrenceKey) ?? 0;
+      occurrenceByDifficulty.set(occurrenceKey, occurrence + 1);
+
+      const rows = await readRows(difficulty);
+      const selectionSource = [
+        args.selectionSource,
+        args.torneo._id ?? args.torneo.nombre,
+        args.torneo.fechaInicio,
+        difficulty.key,
+      ]
+        .filter(Boolean)
+        .join(':');
+      const record = this.pickOfficialSudokuSeedRecord(
+        rows,
+        selectionSource,
+        occurrence,
+        difficulty,
+      );
+      boards.push(this.buildOfficialSudokuBoardDefinition(record, difficulty, index + 1));
+    }
+
+    return boards;
   }
 
   private parseTournamentDate(value: unknown): Date | null {
@@ -754,7 +945,10 @@ export class TorneosService {
     return parsed;
   }
 
-  private getTournamentRules(torneo: TorneoRecord): SudokuTournamentRules {
+  private async getTournamentRules(
+    accessToken: string,
+    torneo: TorneoRecord,
+  ): Promise<SudokuTournamentRules> {
     const tournamentType = this.getTournamentType(torneo);
     if (tournamentType !== this.TOURNAMENT_TYPE_SERIE) {
       throw new BadRequestException(
@@ -768,37 +962,31 @@ export class TorneosService {
     const boardCount =
       this.resolvePositiveLimit(config.numeroTableros) ??
       this.DEFAULT_TOURNAMENT_BOARD_COUNT;
-    const fallbackSeedSource = [
+    const selectionSource = [
+      String(config.seedFija ?? '').trim() || null,
       torneo._id ?? torneo.nombre,
       torneo.fechaInicio,
       String(config.dificultad ?? boardCount),
     ]
       .filter(Boolean)
       .join(':');
-    const seriesSeed = resolveSudokuTournamentSeed(
-      config.seedFija,
-      fallbackSeedSource,
-    );
 
     if (this.isSerieTournamentV2Config(config)) {
-      const boards = buildSudokuSeriesPlan({
+      const boards = await this.buildTournamentBoardDefinitions(accessToken, {
+        torneo,
         boardCount,
-        seriesSeed,
+        selectionSource,
         selectedDifficulty: config.dificultad,
       });
-      const firstBoard = boards[0] ?? buildSudokuSeriesPlan({
-        boardCount: 1,
-        seriesSeed,
-        selectedDifficulty: config.dificultad,
-      })[0];
+      const firstBoard = boards[0];
 
       return {
         juegoId: this.TOURNAMENT_GAME_SUDOKU,
         difficultyKey: firstBoard?.difficultyKey ?? 'medio',
         difficultyLabel: firstBoard?.difficultyLabel ?? 'Intermedio',
         holes: firstBoard?.holes ?? 40,
-        seed: seriesSeed,
-        seedId: String(config.seedId ?? '').trim() || null,
+        seed: firstBoard.seed,
+        seedId: firstBoard.seedId ?? null,
         hintLimit: 0,
         timeLimitSeconds: this.SERIE_V2_BOARD_TIMEOUT_SECONDS,
         attemptLimit: 1,
@@ -815,23 +1003,26 @@ export class TorneosService {
     const timeLimitMinutes =
       this.resolvePositiveLimit(config.duracionMaximaMin) ??
       this.DEFAULT_TOURNAMENT_DURATION_MINUTES;
+    const boards = await this.buildTournamentBoardDefinitions(accessToken, {
+      torneo,
+      boardCount,
+      selectionSource,
+      fixedDifficulty: difficulty,
+    });
+    const firstBoard = boards[0];
 
     return {
       juegoId: this.TOURNAMENT_GAME_SUDOKU,
       difficultyKey: difficulty.key,
       difficultyLabel: difficulty.label,
       holes: difficulty.holes,
-      seed: seriesSeed,
-      seedId: String(config.seedId ?? '').trim() || null,
+      seed: firstBoard.seed,
+      seedId: firstBoard.seedId ?? null,
       hintLimit: 0,
       timeLimitSeconds: timeLimitMinutes * 60,
       attemptLimit: 1,
       boardCount,
-      boards: this.buildTournamentBoardDefinitions(
-        seriesSeed,
-        boardCount,
-        difficulty,
-      ),
+      boards,
       torneoTipo: tournamentType,
       serieVersion: 1,
       progressionMode: 'LEGACY',
@@ -853,6 +1044,7 @@ export class TorneosService {
       boards: rules.boards.map((board, index) => ({
         index: board.index || index + 1,
         seed: board.seed,
+        seedId: board.seedId ?? null,
         difficultyKey: board.difficultyKey || rules.difficultyKey,
         difficultyLabel: board.difficultyLabel || rules.difficultyLabel,
         holes: Number(board.holes) || rules.holes,
@@ -3165,7 +3357,9 @@ export class TorneosService {
         puntajeFinal: summary.score,
         errores: this.getSerieAccumulatedErrors(progress),
         pistasUsadas: this.getSerieAccumulatedHints(progress),
-        seedId: this.serializeSerieProgress(progress),
+        seed: rules.seed,
+        seedId: rules.seedId,
+        serieProgress: progress,
       },
     );
 
@@ -3218,7 +3412,8 @@ export class TorneosService {
       juegoId: rules.juegoId,
       estado: this.SESSION_STATUS_INICIADA,
       seed: rules.seed,
-      seedId: this.serializeSerieProgress(serieProgress),
+      seedId: rules.seedId,
+      serieProgress,
       intentoNumero: attemptsUsed + 1,
       fechaInicio: startedAt,
       fechaFin: null,
@@ -3289,7 +3484,9 @@ export class TorneosService {
         '_id',
         session._id,
         {
-          seedId: this.serializeSerieProgress(progress),
+          seed: rules.seed,
+          seedId: rules.seedId,
+          serieProgress: progress,
         },
       );
 
@@ -3315,7 +3512,9 @@ export class TorneosService {
           '_id',
           session._id,
           {
-            seedId: this.serializeSerieProgress(progress),
+            seed: rules.seed,
+            seedId: rules.seedId,
+            serieProgress: progress,
           },
         );
 
@@ -3386,7 +3585,9 @@ export class TorneosService {
       '_id',
       session._id,
       {
-        seedId: this.serializeSerieProgress(progress),
+        seed: rules.seed,
+        seedId: rules.seedId,
+        serieProgress: progress,
       },
     );
 
@@ -4508,7 +4709,7 @@ export class TorneosService {
       );
     }
 
-    const rules = this.getTournamentRules(torneo);
+    const rules = await this.getTournamentRules(accessToken, torneo);
     const isSerieV2 = this.isSerieTournamentV2Config(tournamentConfig);
 
     const sessions = await this.listarSesionesUsuario(
@@ -4668,7 +4869,7 @@ export class TorneosService {
       );
     }
 
-    const rules = this.getTournamentRules(torneo);
+    const rules = await this.getTournamentRules(accessToken, torneo);
     const elapsedSeconds = this.getSessionElapsedSeconds(session);
     const safeErrorCount = Math.max(
       0,
@@ -4859,7 +5060,7 @@ export class TorneosService {
       );
     }
 
-    const rules = this.getTournamentRules(torneo);
+    const rules = await this.getTournamentRules(accessToken, torneo);
     if (rules.serieVersion !== this.SERIE_V2_CONFIG_VERSION) {
       throw new BadRequestException(
         'El torneo actual no usa la nueva serie ascendente.',
@@ -4922,7 +5123,9 @@ export class TorneosService {
         '_id',
         sessionId,
         {
-          seedId: this.serializeSerieProgress(progress),
+          seed: rules.seed,
+          seedId: rules.seedId,
+          serieProgress: progress,
         },
       );
 
@@ -5056,7 +5259,9 @@ export class TorneosService {
       '_id',
       sessionId,
       {
-        seedId: this.serializeSerieProgress(progress),
+        seed: rules.seed,
+        seedId: rules.seedId,
+        serieProgress: progress,
       },
     );
 

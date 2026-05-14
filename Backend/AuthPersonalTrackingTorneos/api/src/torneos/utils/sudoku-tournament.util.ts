@@ -7,6 +7,7 @@ export type SudokuDifficultyDefinition = {
 export type SudokuSeriesBoardDefinition = {
   index: number;
   seed: string;
+  seedId?: string | null;
   difficultyKey: string;
   difficultyLabel: string;
   holes: number;
@@ -15,6 +16,7 @@ export type SudokuSeriesBoardDefinition = {
 export type SudokuSeriesBoardProgressState = {
   index: number;
   seed: string;
+  seedId?: string | null;
   difficultyKey: string;
   difficultyLabel: string;
   holes: number;
@@ -245,8 +247,15 @@ export function buildSudokuSeriesPlan(args: {
     safeBoardCount === 1
       ? [resolveSudokuTournamentDifficulty(args.selectedDifficulty)]
       : Array.from({ length: safeBoardCount }, (_, index) => {
-          const key =
-            ascendingDifficultyKeys[index % ascendingDifficultyKeys.length];
+          const difficultyCount = ascendingDifficultyKeys.length;
+          const difficultyIndex =
+            safeBoardCount > difficultyCount && safeBoardCount % difficultyCount === 0
+              ? Math.min(
+                  difficultyCount - 1,
+                  Math.floor(index / (safeBoardCount / difficultyCount)),
+                )
+              : index % difficultyCount;
+          const key = ascendingDifficultyKeys[difficultyIndex];
           return resolveSudokuTournamentDifficulty(key);
         });
 
@@ -342,6 +351,7 @@ export function createSudokuSeriesProgress(args: {
     boards: args.boards.map((board, index) => ({
       index: board.index || index + 1,
       seed: board.seed,
+      seedId: board.seedId ?? null,
       difficultyKey: board.difficultyKey,
       difficultyLabel: board.difficultyLabel,
       holes: board.holes,

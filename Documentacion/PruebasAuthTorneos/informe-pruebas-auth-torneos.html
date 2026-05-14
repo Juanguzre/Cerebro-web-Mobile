@@ -99,7 +99,7 @@
       <h1>Informe De Estrategia Y Evidencia De Pruebas</h1>
       <p class="meta">
         Modulos evaluados: <code>Auth</code> y <code>Torneos</code><br />
-        Fecha de ejecucion: 29 de marzo de 2026
+        Fecha de ejecucion: 14 de mayo de 2026
       </p>
 
       <h2>1. Estrategia De Verificacion</h2>
@@ -127,7 +127,10 @@
           En frontend se utilizaron pruebas de componentes con <code>Vitest</code> y
           <code>React Testing Library</code>.
         </li>
-        <li>Se evaluaron controladores, paginas y componentes clave de Auth y Torneos.</li>
+        <li>
+          Se evaluaron controladores, servicios, guards, utilidades, paginas y componentes
+          clave de Auth y Torneos.
+        </li>
       </ul>
 
       <h3>2.3 Criterios De Exito</h3>
@@ -148,43 +151,66 @@
         <li>Solicitud de recuperacion de contrasena.</li>
         <li>Restablecimiento de contrasena.</li>
         <li>Cierre de sesion, verificacion de token y consulta de usuarios.</li>
+        <li>Delegacion completa de <code>AuthService</code> hacia <code>RobleService</code>.</li>
+        <li>Rechazo de encabezados <code>Authorization</code> invalidos en <code>RobleAuthGuard</code>.</li>
+        <li>Normalizacion de identificadores del usuario autenticado.</li>
       </ul>
 
       <h4>Torneos</h4>
       <ul>
-        <li>Listado de torneos publicos y autenticados.</li>
-        <li>Creacion de torneo <code>SERIE</code>.</li>
-        <li>Union a torneo mediante codigo.</li>
+        <li>Listado, detalle, participantes, ranking y bracket publico/autenticado.</li>
+        <li>Creacion, edicion y cancelacion de torneos.</li>
+        <li>Union y resolucion de torneo privado mediante codigo.</li>
         <li>Cambio de estado del torneo.</li>
-        <li>Visualizacion de ranking y detalle del torneo.</li>
+        <li>Inicio, finalizacion y avance de sesiones de torneo <code>SERIE</code>.</li>
+        <li>Registro de resultados, historial de participacion y apertura de cruce PvP.</li>
+        <li>Generacion, scoring y progreso de series Sudoku.</li>
       </ul>
 
       <h3>2.5 Evidencia De Ejecucion</h3>
       <p>
-        Backend por componentes: comando <code>npx jest --runInBand</code>. Resultado:
-        <code>3 suites</code>, <code>18 pruebas</code>, <code>0 fallos</code>.
+        Backend por componentes: comando <code>npm test -- --runInBand</code>. Resultado:
+        <code>7 suites</code>, <code>65 pruebas</code>, <code>0 fallos</code>.
+        Cobertura ejecutada con <code>npm run test:cov -- --runInBand</code>.
       </p>
+      <ul>
+        <li>
+          Cobertura general: <code>38.99% statements</code>,
+          <code>30.22% branches</code>, <code>46.96% functions</code>,
+          <code>39.58% lines</code>.
+        </li>
+        <li>
+          Cobertura <code>src/auth</code>: <code>89.41% statements</code>,
+          <code>70.37% branches</code>, <code>100% functions</code>,
+          <code>91.13% lines</code>.
+        </li>
+        <li>
+          Cobertura <code>src/torneos/utils</code>: <code>91.04% statements</code>,
+          <code>72.56% branches</code>, <code>95.45% functions</code>,
+          <code>92.57% lines</code>.
+        </li>
+      </ul>
       <div class="figure">
         <img src="./capturas/backend-componentes.png" alt="Pruebas por componentes en backend" />
         <p class="caption">
           Figura 1. Ejecucion exitosa de pruebas por componentes en backend para los modulos
-          Auth y Torneos.
+          Auth y Torneos. Los resultados textuales fueron actualizados el 14 de mayo de 2026.
         </p>
       </div>
 
       <p>
         Frontend por componentes: comando <code>npm run test:run</code>. Resultado:
-        <code>8 archivos</code>, <code>16 pruebas</code>, <code>0 fallos</code>.
+        <code>10 archivos</code>, <code>36 pruebas</code>, <code>0 fallos</code>.
       </p>
       <div class="figure">
         <img src="./capturas/frontend-componentes.png" alt="Pruebas por componentes en frontend" />
         <p class="caption">
           Figura 2. Ejecucion exitosa de pruebas por componentes en frontend para los modulos
-          Auth y Torneos.
+          Auth y Torneos. Los resultados textuales fueron actualizados el 14 de mayo de 2026.
         </p>
       </div>
 
-      <h2>3. Pruebas De Integración</h2>
+      <h2>3. Pruebas De Integracion</h2>
       <h3>3.1 Objetivo</h3>
       <p>
         Las pruebas de integracion tienen como proposito verificar la interaccion entre
@@ -211,31 +237,40 @@
       <h3>3.4 Flujos Evaluados</h3>
       <h4>Auth</h4>
       <ul>
-        <li><code>login</code>, <code>refresh</code>, <code>signup</code>, <code>verify-email</code></li>
+        <li>
+          <code>login</code>, <code>refresh</code>, <code>signup</code>,
+          <code>signup-direct</code>, <code>verify-email</code>
+        </li>
         <li><code>forgot-password</code>, <code>reset-password</code>, <code>verify-token</code></li>
         <li><code>users</code> y <code>logout</code></li>
       </ul>
 
       <h4>Torneos</h4>
       <ul>
-        <li>Listado publico, detalle publico y ranking publico.</li>
-        <li>Creacion autenticada de torneo.</li>
-        <li>Union a torneo mediante codigo.</li>
-        <li>Cambio de estado.</li>
+        <li>Listado, detalle, participantes, ranking y bracket publico.</li>
+        <li>Listado, detalle, participantes, ranking y bracket autenticado.</li>
+        <li>Creacion, edicion y cancelacion autenticada de torneo.</li>
+        <li>Resolucion y union a torneo mediante codigo.</li>
+        <li>Cambio de estado y diagnostico de sesiones.</li>
+        <li>Inicio, finalizacion y avance de sesiones de torneo.</li>
+        <li>Registro de resultado, historial de participacion y resultados por usuario.</li>
+        <li>Apertura de match PvP actual.</li>
         <li>Rechazo de solicitudes invalidas.</li>
       </ul>
 
       <h3>3.5 Evidencia De Ejecucion</h3>
       <p>
-        Backend integración: comando
-        <code>npx jest --config ./test/jest-e2e.json --runInBand</code>. Resultado:
-        <code>3 suites</code>, <code>22 pruebas</code>, <code>0 fallos</code>.
+        Backend integracion: comando
+        <code>npm run test:e2e -- --runInBand</code>. Resultado:
+        <code>3 suites</code>, <code>41 pruebas</code>, <code>0 fallos</code>.
+        Compilacion backend con <code>npm run build</code>: <code>OK</code>, sin errores de
+        TypeScript/Nest.
       </p>
       <div class="figure">
         <img src="./capturas/backend-integracion.png" alt="Pruebas de integracion en backend" />
         <p class="caption">
           Figura 3. Ejecucion exitosa de pruebas de integracion en backend para los modulos
-          Auth y Torneos.
+          Auth y Torneos. Los resultados textuales fueron actualizados el 14 de mayo de 2026.
         </p>
       </div>
 
@@ -247,14 +282,16 @@
         completitud de tareas y nivel de satisfaccion del usuario.
       </p>
 
-      <h2>5. Conclusión</h2>
+      <h2>5. Conclusion</h2>
       <p>
         Con base en la evidencia obtenida, se concluye que los modulos <code>Auth</code> y
-        <code>Torneos</code> cumplen satisfactoriamente con los escenarios funcionales
-        principales definidos para esta fase del proyecto. Las pruebas por componentes
-        confirmaron el funcionamiento correcto de las unidades evaluadas de manera aislada,
-        mientras que las pruebas de integracion validaron la correcta interaccion entre rutas,
-        validaciones, guards y servicios del backend.
+        <code>Torneos</code> cuentan con cobertura funcional suficiente para los flujos
+        principales de autenticacion, autorizacion por guard, gestion de torneos, sesiones
+        <code>SERIE</code>, bracket PvP, rankings y consultas publicas/autenticadas. Las
+        pruebas por componentes confirmaron el funcionamiento correcto de controladores,
+        servicios, guardias y utilidades de manera aislada, mientras que las pruebas de
+        integracion validaron la correcta interaccion entre rutas, validaciones, guards y
+        servicios del backend.
       </p>
     </main>
   </body>

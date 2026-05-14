@@ -110,60 +110,54 @@ describe('sudoku-tournament.util', () => {
     ]);
   });
 
-  it('builds a twelve-board ascending series with two full difficulty cycles', () => {
+  it('builds a twelve-board ascending series with two boards per difficulty', () => {
     const boards = buildSudokuSeriesPlan({
       boardCount: 12,
       seriesSeed: '789',
     });
 
     expect(boards).toHaveLength(12);
-    expect(boards.slice(0, 6).map((board) => board.difficultyKey)).toEqual([
+    expect(boards.map((board) => board.difficultyKey)).toEqual([
+      'muy-facil',
       'muy-facil',
       'facil',
+      'facil',
+      'medio',
       'medio',
       'dificil',
+      'dificil',
+      'experto',
       'experto',
       'maestro',
-    ]);
-    expect(boards.slice(6).map((board) => board.difficultyKey)).toEqual([
-      'muy-facil',
-      'facil',
-      'medio',
-      'dificil',
-      'experto',
       'maestro',
     ]);
   });
 
-  it('builds an eighteen-board ascending series with three full difficulty cycles', () => {
+  it('builds an eighteen-board ascending series with three boards per difficulty', () => {
     const boards = buildSudokuSeriesPlan({
       boardCount: 18,
       seriesSeed: '987',
     });
 
     expect(boards).toHaveLength(18);
-    expect(boards.slice(0, 6).map((board) => board.difficultyKey)).toEqual([
+    expect(boards.map((board) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'muy-facil',
       'muy-facil',
       'facil',
+      'facil',
+      'facil',
+      'medio',
+      'medio',
       'medio',
       'dificil',
+      'dificil',
+      'dificil',
+      'experto',
+      'experto',
       'experto',
       'maestro',
-    ]);
-    expect(boards.slice(6, 12).map((board) => board.difficultyKey)).toEqual([
-      'muy-facil',
-      'facil',
-      'medio',
-      'dificil',
-      'experto',
       'maestro',
-    ]);
-    expect(boards.slice(12).map((board) => board.difficultyKey)).toEqual([
-      'muy-facil',
-      'facil',
-      'medio',
-      'dificil',
-      'experto',
       'maestro',
     ]);
   });
