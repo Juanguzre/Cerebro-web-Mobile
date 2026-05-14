@@ -1,4 +1,4 @@
-# Guía para el informe del proyecto
+
 
 ## 1. Introducción
 
