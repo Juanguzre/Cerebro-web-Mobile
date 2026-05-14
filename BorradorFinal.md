@@ -258,7 +258,7 @@ No se identifican pasos claramente innecesarios en los flujos principales, aunqu
 
 ## 8. Implementación
 
-Esta sección documenta lo construido en CEREBRO, mostrando el avance funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existentes en el repositorio y las integraciones activas entre módulos y servicios externos.
+Esta sección documenta lo construido en CEREBRO, mostrando el apartado funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existen en el repositorio y las integraciones activas entre módulos y servicios externos.
 
 
 ### 8.1 Stack tecnológico
