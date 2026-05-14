@@ -7,7 +7,7 @@
 
 ## Fecha De Ejecucion
 
-- `29 de marzo de 2026`
+- `14 de mayo de 2026`
 
 ## 1. Estrategia De Verificacion
 
@@ -25,7 +25,7 @@ Las pruebas por componentes tienen como objetivo validar el comportamiento aisla
 
 - En backend se utilizaron pruebas unitarias con `Jest`.
 - En frontend se utilizaron pruebas de componentes con `Vitest` y `React Testing Library`.
-- Se evaluaron controladores, paginas y componentes clave de los flujos de autenticacion y torneos.
+- Se evaluaron controladores, servicios, guards, utilidades, paginas y componentes clave de los flujos de autenticacion y torneos.
 
 ### 2.3 Criterios De Exito
 
@@ -47,35 +47,55 @@ Las pruebas por componentes tienen como objetivo validar el comportamiento aisla
 - Cierre de sesion.
 - Verificacion de token.
 - Consulta de usuarios autenticados.
+- Delegacion completa de `AuthService` hacia `RobleService`.
+- Rechazo de encabezados `Authorization` invalidos en `RobleAuthGuard`.
+- Normalizacion de `sub`, `userId`, `id` o `usuarioId` en el payload autenticado.
 
 #### Torneos
 
 - Listado de torneos publicos y autenticados.
+- Detalle publico y autenticado del torneo.
+- Participantes publicos y autenticados.
+- Bracket PvP publico y autenticado.
 - Creacion de torneo `SERIE`.
+- Edicion y cancelacion de torneos.
 - Union a torneo mediante codigo.
+- Resolucion de torneos privados por codigo.
 - Cambio de estado del torneo.
 - Visualizacion de ranking publico.
+- Visualizacion de ranking autenticado.
+- Inicio, finalizacion y avance de sesiones de torneo `SERIE`.
+- Registro de resultados.
+- Apertura de cruce PvP actual.
+- Historial de participacion y resultados por usuario.
+- Generacion, scoring y progreso de series Sudoku.
 - Render de paginas de listado, formulario y detalle del torneo.
 
 ### 2.5 Evidencia De Ejecucion
 
 Backend por componentes:
 
-- Comando ejecutado: `npx jest --runInBand`
-- Resultado: `3 suites`, `18 pruebas`, `0 fallos`
+- Comando ejecutado: `npm test -- --runInBand`
+- Resultado: `7 suites`, `65 pruebas`, `0 fallos`
+- Cobertura ejecutada: `npm run test:cov -- --runInBand`
+- Resultado de cobertura general del backend: `38.99% statements`, `30.22% branches`, `46.96% functions`, `39.58% lines`
+- Cobertura especifica relevante:
+  - `src/auth`: `89.41% statements`, `70.37% branches`, `100% functions`, `91.13% lines`
+  - `src/torneos/utils`: `91.04% statements`, `72.56% branches`, `95.45% functions`, `92.57% lines`
+  - `src/torneos/dto`: `92.85% statements`, `58.33% branches`, `100% functions`, `92.85% lines`
 
 ![Figura 1. Pruebas por componentes en backend](./capturas/backend-componentes.png)
 
-**Figura 1.** Ejecucion exitosa de pruebas por componentes en backend para los modulos `Auth` y `Torneos`.
+**Figura 1.** Ejecucion exitosa de pruebas por componentes en backend para los modulos `Auth` y `Torneos`. Los resultados textuales de esta seccion fueron actualizados con la ejecucion del 14 de mayo de 2026.
 
 Frontend por componentes:
 
 - Comando ejecutado: `npm run test:run`
-- Resultado: `8 archivos`, `16 pruebas`, `0 fallos`
+- Resultado: `10 archivos`, `36 pruebas`, `0 fallos`
 
 ![Figura 2. Pruebas por componentes en frontend](./capturas/frontend-componentes.png)
 
-**Figura 2.** Ejecucion exitosa de pruebas por componentes en frontend para los modulos `Auth` y `Torneos`.
+**Figura 2.** Ejecucion exitosa de pruebas por componentes en frontend para los modulos `Auth` y `Torneos`. Los resultados textuales de esta seccion fueron actualizados con la ejecucion del 14 de mayo de 2026.
 
 ## 3. Pruebas De Integracion
 
@@ -104,6 +124,7 @@ Las pruebas de integracion tienen como proposito verificar la interaccion entre 
 - `login`
 - `refresh`
 - `signup`
+- `signup-direct`
 - `verify-email`
 - `forgot-password`
 - `reset-password`
@@ -115,22 +136,39 @@ Las pruebas de integracion tienen como proposito verificar la interaccion entre 
 
 - Listado publico.
 - Detalle publico.
+- Participantes publicos.
 - Ranking publico.
+- Bracket PvP publico.
+- Listado autenticado.
+- Detalle autenticado.
 - Creacion autenticada de torneo.
+- Edicion y cancelacion autenticada de torneo.
+- Resolucion de torneo privado mediante codigo.
 - Union a torneo mediante codigo.
 - Cambio de estado del torneo.
+- Inicio de sesion de torneo.
+- Finalizacion de sesion de torneo.
+- Avance de tablero de serie.
+- Registro de resultado.
+- Participantes, ranking y bracket autenticados.
+- Apertura de match PvP actual.
+- Historial de participacion.
+- Resultados por usuario.
+- Diagnostico de sesiones.
 - Rechazo de solicitudes invalidas.
 
 ### 3.5 Evidencia De Ejecucion
 
 Backend integracion:
 
-- Comando ejecutado: `npx jest --config ./test/jest-e2e.json --runInBand`
-- Resultado: `3 suites`, `22 pruebas`, `0 fallos`
+- Comando ejecutado: `npm run test:e2e -- --runInBand`
+- Resultado: `3 suites`, `41 pruebas`, `0 fallos`
+- Compilacion backend: `npm run build`
+- Resultado de compilacion: `OK`, sin errores de TypeScript/Nest.
 
 ![Figura 3. Pruebas de integracion en backend](./capturas/backend-integracion.png)
 
-**Figura 3.** Ejecucion exitosa de pruebas de integracion en backend para los modulos `Auth` y `Torneos`.
+**Figura 3.** Ejecucion exitosa de pruebas de integracion en backend para los modulos `Auth` y `Torneos`. Los resultados textuales de esta seccion fueron actualizados con la ejecucion del 14 de mayo de 2026.
 
 ## 4. Pruebas De Usabilidad
 
@@ -138,5 +176,5 @@ Las pruebas de usabilidad no se presentan en este documento como evidencia ejecu
 
 ## 5. Conclusion
 
-Con base en la evidencia obtenida, se concluye que los modulos `Auth` y `Torneos` cumplen satisfactoriamente con los escenarios funcionales principales definidos para esta fase del proyecto. Las pruebas por componentes confirmaron el funcionamiento correcto de las unidades evaluadas de manera aislada, mientras que las pruebas de integracion validaron la correcta interaccion entre rutas, validaciones, guards y servicios del backend. En consecuencia, el sistema presenta un comportamiento consistente y estable en los casos cubiertos por esta estrategia de pruebas.
+Con base en la evidencia obtenida, se concluye que los modulos `Auth` y `Torneos` cuentan con una cobertura funcional suficiente para los flujos principales de autenticacion, autorizacion por guard, gestion de torneos, sesiones `SERIE`, bracket PvP, rankings y consultas publicas/autenticadas. Las pruebas por componentes confirmaron el funcionamiento correcto de controladores, servicios, guardias y utilidades de manera aislada, mientras que las pruebas de integracion validaron la correcta interaccion entre rutas, validaciones, guards y servicios del backend. En consecuencia, el sistema presenta un comportamiento consistente y estable en los casos cubiertos por esta estrategia de pruebas.
 

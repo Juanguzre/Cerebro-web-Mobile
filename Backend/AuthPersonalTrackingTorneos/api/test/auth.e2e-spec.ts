@@ -5,6 +5,7 @@ import { AuthController } from '../src/auth/auth.controller';
 import { AuthService } from '../src/auth/auth.service';
 import { RobleAuthGuard } from '../src/common/guards/roble-auth.guard';
 import { CanActivate, ExecutionContext } from '@nestjs/common';
+import { PersonalTrackingBootstrapService } from '../src/personal-tracking/bootstrap/personal-tracking-bootstrap.service';
 
 class TestRobleAuthGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
@@ -33,6 +34,9 @@ describe('AuthController (e2e)', () => {
     logout: jest.fn(),
     listUsers: jest.fn(),
   };
+  const bootstrapService = {
+    ensureInitialized: jest.fn(),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -41,6 +45,10 @@ describe('AuthController (e2e)', () => {
         {
           provide: AuthService,
           useValue: authService,
+        },
+        {
+          provide: PersonalTrackingBootstrapService,
+          useValue: bootstrapService,
         },
       ],
     })
@@ -239,6 +247,12 @@ describe('AuthController (e2e)', () => {
         role: 'player',
       },
     });
+    expect(bootstrapService.ensureInitialized).toHaveBeenCalledWith(
+      'token-test',
+      'user-1',
+      'Alice',
+      'alice@example.com',
+    );
   });
 
   it('lists users with the authenticated access token', async () => {
