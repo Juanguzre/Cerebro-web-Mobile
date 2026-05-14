@@ -386,9 +386,9 @@ También existe comunicación directa entre servicios backend:
 
 Esto muestra que la arquitectura ya no es solo modular a nivel de código, sino también a nivel de colaboración entre servicios.
 
-#### 8.3.4 Integración mediante webhooks
+#### 8.3.4 Integración mediante sockets
 
-En el módulo PvP se encuentra implementado un sistema de suscripción y emisión de webhooks. Su función es notificar eventos importantes de la partida, como:
+En el módulo PvP se encuentra implementado un sistema de sockets. Su función es notificar eventos importantes de la partida, como:
 
 - inicio del match
 - finalización de un jugador
