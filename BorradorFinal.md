@@ -238,7 +238,7 @@ Los componentes principales del sistema son el frontend principal, el backend ce
 
 Cada uno de estos componentes se relaciona de forma directa con los requerimientos del sistema. El frontend y el backend central soportan autenticación, perfil, progresión y torneos; el backend PvP y la librería de Sudoku sostienen la equidad competitiva y la validación del juego; el backend y dashboard administrativos responden a la necesidad de observabilidad y operación; y ROBLE permite centralizar usuarios, tokens y datos persistentes. En conjunto, esta distribución asegura que los requerimientos funcionales y no funcionales se atiendan mediante componentes con responsabilidades claramente delimitadas.
 
-**Espacio para diagrama de arquitectura del sistema**
+![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/DiagramaDeArquitecturaCEREBRO.png)
 
 ##### 7.2.2.2 Interacción entre módulos
 
@@ -246,7 +246,7 @@ La comunicación entre los componentes se realiza principalmente mediante APIs R
 
 Los flujos de datos muestran una dependencia controlada entre módulos: los clientes envían solicitudes a servicios especializados, estos aplican reglas de negocio y luego consultan o actualizan información en ROBLE. Existen dependencias funcionales entre autenticación, progreso, torneos y PvP, pero se mantienen mediante interfaces claras, lo que reduce el acoplamiento y favorece la evolución independiente de cada servicio. Esta interacción refleja una arquitectura modular con colaboración entre dominios, en lugar de un diseño fuertemente acoplado o centralizado.
 
-**Espacio para diagrama de interacción entre módulos**
+![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/DiagramaDeInteraccionEntreModulosCEREBRO.png)
 
 ##### 7.2.2.3 Comportamiento
 
@@ -254,7 +254,7 @@ El comportamiento de la arquitectura se observa en secuencias como autenticació
 
 No se identifican pasos claramente innecesarios en los flujos principales, aunque sí existen puntos donde puede aparecer latencia, especialmente en validaciones competitivas, consultas agregadas del panel administrativo o dependencia de ROBLE como servicio externo. Los posibles cuellos de botella se concentran en el backend PvP, la generación o reconstrucción de tableros y la coordinación de torneos en escenarios de concurrencia. Aun así, la interacción refleja un buen desacoplamiento, ya que la lógica de autenticación, juego, torneos, PvP y observabilidad se mantiene separada y coordinada mediante contratos e integraciones controladas.
 
-**Espacio para diagramas de secuencia**
+![Diagrama de secuencia](./Diagramas/DiagramaDeSecuencia/DiagramaDeSecuencia.png)
 
 ## 8. Implementación
 
