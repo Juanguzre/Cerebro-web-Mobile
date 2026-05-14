@@ -247,8 +247,15 @@ export function buildSudokuSeriesPlan(args: {
     safeBoardCount === 1
       ? [resolveSudokuTournamentDifficulty(args.selectedDifficulty)]
       : Array.from({ length: safeBoardCount }, (_, index) => {
-          const key =
-            ascendingDifficultyKeys[index % ascendingDifficultyKeys.length];
+          const difficultyCount = ascendingDifficultyKeys.length;
+          const difficultyIndex =
+            safeBoardCount > difficultyCount && safeBoardCount % difficultyCount === 0
+              ? Math.min(
+                  difficultyCount - 1,
+                  Math.floor(index / (safeBoardCount / difficultyCount)),
+                )
+              : index % difficultyCount;
+          const key = ascendingDifficultyKeys[difficultyIndex];
           return resolveSudokuTournamentDifficulty(key);
         });
 

@@ -814,12 +814,18 @@ describe('TorneosService', () => {
       holes: 20,
     });
     expect(rules.boards).toHaveLength(12);
-    expect(rules.boards.slice(0, 6).map((board: any) => board.difficultyKey)).toEqual([
+    expect(rules.boards.map((board: any) => board.difficultyKey)).toEqual([
+      'muy-facil',
       'muy-facil',
       'facil',
+      'facil',
+      'medio',
       'medio',
       'dificil',
+      'dificil',
       'experto',
+      'experto',
+      'maestro',
       'maestro',
     ]);
     expect(rules.boards.every((board: any) => board.seedId)).toBe(true);
@@ -856,20 +862,24 @@ describe('TorneosService', () => {
       timeLimitSeconds: 2700,
     });
     expect(rules.boards).toHaveLength(18);
-    expect(rules.boards.slice(0, 6).map((board: any) => board.difficultyKey)).toEqual([
+    expect(rules.boards.map((board: any) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'muy-facil',
       'muy-facil',
       'facil',
+      'facil',
+      'facil',
+      'medio',
+      'medio',
       'medio',
       'dificil',
+      'dificil',
+      'dificil',
+      'experto',
+      'experto',
       'experto',
       'maestro',
-    ]);
-    expect(rules.boards.slice(12).map((board: any) => board.difficultyKey)).toEqual([
-      'muy-facil',
-      'facil',
-      'medio',
-      'dificil',
-      'experto',
+      'maestro',
       'maestro',
     ]);
   });

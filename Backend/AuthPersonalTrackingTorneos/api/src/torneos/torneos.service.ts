@@ -854,10 +854,15 @@ export class TorneosService {
       return resolveSudokuTournamentDifficulty(selectedDifficulty);
     }
 
-    const difficultyKey =
-      this.ASCENDING_SUDOKU_DIFFICULTY_KEYS[
-        boardIndex % this.ASCENDING_SUDOKU_DIFFICULTY_KEYS.length
-      ];
+    const difficultyCount = this.ASCENDING_SUDOKU_DIFFICULTY_KEYS.length;
+    const difficultyIndex =
+      boardCount > difficultyCount && boardCount % difficultyCount === 0
+        ? Math.min(
+            difficultyCount - 1,
+            Math.floor(boardIndex / (boardCount / difficultyCount)),
+          )
+        : boardIndex % difficultyCount;
+    const difficultyKey = this.ASCENDING_SUDOKU_DIFFICULTY_KEYS[difficultyIndex];
     return resolveSudokuTournamentDifficulty(difficultyKey);
   }
 
