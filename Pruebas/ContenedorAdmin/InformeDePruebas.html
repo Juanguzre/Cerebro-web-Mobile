@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Informe de pruebas - Contenedor Admin</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f7fb;
+        --paper: #ffffff;
+        --ink: #1f2a37;
+        --muted: #5b6675;
+        --accent: #2f6fb3;
+        --border: #d9e0ea;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Tahoma, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      main {
+        max-width: 980px;
+        margin: 32px auto;
+        padding: 40px 48px;
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        box-shadow: 0 20px 50px rgba(20, 35, 60, 0.08);
+      }
+      h1,
+      h2,
+      h3 {
+        color: var(--accent);
+        margin-top: 0;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+      }
+      h2 {
+        margin-top: 2rem;
+        font-size: 1.45rem;
+      }
+      h3 {
+        margin-top: 1.5rem;
+        font-size: 1.15rem;
+      }
+      ul {
+        padding-left: 1.25rem;
+      }
+      .meta {
+        color: var(--muted);
+        margin-bottom: 1.5rem;
+      }
+      .figure {
+        margin: 1.5rem 0 2rem;
+      }
+      .figure img {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        display: block;
+      }
+      .caption {
+        margin-top: 0.6rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      code {
+        background: #eef3f8;
+        padding: 0.12rem 0.35rem;
+        border-radius: 6px;
+        font-family: Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Informe De Estrategia Y Evidencia De Pruebas</h1>
+      <p class="meta">
+        Contenedor evaluado: <code>Backend/ContenedorAdmin</code><br />
+        Frontend asociado: <code>Frontend/AdminDashboard</code><br />
+        Fecha de ejecucion: 14 de mayo de 2026
+      </p>
+
+      <h2>1. Estrategia De Verificacion</h2>
+      <p>
+        Para Admin aplican tres capas de prueba: backend por componentes, backend de
+        integracion y frontend. El contenedor expone rutas HTTP protegidas por autenticacion y
+        rol admin, y ademas tiene una interfaz propia en AdminDashboard.
+      </p>
+
+      <h2>2. Evidencias Por Modulo Y Capa</h2>
+      <h3>2.1 Admin Backend</h3>
+      <ul>
+        <li><code>AuthService</code>: login, token, normalizacion y rol admin.</li>
+        <li><code>RobleAuthGuard</code> y <code>AdminRoleGuard</code>.</li>
+        <li><code>AdminService</code>: proxy administrativo, torneos y snapshot.</li>
+        <li><code>LiveService</code>: heartbeats, sesiones y eventos.</li>
+        <li><code>HealthController</code>: estado y URL de documentacion.</li>
+      </ul>
+      <p>
+        <code>npx jest src --runInBand</code>: <code>6 suites</code>,
+        <code>15 pruebas</code>, <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/admin-backend-componentes.png" alt="Admin Backend Componentes" />
+        <p class="caption">Figura 1. Evidencia de pruebas backend por componentes.</p>
+      </div>
+
+      <h3>2.2 Admin Integracion</h3>
+      <ul>
+        <li>Validacion HTTP de login y creacion de torneos.</li>
+        <li>Proteccion por Bearer token y rol admin.</li>
+        <li>Delegacion de overview, snapshot, usuarios, torneos y live.</li>
+      </ul>
+      <p>
+        <code>npx jest test/admin.e2e-spec.ts --runInBand</code>:
+        <code>1 suite</code>, <code>5 pruebas</code>, <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/admin-backend-integracion.png" alt="Admin Backend Integracion" />
+        <p class="caption">Figura 2. Evidencia de pruebas de integracion backend.</p>
+      </div>
+
+      <h3>2.3 Admin Frontend</h3>
+      <ul>
+        <li>Login, almacenamiento de tokens y envio de Authorization.</li>
+        <li>Limpieza de sesion y redireccion ante respuestas 403.</li>
+        <li>Normalizacion segura de rutas next.</li>
+        <li>Render de metricas live, eventos y sesiones en graficas.</li>
+      </ul>
+      <p>
+        <code>npm test</code>: <code>4 pruebas</code>, <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/admin-frontend.png" alt="Admin Frontend" />
+        <p class="caption">Figura 3. Evidencia de pruebas frontend para AdminDashboard.</p>
+      </div>
+
+      <h2>3. Resultados Consolidados</h2>
+      <ul>
+        <li>
+          Backend completo: <code>npm test -- --runInBand</code>,
+          <code>7 suites</code>, <code>20 pruebas</code>, <code>0 fallos</code>.
+        </li>
+        <li>Frontend Admin: <code>npm test</code>, <code>4 pruebas</code>, <code>0 fallos</code>.</li>
+        <li>Backend build: <code>npm run build</code>, resultado <code>OK</code>.</li>
+      </ul>
+
+      <h2>4. Pruebas Implementadas</h2>
+      <ul>
+        <li><code>Backend/ContenedorAdmin/src/auth/auth.service.spec.ts</code></li>
+        <li><code>Backend/ContenedorAdmin/src/common/guards/roble-auth.guard.spec.ts</code></li>
+        <li><code>Backend/ContenedorAdmin/src/common/guards/admin-role.guard.spec.ts</code></li>
+        <li><code>Backend/ContenedorAdmin/src/admin/admin.service.spec.ts</code></li>
+        <li><code>Backend/ContenedorAdmin/src/live/live.service.spec.ts</code></li>
+        <li><code>Backend/ContenedorAdmin/src/health/health.controller.spec.ts</code></li>
+        <li><code>Backend/ContenedorAdmin/test/admin.e2e-spec.ts</code></li>
+        <li><code>Frontend/AdminDashboard/tests/admin-dashboard.test.js</code></li>
+      </ul>
+
+      <h2>5. Observaciones Tecnicas</h2>
+      <p>
+        El contenedor no tenia pruebas configuradas ni specs existentes. Se agrego
+        <code>jest.config.cjs</code> para ejecutar pruebas TypeScript con
+        <code>ts-jest</code>. Tambien se agrego <code>package.json</code> en
+        AdminDashboard para ejecutar sus pruebas con <code>node --test</code>.
+      </p>
+
+      <h2>6. Conclusion</h2>
+      <p>
+        Admin queda cubierto en backend por componentes, backend de integracion y frontend.
+        La suite valida autenticacion administrativa, autorizacion por rol, proxy
+        administrativo, dashboard, actividad en vivo, health check y scripts del panel web.
+      </p>
+    </main>
+  </body>
+</html>
