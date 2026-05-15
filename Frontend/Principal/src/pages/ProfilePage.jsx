@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { apiClient } from '../services/apiClient.js'
 import { ACHIEVEMENT_ID_KEY_MAP } from '../lib/achievementIds.js'
@@ -104,7 +104,8 @@ function buildBestSudokuTimeStats(bestTimes) {
 }
 
 function ProfilePage() {
-  const { isAuthenticated, user, accessToken } = useAuth()
+  const navigate = useNavigate()
+  const { isAuthenticated, user, accessToken, logout } = useAuth()
   const currentUserId = String(user?.sub || user?.id || '').trim()
 
   const [profileData, setProfileData] = useState({
@@ -383,6 +384,25 @@ function ProfilePage() {
     }
   }
 
+  const handleDeactivateProfile = async () => {
+    if (!isAuthenticated || !accessToken) return
+
+    const confirmDeactivation = window.confirm(
+      '¿Estás seguro de que deseas desactivar tu perfil? Esta acción no se puede deshacer.',
+    )
+
+    if (!confirmDeactivation) return
+
+    try {
+      await apiClient.deactivateProfile(accessToken)
+      alert('Tu perfil ha sido desactivado. Serás desconectado.')
+      await logout()
+      navigate({ pathname: '/', hash: '#' }, { replace: true })
+    } catch (error) {
+      alert('No se pudo desactivar el perfil. Intenta nuevamente más tarde.')
+    }
+  }
+
   return (
     <main className="profile-page">
       <div className="game-header">
@@ -400,6 +420,15 @@ function ProfilePage() {
         onModeChange={setActiveMode}
         onFrameChange={handleFrameChange}
       />
+
+      {isAuthenticated && (
+        <button
+          className="btn danger"
+          onClick={handleDeactivateProfile}
+        >
+          Desactivar perfil
+        </button>
+      )}
 
       {isAuthenticated && activeMode === 'torneos' ? (
         <section className="board-card profile-history-panel">

@@ -1,4 +1,3 @@
-
 import { resolveConfig } from '../config.js'
 
 function buildUrl(baseUrl, path) {
@@ -737,4 +736,12 @@ export const apiClient = {
       token: accessToken,
     })
   },
+
+  deactivateProfile(accessToken) {
+    return request('profiles/deactivate', {
+      method: 'PATCH',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  }
 }
