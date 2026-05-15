@@ -9,11 +9,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { IsString } from 'class-validator';
 import * as robleAuthGuard from '../../common/guards/roble-auth.guard';
 import { GameStatsService } from './game-stats.service';
 import { UpdateGameStatsDto } from './dto/update-game-stats.dto';
 
 class GetStatsDto {
+  @IsString()
   juegoId!: string;
 }
 
@@ -38,6 +40,18 @@ export class GameStatsController {
       totalPartidasJugadas,
       source: 'EstadisticasJuegoUsuario',
     };
+  }
+
+  @Get('best-times-by-difficulty')
+  async bestTimesByDifficulty(
+    @Query('usuarioId') usuarioId: string,
+    @Req() req: robleAuthGuard.RobleRequest,
+  ) {
+    const accessToken = req.accessToken;
+    return this.gameStatsService.getBestTimesByDifficulty(
+      usuarioId,
+      accessToken,
+    );
   }
 
   @Post('me')

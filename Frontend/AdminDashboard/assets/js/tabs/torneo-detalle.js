@@ -584,9 +584,16 @@ function syncConfigBuilderUi(tournamentType) {
   const helpText = byId("configHelpText");
   const serieVersion = String(byId("cfgSerieVersion")?.value || "2").trim() || "2";
   const isLegacySerie = normalizedType === TOURNAMENT_TYPE_SERIE && serieVersion === "1";
+  const ascendingBoardCount = Number(byId("cfgNumeroTableros")?.value || 6);
+  const needsManualDifficulty =
+    normalizedType === TOURNAMENT_TYPE_SERIE &&
+    (isLegacySerie || ascendingBoardCount === 1);
   const ascendingCountField = byId("cfgNumeroTablerosField");
   const legacyCountField = byId("cfgNumeroTablerosLegacyField");
   const legacyDurationField = byId("cfgDuracionMaximaMinField");
+  const difficultyField = byId("cfgDificultadField");
+  const difficultyStaticField = byId("cfgDificultadStaticField");
+  const difficultyStatic = byId("cfgDificultadStatic");
 
   if (serieFields) {
     serieFields.style.display =
@@ -606,13 +613,35 @@ function syncConfigBuilderUi(tournamentType) {
   if (legacyDurationField) {
     legacyDurationField.style.display = isLegacySerie ? "" : "none";
   }
+  if (difficultyField) {
+    difficultyField.style.display =
+      normalizedType === TOURNAMENT_TYPE_SERIE && needsManualDifficulty
+        ? ""
+        : "none";
+  }
+  if (difficultyStaticField) {
+    difficultyStaticField.style.display =
+      normalizedType === TOURNAMENT_TYPE_SERIE &&
+      !isLegacySerie &&
+      !needsManualDifficulty
+        ? ""
+        : "none";
+  }
+  if (difficultyStatic) {
+    difficultyStatic.textContent =
+      ascendingBoardCount === 18
+        ? "Ascendente: tres tableros por cada dificultad."
+        : ascendingBoardCount === 12
+          ? "Ascendente: dos tableros por cada dificultad."
+          : "Ascendente: una partida por cada dificultad.";
+  }
   if (helpText) {
     helpText.textContent =
       normalizedType === TOURNAMENT_TYPE_PVP
         ? "Configura la dificultad PvP y el tamano del bracket. Esta fase solo prepara el torneo desde admin."
         : isLegacySerie
           ? "Serie por tiempo: defines dificultad, cantidad de tableros y un tiempo maximo total. Si el tiempo se agota, se conserva el puntaje logrado en los tableros completados."
-          : "Serie ascendente: 1, 6, 12 o 18 tableros. Si eliges 1, seleccionas dificultad; en las demas opciones la progresion sube sola y cada reto vence a los 45 minutos.";
+          : "Serie ascendente: 1, 6, 12 o 18 tableros. Si eliges 1, seleccionas dificultad; en las demas opciones la progresion sube sola y cada reto vence a las 4 horas.";
   }
 }
 
@@ -776,6 +805,7 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
           ? config.tableros
           : 3,
   );
+  syncConfigBuilderUi(normalizedType);
   setSelectValue(
     "cfgBracketMode",
     Object.prototype.hasOwnProperty.call(config, "bracketMode")
@@ -798,6 +828,20 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
     "medio",
   );
 
+  const normalizedSerieBoardCount =
+    Object.prototype.hasOwnProperty.call(config, "numeroTableros")
+      ? Number(config.numeroTableros)
+      : Object.prototype.hasOwnProperty.call(config, "cantidadTableros")
+        ? Number(config.cantidadTableros)
+        : Object.prototype.hasOwnProperty.call(config, "tableros")
+          ? Number(config.tableros)
+          : serieVersion === "1"
+            ? 3
+            : 6;
+  const normalizedSerieDifficulty =
+    Object.prototype.hasOwnProperty.call(config, "dificultad")
+      ? String(config.dificultad || "") || "Intermedio"
+      : "Intermedio";
   const normalizedConfig = {
     ...(normalizedType === TOURNAMENT_TYPE_PVP
       ? {
@@ -816,20 +860,10 @@ function fillConfigBuilder(configuracion, tournamentType = TOURNAMENT_TYPE_SERIE
         }
       : {
           serieVersion: serieVersion === "1" ? 1 : 2,
-          dificultad:
-            Object.prototype.hasOwnProperty.call(config, "dificultad")
-              ? String(config.dificultad || "") || "Intermedio"
-              : "Intermedio",
-          numeroTableros:
-            Object.prototype.hasOwnProperty.call(config, "numeroTableros")
-              ? config.numeroTableros
-              : Object.prototype.hasOwnProperty.call(config, "cantidadTableros")
-                ? config.cantidadTableros
-                : Object.prototype.hasOwnProperty.call(config, "tableros")
-                  ? config.tableros
-                  : serieVersion === "1"
-                    ? 3
-                    : 6,
+          ...(serieVersion === "1" || normalizedSerieBoardCount === 1
+            ? { dificultad: normalizedSerieDifficulty }
+            : {}),
+          numeroTableros: normalizedSerieBoardCount,
           ...(serieVersion === "1"
             ? {
                 duracionMaximaMin:
@@ -1399,6 +1433,7 @@ window.addEventListener("load", () => {
   const esPublico = byId("esPublico");
   const tipoInput = byId("tipo");
   const cfgSerieVersion = byId("cfgSerieVersion");
+  const cfgNumeroTableros = byId("cfgNumeroTableros");
   const fechaInicioInput = byId("fechaInicio");
   const fechaFinInput = byId("fechaFin");
 
@@ -1418,6 +1453,11 @@ window.addEventListener("load", () => {
   if (tipoInput) tipoInput.addEventListener("change", onTournamentTypeChange);
   if (cfgSerieVersion) {
     cfgSerieVersion.addEventListener("change", () => {
+      syncConfigBuilderUi(byId("tipo")?.value || TOURNAMENT_TYPE_SERIE);
+    });
+  }
+  if (cfgNumeroTableros) {
+    cfgNumeroTableros.addEventListener("change", () => {
       syncConfigBuilderUi(byId("tipo")?.value || TOURNAMENT_TYPE_SERIE);
     });
   }

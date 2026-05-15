@@ -100,7 +100,7 @@
                   <option value="1">Serie por tiempo</option>
                 </select>
               </label>
-              <label>
+              <label id="cfgDificultadField" style="display: none">
                 Dificultad
                 <select id="cfgDificultad">
                   <option value="Principiante">Principiante</option>
@@ -111,11 +111,17 @@
                   <option value="Profesional">Profesional</option>
                 </select>
               </label>
+              <label id="cfgDificultadStaticField">
+                Dificultad
+                <div id="cfgDificultadStatic" class="config-inline">
+                  Ascendente: una partida por cada dificultad.
+                </div>
+              </label>
               <label id="cfgNumeroTablerosField">
                 Numero de tableros
                 <select id="cfgNumeroTableros">
                   <option value="1">1 tablero</option>
-                  <option value="6">6 tableros</option>
+                  <option value="6" selected>6 tableros</option>
                   <option value="12">12 tableros</option>
                   <option value="18">18 tableros</option>
                 </select>
@@ -272,7 +278,7 @@
       </section>
     </main>
 
-    <script src="/assets/js/auth.js?v=20260320-1"></script>
+    <script src="/assets/js/auth.js?v=20260515-1"></script>
     <script src="/assets/js/tabs/torneo-detalle.js?v=20260416-1"></script>
   </body>
 </html>

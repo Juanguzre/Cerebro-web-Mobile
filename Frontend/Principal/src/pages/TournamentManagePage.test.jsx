@@ -358,6 +358,16 @@ describe('TournamentManagePage', () => {
         resultadoPvp: 'Subcampeon',
         fechaRegistro: '2026-05-06T17:00:00.000Z',
       },
+      {
+        _id: 'pvp-ranking-3',
+        usuarioId: 'user-5',
+        usuarioNombre: 'Marta',
+        puntaje: 1,
+        victorias: 1,
+        puestoFinal: 3,
+        resultadoPvp: 'Tercer puesto',
+        fechaRegistro: '2026-05-06T17:00:00.000Z',
+      },
     ])
     mockApiClient.getTournamentBracket.mockResolvedValue({
       torneoId: 'torneo-pvp',
@@ -395,5 +405,15 @@ describe('TournamentManagePage', () => {
     expect(screen.getByRole('columnheader', { name: 'Resultado' })).toBeInTheDocument()
     expect(screen.getByText('Campeon')).toBeInTheDocument()
     expect(screen.getByText('Subcampeon')).toBeInTheDocument()
+    expect(screen.getByText('Tercer puesto')).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /1 Alice 2 Campeon/i })).toHaveClass(
+      'tournament-ranking-row--gold',
+    )
+    expect(screen.getByRole('row', { name: /2 Diego 1 Subcampeon/i })).toHaveClass(
+      'tournament-ranking-row--silver',
+    )
+    expect(screen.getByRole('row', { name: /3 Marta 1 Tercer puesto/i })).toHaveClass(
+      'tournament-ranking-row--bronze',
+    )
   })
 })

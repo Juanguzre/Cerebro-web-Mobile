@@ -110,60 +110,54 @@ describe('sudoku-tournament.util', () => {
     ]);
   });
 
-  it('builds a twelve-board ascending series with two full difficulty cycles', () => {
+  it('builds a twelve-board ascending series with two boards per difficulty', () => {
     const boards = buildSudokuSeriesPlan({
       boardCount: 12,
       seriesSeed: '789',
     });
 
     expect(boards).toHaveLength(12);
-    expect(boards.slice(0, 6).map((board) => board.difficultyKey)).toEqual([
+    expect(boards.map((board) => board.difficultyKey)).toEqual([
+      'muy-facil',
       'muy-facil',
       'facil',
+      'facil',
+      'medio',
       'medio',
       'dificil',
+      'dificil',
+      'experto',
       'experto',
       'maestro',
-    ]);
-    expect(boards.slice(6).map((board) => board.difficultyKey)).toEqual([
-      'muy-facil',
-      'facil',
-      'medio',
-      'dificil',
-      'experto',
       'maestro',
     ]);
   });
 
-  it('builds an eighteen-board ascending series with three full difficulty cycles', () => {
+  it('builds an eighteen-board ascending series with three boards per difficulty', () => {
     const boards = buildSudokuSeriesPlan({
       boardCount: 18,
       seriesSeed: '987',
     });
 
     expect(boards).toHaveLength(18);
-    expect(boards.slice(0, 6).map((board) => board.difficultyKey)).toEqual([
+    expect(boards.map((board) => board.difficultyKey)).toEqual([
+      'muy-facil',
+      'muy-facil',
       'muy-facil',
       'facil',
+      'facil',
+      'facil',
+      'medio',
+      'medio',
       'medio',
       'dificil',
+      'dificil',
+      'dificil',
+      'experto',
+      'experto',
       'experto',
       'maestro',
-    ]);
-    expect(boards.slice(6, 12).map((board) => board.difficultyKey)).toEqual([
-      'muy-facil',
-      'facil',
-      'medio',
-      'dificil',
-      'experto',
       'maestro',
-    ]);
-    expect(boards.slice(12).map((board) => board.difficultyKey)).toEqual([
-      'muy-facil',
-      'facil',
-      'medio',
-      'dificil',
-      'experto',
       'maestro',
     ]);
   });
@@ -177,7 +171,7 @@ describe('sudoku-tournament.util', () => {
     const progress = createSudokuSeriesProgress({
       boards,
       startedAt: '2026-05-07T15:00:00.000Z',
-      boardTimeoutSeconds: 2700,
+      boardTimeoutSeconds: 14400,
     });
 
     expect(progress).toMatchObject({
@@ -185,13 +179,16 @@ describe('sudoku-tournament.util', () => {
       currentBoardIndex: 0,
       totalBoards: 6,
       accumulatedScore: 0,
-      boardTimeoutSeconds: 2700,
+      boardTimeoutSeconds: 14400,
     });
     expect(progress.boards[0]).toMatchObject({
       index: 1,
       status: 'EN_CURSO',
       startedAt: '2026-05-07T15:00:00.000Z',
-      deadlineAt: '2026-05-07T15:45:00.000Z',
+      deadlineAt: '2026-05-07T19:00:00.000Z',
+      pausedAt: null,
+      boardState: null,
+      notesState: null,
       score: 0,
     });
     expect(progress.boards[1]).toMatchObject({
@@ -199,6 +196,9 @@ describe('sudoku-tournament.util', () => {
       status: 'PENDIENTE',
       startedAt: null,
       deadlineAt: null,
+      pausedAt: null,
+      boardState: null,
+      notesState: null,
       score: 0,
     });
   });

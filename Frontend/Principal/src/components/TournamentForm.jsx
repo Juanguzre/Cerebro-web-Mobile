@@ -521,7 +521,7 @@ function TournamentForm({
                 <span>6 tableros: una partida por cada dificultad.</span>
                 <span>12 tableros: dos partidas por cada dificultad.</span>
                 <span>18 tableros: tres partidas por cada dificultad.</span>
-                <span>Si dejas un reto inactivo por 45 minutos, queda en 0 y avanza al siguiente.</span>
+                <span>Si dejas un reto inactivo por 4 horas, queda en 0 y avanza al siguiente.</span>
               </div>
             </div>
               </>

@@ -40,6 +40,7 @@ function TournamentSudokuPageContent() {
     submissionRequested,
     completedOutcome,
     isCompleted,
+    isPlayerPaused,
     controlsDisabled,
     currentBoardNumber,
     totalBoards,
@@ -52,6 +53,8 @@ function TournamentSudokuPageContent() {
     requestNextSeriesBoard,
     startNextSeriesBoard,
     skipCurrentSeriesBoard,
+    pauseTournamentGame,
+    resumeTournamentGame,
     setSeriesPrompt,
     currentBoardSeed,
     loadTournamentSession,
@@ -196,7 +199,7 @@ function TournamentSudokuPageContent() {
       {pageStatus ? <p className="status ok">{pageStatus}</p> : null}
       {pageError && !closingError ? <p className="status error">{pageError}</p> : null}
 
-      <section className={`board-card sudoku-game-card tournament-play-card${submissionRequested ? ' paused' : ''}`}>
+      <section className={`board-card sudoku-game-card tournament-play-card${submissionRequested || isPlayerPaused ? ' paused' : ''}`}>
         <div className="sudoku-top-row">
           <div className="difficulty-wrap tournament-play-meta">
             <span className="difficulty-label">Juego: Sudoku competitivo</span>
@@ -213,6 +216,16 @@ function TournamentSudokuPageContent() {
             <span className="timer-display">{timerCopy}</span>
             <span className="stat-chip">Errores: {errorCount}</span>
             <span className="stat-chip">{seriesProgressLabel}</span>
+            {isSeriesV2 ? (
+              <button
+                className="btn ghost btn-pause"
+                type="button"
+                onClick={isPlayerPaused ? resumeTournamentGame : pauseTournamentGame}
+                disabled={submissionRequested || isCompleted}
+              >
+                {isPlayerPaused ? 'Reanudar' : 'Pausar'}
+              </button>
+            ) : null}
             <button className="btn ghost" type="button" onClick={() => navigate(`/torneos/${tournamentId}`)}>
               Volver
             </button>
@@ -293,7 +306,24 @@ function TournamentSudokuPageContent() {
         </div>
       </section>
 
-      {seriesPrompt && !completedOutcome ? (
+      {isPlayerPaused && !completedOutcome ? (
+        <div className="sudoku-pause-overlay" role="dialog" aria-modal="true">
+          <div className="sudoku-pause-card">
+            <h3 className="sudoku-pause-title">Juego en pausa</h3>
+            <p className="sudoku-pause-text">El tiempo oficial del reto esta detenido.</p>
+            <button
+              className="btn primary sudoku-pause-resume-btn"
+              type="button"
+              onClick={resumeTournamentGame}
+              disabled={submissionRequested}
+            >
+              Reanudar
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {seriesPrompt && !completedOutcome && !isPlayerPaused ? (
         <div className="sudoku-pause-overlay" role="dialog" aria-modal="true">
           <div className="sudoku-pause-card sudoku-completion-card">
             <h3 className="sudoku-pause-title">

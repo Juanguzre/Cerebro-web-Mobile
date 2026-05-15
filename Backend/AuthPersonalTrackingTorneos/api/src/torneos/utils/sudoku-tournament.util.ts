@@ -7,6 +7,7 @@ export type SudokuDifficultyDefinition = {
 export type SudokuSeriesBoardDefinition = {
   index: number;
   seed: string;
+  seedId?: string | null;
   difficultyKey: string;
   difficultyLabel: string;
   holes: number;
@@ -15,13 +16,17 @@ export type SudokuSeriesBoardDefinition = {
 export type SudokuSeriesBoardProgressState = {
   index: number;
   seed: string;
+  seedId?: string | null;
   difficultyKey: string;
   difficultyLabel: string;
   holes: number;
   status: 'PENDIENTE' | 'EN_CURSO' | 'COMPLETADO' | 'OMITIDO' | 'VENCIDO';
   startedAt: string | null;
   deadlineAt: string | null;
+  pausedAt: string | null;
   completedAt: string | null;
+  boardState: number[][] | null;
+  notesState: number[][][] | null;
   elapsedSeconds: number;
   score: number;
   errorCount: number;
@@ -245,8 +250,15 @@ export function buildSudokuSeriesPlan(args: {
     safeBoardCount === 1
       ? [resolveSudokuTournamentDifficulty(args.selectedDifficulty)]
       : Array.from({ length: safeBoardCount }, (_, index) => {
-          const key =
-            ascendingDifficultyKeys[index % ascendingDifficultyKeys.length];
+          const difficultyCount = ascendingDifficultyKeys.length;
+          const difficultyIndex =
+            safeBoardCount > difficultyCount && safeBoardCount % difficultyCount === 0
+              ? Math.min(
+                  difficultyCount - 1,
+                  Math.floor(index / (safeBoardCount / difficultyCount)),
+                )
+              : index % difficultyCount;
+          const key = ascendingDifficultyKeys[difficultyIndex];
           return resolveSudokuTournamentDifficulty(key);
         });
 
@@ -342,13 +354,17 @@ export function createSudokuSeriesProgress(args: {
     boards: args.boards.map((board, index) => ({
       index: board.index || index + 1,
       seed: board.seed,
+      seedId: board.seedId ?? null,
       difficultyKey: board.difficultyKey,
       difficultyLabel: board.difficultyLabel,
       holes: board.holes,
       status: index === 0 ? 'EN_CURSO' : 'PENDIENTE',
       startedAt: index === 0 ? args.startedAt : null,
       deadlineAt: index === 0 ? deadlineAt : null,
+      pausedAt: null,
       completedAt: null,
+      boardState: null,
+      notesState: null,
       elapsedSeconds: 0,
       score: 0,
       errorCount: 0,
@@ -382,6 +398,40 @@ export function validateSudokuBoardShape(value: unknown): number[][] | null {
   });
 
   return rows.includes(null) ? null : (rows as unknown as number[][]);
+}
+
+export function validateSudokuNotesShape(value: unknown): number[][][] | null {
+  if (!Array.isArray(value) || value.length !== 9) {
+    return null;
+  }
+
+  const rows = value.map((row) => {
+    if (!Array.isArray(row) || row.length !== 9) {
+      return null;
+    }
+
+    const normalizedRow = row.map((cell) => {
+      if (!Array.isArray(cell)) {
+        return null;
+      }
+
+      const normalizedCell = Array.from(
+        new Set(
+          cell
+            .map((note) => Number(note))
+            .filter((note) => Number.isInteger(note) && note >= 1 && note <= 9),
+        ),
+      ).sort((a, b) => a - b);
+
+      return normalizedCell;
+    });
+
+    return normalizedRow.includes(null)
+      ? null
+      : (normalizedRow as unknown as number[][]);
+  });
+
+  return rows.includes(null) ? null : (rows as unknown as number[][][]);
 }
 
 export function isSolvedSudokuBoard(

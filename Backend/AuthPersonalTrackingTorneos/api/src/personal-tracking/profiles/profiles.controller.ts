@@ -213,6 +213,21 @@ export class ProfilesController {
     return resp;
   }
 
+  @Patch('deactivate')
+  @ApiOperation({ summary: 'Desactivar perfil del usuario autenticado' })
+  @ApiResponse({ status: 200, description: 'Perfil desactivado correctamente' })
+  @ApiResponse({ status: 404, description: 'Perfil no encontrado' })
+  @ApiResponse({ status: 500, description: 'Error interno del servidor' })
+  public async deactivateProfile(
+    @Req() req: RobleAuthGuard.RobleRequest,
+  ): Promise<Perfil> {
+    const usuarioId: string = this.resolveUsuarioId(req);
+    const accessToken: string = req.accessToken;
+    this.logger.log(`deactivateProfile iniciado para usuarioId=${usuarioId}`);
+    const resp: Perfil = await this.profilesService.deactivateProfile(usuarioId, accessToken);
+    return resp;
+  }
+
   @Get('count')
   @ApiOperation({ summary: 'Contar total de perfiles creados' })
   @ApiResponse({ status: 200, description: 'Conteo de perfiles retornado' })
