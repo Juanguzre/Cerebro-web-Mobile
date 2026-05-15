@@ -10,6 +10,7 @@ export class AuthService {
   constructor(private readonly robleService: RobleService) {}
 
   async login(email: string, password: string): Promise<RobleLoginResponse> {
+    
     return this.robleService.login(email, password);
   }
 
