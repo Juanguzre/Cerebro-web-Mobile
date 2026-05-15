@@ -1019,7 +1019,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
 
   useEffect(() => {
     if (isSeriesV2) {
-      const boardTimeoutSeconds = Math.max(1, Number(game?.boardTimeoutSeconds) || 45 * 60)
+      const boardTimeoutSeconds = Math.max(1, Number(game?.boardTimeoutSeconds) || 4 * 60 * 60)
       if (submissionRequested || isCompleted || isPlayerPaused) return
       if (elapsedSeconds <= boardTimeoutSeconds) return
       if (autoSubmittedRef.current) return

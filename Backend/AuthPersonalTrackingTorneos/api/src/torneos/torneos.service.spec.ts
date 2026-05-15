@@ -807,8 +807,8 @@ describe('TorneosService', () => {
       serieVersion: 2,
       progressionMode: 'ASCENDENTE',
       boardCount: 12,
-      boardTimeoutSeconds: 2700,
-      timeLimitSeconds: 2700,
+      boardTimeoutSeconds: 14400,
+      timeLimitSeconds: 14400,
       difficultyKey: 'muy-facil',
       difficultyLabel: 'Principiante',
       holes: 20,
@@ -858,8 +858,8 @@ describe('TorneosService', () => {
       serieVersion: 2,
       progressionMode: 'ASCENDENTE',
       boardCount: 18,
-      boardTimeoutSeconds: 2700,
-      timeLimitSeconds: 2700,
+      boardTimeoutSeconds: 14400,
+      timeLimitSeconds: 14400,
     });
     expect(rules.boards).toHaveLength(18);
     expect(rules.boards.map((board: any) => board.difficultyKey)).toEqual([
@@ -914,13 +914,13 @@ describe('TorneosService', () => {
       currentBoardIndex: 0,
       totalBoards: 6,
       accumulatedScore: 0,
-      boardTimeoutSeconds: 2700,
+      boardTimeoutSeconds: 14400,
     });
     expect(progress.boards[0]).toMatchObject({
       index: 1,
       status: 'EN_CURSO',
       startedAt: '2026-05-07T15:00:00.000Z',
-      deadlineAt: '2026-05-07T15:45:00.000Z',
+      deadlineAt: '2026-05-07T19:00:00.000Z',
     });
     expect(progress.boards[5]).toMatchObject({
       index: 6,
@@ -1445,7 +1445,7 @@ describe('TorneosService', () => {
         elapsedSeconds: 60,
         pausedAt: null,
         startedAt: '2026-05-07T15:10:00.000Z',
-        deadlineAt: '2026-05-07T15:55:00.000Z',
+        deadlineAt: '2026-05-07T19:10:00.000Z',
       });
     } finally {
       jest.useRealTimers();

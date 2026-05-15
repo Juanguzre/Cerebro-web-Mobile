@@ -334,7 +334,7 @@ export class TorneosService {
   private readonly DEFAULT_TOURNAMENT_BOARD_COUNT = 1;
   private readonly SERIE_V2_BOARD_COUNT_OPTIONS = [1, 6, 12, 18] as const;
   private readonly SERIE_V2_CONFIG_VERSION = 2;
-  private readonly SERIE_V2_BOARD_TIMEOUT_SECONDS = 45 * 60;
+  private readonly SERIE_V2_BOARD_TIMEOUT_SECONDS = 4 * 60 * 60;
   private readonly ASCENDING_SUDOKU_DIFFICULTY_KEYS = [
     'muy-facil',
     'facil',
@@ -3661,7 +3661,7 @@ export class TorneosService {
         rules,
         true,
         boardTimedOut
-          ? `El tablero ${currentBoard.index} vencio despues de 45 minutos y quedo con 0 puntos.`
+          ? `El tablero ${currentBoard.index} vencio despues de 4 horas y quedo con 0 puntos.`
           : `El tablero ${currentBoard.index} quedo con 0 puntos porque se cerro la aplicacion antes de completarlo.`,
         finalized.summary,
       );
@@ -3686,7 +3686,7 @@ export class TorneosService {
       rules,
       true,
       boardTimedOut
-        ? `El tablero ${currentBoard.index} vencio despues de 45 minutos y quedo con 0 puntos. Continuas con el siguiente reto.`
+        ? `El tablero ${currentBoard.index} vencio despues de 4 horas y quedo con 0 puntos. Continuas con el siguiente reto.`
         : `El tablero ${currentBoard.index} quedo con 0 puntos porque se cerro la aplicacion antes de completarlo. Continuas con el siguiente reto.`,
     );
   }
@@ -5475,7 +5475,7 @@ export class TorneosService {
         boardOutcome === 'COMPLETADO'
           ? `Reto ${currentBoard.index} completado. Decide si quieres continuar con el siguiente.`
           : boardOutcome === 'VENCIDO'
-            ? `El reto ${currentBoard.index} supero los 45 minutos y quedo con 0 puntos. Continuas con el siguiente.`
+            ? `El reto ${currentBoard.index} supero las 4 horas y quedo con 0 puntos. Continuas con el siguiente.`
             : `El reto ${currentBoard.index} quedo con 0 puntos. Continuas con el siguiente.`,
     });
   }
