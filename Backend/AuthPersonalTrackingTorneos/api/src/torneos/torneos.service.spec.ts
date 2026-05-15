@@ -1328,4 +1328,127 @@ describe('TorneosService', () => {
     });
     expect(response.notice).toContain('Decide si quieres continuar');
   });
+
+  it('pauses and resumes the current serie v2 board without consuming pause time', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-05-07T15:01:00.000Z'));
+
+    try {
+      const startedAt = '2026-05-07T15:00:00.000Z';
+      const torneo = {
+        _id: 'serie-v2-pause',
+        nombre: 'Serie ascendente',
+        descripcion: 'Nueva configuracion',
+        creadorId: 'creator-1',
+        codigoAcceso: null,
+        esPublico: true,
+        estado: 'ACTIVO',
+        tipo: 'SERIE',
+        fechaInicio: '2026-05-06T10:00:00.000Z',
+        fechaFin: '2099-05-08T18:00:00.000Z',
+        recurrencia: 'NINGUNA',
+        fechaCreacion: '2026-05-06T09:00:00.000Z',
+        configuracion: {
+          serieVersion: 2,
+          numeroTableros: 6,
+        },
+      };
+      const rules = await (service as any).getTournamentRules('token', torneo);
+      const progress = (service as any).buildSerieV2SessionProgress(
+        rules,
+        startedAt,
+      );
+      let storedSession = {
+        _id: 'session-pause',
+        torneoId: 'serie-v2-pause',
+        usuarioId: 'user-1',
+        juegoId: 'sudoku',
+        estado: 'INICIADA',
+        seed: rules.seed,
+        seedId: rules.seedId,
+        intentoNumero: 1,
+        fechaInicio: startedAt,
+        fechaFin: null,
+        tiempoTranscurrido: null,
+        puntajeFinal: null,
+        errores: null,
+        pistasUsadas: null,
+        serieProgress: progress,
+      };
+
+      roble.read.mockImplementation(async (_token, tableName, filters) => {
+        const seedRows = readMockSudokuSeedRows(tableName, filters);
+        if (seedRows) return seedRows;
+
+        if (tableName === 'Torneos' && filters?._id === 'serie-v2-pause') {
+          return [torneo];
+        }
+        if (
+          tableName === 'SesionesTorneo' &&
+          filters?._id === 'session-pause' &&
+          filters?.torneoId === 'serie-v2-pause' &&
+          filters?.usuarioId === 'user-1'
+        ) {
+          return [storedSession];
+        }
+        return [];
+      });
+      roble.update.mockImplementation(async (_token, _tableName, _key, id, payload) => {
+        storedSession = {
+          ...storedSession,
+          _id: String(id),
+          ...payload,
+        };
+        return storedSession;
+      });
+      const pausedBoard = generateSudokuSolution(rules.boards[0].seed);
+      const pausedNotes = Array.from({ length: 9 }, () =>
+        Array.from({ length: 9 }, () => [] as number[]),
+      );
+      pausedNotes[0][1] = [1, 4];
+
+      const pauseResponse = await service.avanzarTableroSerieTorneo(
+        'token',
+        'serie-v2-pause',
+        'session-pause',
+        'user-1',
+        {
+          action: 'PAUSE',
+          board: pausedBoard,
+          notes: pausedNotes,
+        },
+      );
+
+      expect(pauseResponse.boardOutcome).toBe('PAUSADO');
+      expect(pauseResponse.session.serieProgress?.boards?.[0]).toMatchObject({
+        status: 'EN_CURSO',
+        elapsedSeconds: 60,
+        pausedAt: '2026-05-07T15:01:00.000Z',
+        boardState: pausedBoard,
+        notesState: pausedNotes,
+      });
+
+      jest.setSystemTime(new Date('2026-05-07T15:11:00.000Z'));
+
+      const resumeResponse = await service.avanzarTableroSerieTorneo(
+        'token',
+        'serie-v2-pause',
+        'session-pause',
+        'user-1',
+        {
+          action: 'RESUME',
+        },
+      );
+
+      expect(resumeResponse.boardOutcome).toBe('REANUDADO');
+      expect(resumeResponse.session.serieProgress?.boards?.[0]).toMatchObject({
+        status: 'EN_CURSO',
+        elapsedSeconds: 60,
+        pausedAt: null,
+        startedAt: '2026-05-07T15:10:00.000Z',
+        deadlineAt: '2026-05-07T15:55:00.000Z',
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

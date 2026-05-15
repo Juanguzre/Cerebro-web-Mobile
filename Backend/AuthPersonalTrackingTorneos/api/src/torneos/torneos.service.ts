@@ -22,6 +22,7 @@ import {
   resolveSudokuTournamentSeed,
   type SudokuSeriesProgressState,
   validateSudokuBoardShape,
+  validateSudokuNotesShape,
 } from './utils/sudoku-tournament.util';
 
 type TorneoRecord = {
@@ -190,7 +191,13 @@ type AdvanceTournamentSeriesBoardResponse = {
   tournament: TorneoRecord;
   session: SesionTorneoRecord;
   game: SudokuTournamentRules;
-  boardOutcome: 'COMPLETADO' | 'OMITIDO' | 'VENCIDO' | 'SIGUIENTE_INICIADO';
+  boardOutcome:
+    | 'COMPLETADO'
+    | 'OMITIDO'
+    | 'VENCIDO'
+    | 'SIGUIENTE_INICIADO'
+    | 'PAUSADO'
+    | 'REANUDADO';
   boardScore: number;
   totalScore: number;
   completedBoards: number;
@@ -1074,7 +1081,10 @@ export class TorneosService {
         s: board.status,
         sa: board.startedAt,
         da: board.deadlineAt,
+        pa: board.pausedAt,
         ca: board.completedAt,
+        bs: board.boardState,
+        ns: board.notesState,
         e: board.elapsedSeconds,
         p: board.score,
         r: board.errorCount,
@@ -1108,7 +1118,10 @@ export class TorneosService {
           s?: string;
           sa?: string | null;
           da?: string | null;
+          pa?: string | null;
           ca?: string | null;
+          bs?: unknown;
+          ns?: unknown;
           e?: number;
           p?: number;
           r?: number;
@@ -1155,8 +1168,12 @@ export class TorneosService {
               typeof serializedBoard.sa === 'string' ? serializedBoard.sa : null,
             deadlineAt:
               typeof serializedBoard.da === 'string' ? serializedBoard.da : null,
+            pausedAt:
+              typeof serializedBoard.pa === 'string' ? serializedBoard.pa : null,
             completedAt:
               typeof serializedBoard.ca === 'string' ? serializedBoard.ca : null,
+            boardState: validateSudokuBoardShape(serializedBoard.bs),
+            notesState: validateSudokuNotesShape(serializedBoard.ns),
             elapsedSeconds: Math.max(
               0,
               Math.trunc(Number(serializedBoard.e) || 0),
@@ -1281,11 +1298,67 @@ export class TorneosService {
       return storedElapsed;
     }
 
+    if (this.parseTournamentDate(board.pausedAt)) {
+      return storedElapsed;
+    }
+
     const computedElapsed = Math.max(
       0,
       Math.floor((referenceDate.getTime() - startedAt.getTime()) / 1000),
     );
     return Math.max(storedElapsed, computedElapsed);
+  }
+
+  private isSerieBoardPaused(
+    board: SudokuSeriesProgressState['boards'][number] | null | undefined,
+  ): boolean {
+    return Boolean(
+      board &&
+        board.status === 'EN_CURSO' &&
+        this.parseTournamentDate(board.pausedAt),
+    );
+  }
+
+  private pauseSerieBoard(
+    board: SudokuSeriesProgressState['boards'][number],
+    boardState: number[][],
+    notesState: number[][][],
+    referenceDate = new Date(),
+  ): void {
+    board.elapsedSeconds = this.getSerieBoardElapsedSeconds(board, referenceDate);
+    board.pausedAt = referenceDate.toISOString();
+    board.boardState = boardState.map((row) => [...row]);
+    board.notesState = notesState.map((row) => row.map((cell) => [...cell]));
+  }
+
+  private resumeSerieBoard(
+    progress: SudokuSeriesProgressState,
+    boardIndex: number,
+    referenceDate = new Date(),
+  ): void {
+    const targetBoard = progress.boards[boardIndex];
+    if (!targetBoard) {
+      return;
+    }
+
+    const elapsedSeconds = this.getSerieBoardElapsedSeconds(
+      targetBoard,
+      referenceDate,
+    );
+    const remainingSeconds = Math.max(
+      1,
+      Math.trunc(Number(progress.boardTimeoutSeconds) || 0) - elapsedSeconds,
+    );
+
+    targetBoard.status = 'EN_CURSO';
+    targetBoard.elapsedSeconds = elapsedSeconds;
+    targetBoard.startedAt = new Date(
+      referenceDate.getTime() - elapsedSeconds * 1000,
+    ).toISOString();
+    targetBoard.deadlineAt = new Date(
+      referenceDate.getTime() + remainingSeconds * 1000,
+    ).toISOString();
+    targetBoard.pausedAt = null;
   }
 
   private startSerieBoard(
@@ -1304,7 +1377,10 @@ export class TorneosService {
     targetBoard.deadlineAt = new Date(
       referenceDate.getTime() + progress.boardTimeoutSeconds * 1000,
     ).toISOString();
+    targetBoard.pausedAt = null;
     targetBoard.completedAt = null;
+    targetBoard.boardState = null;
+    targetBoard.notesState = null;
     targetBoard.elapsedSeconds = 0;
     targetBoard.score = 0;
     targetBoard.errorCount = 0;
@@ -3499,6 +3575,16 @@ export class TorneosService {
         );
     }
 
+    if (this.isSerieBoardPaused(currentBoard)) {
+      return this.buildStartSessionResponse(
+        torneo,
+        this.withHydratedSerieSession(session, rules, progress),
+        rules,
+        true,
+        `Tu reto ${currentBoard.index} esta pausado. Reanudalo para continuar.`,
+      );
+    }
+
     if (currentBoard.status !== 'EN_CURSO') {
       const nextPendingIndex = this.getNextPendingSerieBoardIndex(
         progress,
@@ -3552,6 +3638,9 @@ export class TorneosService {
     currentBoard.completedAt = now.toISOString();
     currentBoard.elapsedSeconds = elapsedSeconds;
     currentBoard.score = 0;
+    currentBoard.pausedAt = null;
+    currentBoard.boardState = null;
+    currentBoard.notesState = null;
 
     const nextPendingIndex = this.getNextPendingSerieBoardIndex(
       progress,
@@ -5009,6 +5098,7 @@ export class TorneosService {
     payload: {
       action?: unknown;
       board?: unknown;
+      notes?: unknown;
       errorCount?: number;
       hintsUsed?: number;
     },
@@ -5144,9 +5234,110 @@ export class TorneosService {
       });
     }
 
+    if (action === 'PAUSE') {
+      if (currentBoard.status !== 'EN_CURSO') {
+        throw new BadRequestException(
+          'Solo puedes pausar un reto que esta en curso.',
+        );
+      }
+
+      const pausedBoardState = validateSudokuBoardShape(payload.board);
+      if (!pausedBoardState) {
+        throw new BadRequestException(
+          'Debes enviar el estado actual del tablero para pausar.',
+        );
+      }
+
+      const pausedNotesState = validateSudokuNotesShape(payload.notes);
+      if (!pausedNotesState) {
+        throw new BadRequestException(
+          'Debes enviar las notas actuales del tablero para pausar.',
+        );
+      }
+
+      if (!this.isSerieBoardPaused(currentBoard)) {
+        this.pauseSerieBoard(
+          currentBoard,
+          pausedBoardState,
+          pausedNotesState,
+          now,
+        );
+      }
+
+      const updatedSession = await this.roble.update<SesionTorneoRecord>(
+        accessToken,
+        this.TABLE_SESIONES,
+        '_id',
+        sessionId,
+        {
+          seed: rules.seed,
+          seedId: rules.seedId,
+          serieProgress: progress,
+        },
+      );
+
+      return this.buildAdvanceSerieResponse({
+        torneo,
+        session: this.withHydratedSerieSession(updatedSession, rules, progress),
+        rules,
+        boardOutcome: 'PAUSADO',
+        boardScore: currentBoard.score,
+        totalScore: progress.accumulatedScore,
+        completedBoards: this.countCompletedSerieBoards(progress),
+        totalBoards: progress.totalBoards,
+        nextBoardNumber: null,
+        nextBoardStarted: false,
+        notice: `Reto ${currentBoard.index} pausado. El tiempo oficial quedo detenido.`,
+      });
+    }
+
+    if (action === 'RESUME') {
+      if (currentBoard.status !== 'EN_CURSO') {
+        throw new BadRequestException(
+          'Solo puedes reanudar un reto que esta en curso.',
+        );
+      }
+
+      if (this.isSerieBoardPaused(currentBoard)) {
+        this.resumeSerieBoard(progress, currentBoardIndex, now);
+      }
+
+      const updatedSession = await this.roble.update<SesionTorneoRecord>(
+        accessToken,
+        this.TABLE_SESIONES,
+        '_id',
+        sessionId,
+        {
+          seed: rules.seed,
+          seedId: rules.seedId,
+          serieProgress: progress,
+        },
+      );
+
+      return this.buildAdvanceSerieResponse({
+        torneo,
+        session: this.withHydratedSerieSession(updatedSession, rules, progress),
+        rules,
+        boardOutcome: 'REANUDADO',
+        boardScore: currentBoard.score,
+        totalScore: progress.accumulatedScore,
+        completedBoards: this.countCompletedSerieBoards(progress),
+        totalBoards: progress.totalBoards,
+        nextBoardNumber: currentBoard.index,
+        nextBoardStarted: false,
+        notice: `Reto ${currentBoard.index} reanudado. El tiempo continua desde donde quedo.`,
+      });
+    }
+
     if (currentBoard.status !== 'EN_CURSO') {
       throw new BadRequestException(
         'El reto actual no esta en curso y no puede registrarse todavia.',
+      );
+    }
+
+    if (this.isSerieBoardPaused(currentBoard)) {
+      throw new BadRequestException(
+        'El reto actual esta pausado. Reanudalo antes de registrar avances.',
       );
     }
 
@@ -5208,6 +5399,9 @@ export class TorneosService {
     currentBoard.score = boardScore;
     currentBoard.errorCount = safeErrorCount;
     currentBoard.hintsUsed = 0;
+    currentBoard.pausedAt = null;
+    currentBoard.boardState = null;
+    currentBoard.notesState = null;
     progress.accumulatedScore = Math.max(
       0,
       Math.trunc(Number(progress.accumulatedScore) || 0) + boardScore,

@@ -5,9 +5,9 @@ export class AdvanceSerieBoardDto {
   @ApiProperty({
     example: 'SKIP',
     description:
-      'Accion a ejecutar sobre el reto actual: COMPLETE, START_NEXT, SKIP o TIMEOUT.',
+      'Accion a ejecutar sobre el reto actual: COMPLETE, START_NEXT, SKIP, TIMEOUT, PAUSE o RESUME.',
   })
-  @IsIn(['COMPLETE', 'START_NEXT', 'SKIP', 'TIMEOUT'])
+  @IsIn(['COMPLETE', 'START_NEXT', 'SKIP', 'TIMEOUT', 'PAUSE', 'RESUME'])
   action!: string;
 
   @ApiProperty({
@@ -23,6 +23,20 @@ export class AdvanceSerieBoardDto {
   @IsOptional()
   @IsArray()
   board?: unknown[][];
+
+  @ApiProperty({
+    example: [
+      [[], [1, 4], []],
+      [[2], [], [5, 9]],
+    ],
+    description:
+      'Notas del reto actual cuando se pausa para restaurar el estado del tablero.',
+    type: [Array],
+    required: false,
+  })
+  @IsOptional()
+  @IsArray()
+  notes?: unknown[][][];
 
   @ApiProperty({
     example: 2,
