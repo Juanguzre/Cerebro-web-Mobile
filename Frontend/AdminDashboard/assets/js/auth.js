@@ -1,9 +1,44 @@
 (function bootstrapAdminAuth() {
   const STORAGE_KEY = 'cerebro.admin.session';
   const FLASH_KEY = 'cerebro.admin.flash';
+  const PROD_ADMIN_HOST = 'cerebro-admin.openlab.uninorte.edu.co';
+  const PROD_ADMIN_API_ORIGIN = 'https://cerebro.openlab.uninorte.edu.co';
 
   function normalizeText(value) {
     return String(value || '').trim();
+  }
+
+  function normalizeOrigin(value) {
+    return normalizeText(value).replace(/\/+$/, '');
+  }
+
+  function readConfiguredApiOrigin() {
+    const explicit = normalizeOrigin(window.CEREBRO_ADMIN_API_ORIGIN);
+    if (explicit) return explicit;
+
+    const meta =
+      typeof document.querySelector === 'function'
+        ? document.querySelector('meta[name="admin-api-origin"]')
+        : null;
+    const fromMeta = normalizeOrigin(meta?.content);
+    if (fromMeta) return fromMeta;
+
+    if (window.location?.hostname === PROD_ADMIN_HOST) {
+      return PROD_ADMIN_API_ORIGIN;
+    }
+
+    return '';
+  }
+
+  function buildApiUrl(url) {
+    const rawUrl = String(url || '');
+    const isAbsolute = /^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('//');
+    if (isAbsolute || !rawUrl.startsWith('/api/admin/')) {
+      return rawUrl;
+    }
+
+    const origin = readConfiguredApiOrigin();
+    return origin ? `${origin}${rawUrl}` : rawUrl;
   }
 
   function readSession() {
@@ -150,7 +185,7 @@
     }
 
     const result = await parseResponse(
-      await fetch(url, {
+      await fetch(buildApiUrl(url), {
         ...options,
         headers,
       }),
@@ -250,6 +285,7 @@
     readSession,
     requireSession,
     fetchJson,
+    buildApiUrl,
     login,
     logout,
     bindLogoutButtons,
