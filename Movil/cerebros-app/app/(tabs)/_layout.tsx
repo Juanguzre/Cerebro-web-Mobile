@@ -1,11 +1,30 @@
-import { FontAwesome6, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { FontAwesome6, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Tabs, useRouter } from 'expo-router';
 import { Pressable } from 'react-native';
-import { Tabs } from 'expo-router';
 
 import { useAppTheme } from '@/constants/theme';
+import { appRoutes } from '@/routes';
 
 export default function TabsLayout() {
   const theme = useAppTheme();
+  const router = useRouter();
+
+  function renderSettingsButton() {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Abrir ajustes"
+        onPress={() => router.push(appRoutes.settings)}
+        style={{ paddingRight: 16 }}
+      >
+        <MaterialCommunityIcons
+          name="cog-outline"
+          size={24}
+          color={theme.dark ? '#ffffff' : '#000000'}
+        />
+      </Pressable>
+    );
+  }
 
   return (
     <Tabs
@@ -43,13 +62,6 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="pvp"
         options={{
-          href: null,
-        }}
-      />
-      {/*
-      <Tabs.Screen
-        name="pvp"
-        options={{
           title: 'PvP',
           headerShown: true,
           headerTransparent: true,
@@ -62,6 +74,7 @@ export default function TabsLayout() {
           headerStyle: {
             backgroundColor: 'transparent',
           },
+          headerRight: renderSettingsButton,
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="sword-cross"
@@ -71,7 +84,13 @@ export default function TabsLayout() {
           ),
         }}
       />
-      */}
+      <Tabs.Screen
+        name="torneos"
+        options={{
+          href: null,
+        }}
+      />
+      {/*
       <Tabs.Screen
         name="torneos"
         options={{
@@ -109,6 +128,7 @@ export default function TabsLayout() {
           ),
         }}
       />
+      */}
       <Tabs.Screen
         name="profile"
         options={{
@@ -124,6 +144,7 @@ export default function TabsLayout() {
           headerStyle: {
             backgroundColor: 'transparent',
           },
+          headerRight: renderSettingsButton,
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons
               name="account"

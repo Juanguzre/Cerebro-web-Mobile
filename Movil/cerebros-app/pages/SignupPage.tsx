@@ -1,7 +1,13 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { Button, Checkbox, HelperText, Text, TextInput } from 'react-native-paper';
 
 import { PasswordField } from '@/components/PasswordField';
@@ -154,7 +160,11 @@ export default function SignupPage() {
                 Acepto la{' '}
                 <Text
                   style={[styles.termsLink, { color: theme.colors.primary }]}
-                  onPress={() => router.push(appRoutes.tos)}
+                  onPress={() =>
+                    Linking.openURL(
+                      'https://cerebro.uninorte.edu.co/politica-de-privacidad',
+                    )
+                  }
                 >
                   Politica de Privacidad y los Terminos de Uso
                 </Text>

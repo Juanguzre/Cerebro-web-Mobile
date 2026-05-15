@@ -1,4 +1,5 @@
 export const appRoutes = {
+  settings: "/ajustes" as const,
   confirmEmail: "/confirm-email" as const,
   home: "/index" as const,
   login: "/login" as const,
@@ -23,6 +24,10 @@ export const rootStackScreens = [
   {
     name: "(tabs)" as const,
     options: { headerShown: false },
+  },
+  {
+    name: "ajustes" as const,
+    options: { title: "Ajustes" },
   },
   {
     name: "confirm-email" as const,
