@@ -120,6 +120,10 @@ function getElapsedSecondsFromSeriesBoard(progressBoard, referenceMs = Date.now(
     return baseElapsedSeconds
   }
 
+  if (parseTournamentSessionDate(progressBoard.pausedAt)) {
+    return baseElapsedSeconds
+  }
+
   const startedAtMs = parseTournamentSessionDate(progressBoard.startedAt)
   if (!startedAtMs) {
     return baseElapsedSeconds
@@ -127,6 +131,10 @@ function getElapsedSecondsFromSeriesBoard(progressBoard, referenceMs = Date.now(
 
   const computedElapsed = normalizeElapsedSeconds(Math.floor((referenceMs - startedAtMs) / 1000))
   return Math.max(baseElapsedSeconds, computedElapsed)
+}
+
+function isSeriesProgressBoardPaused(progressBoard) {
+  return progressBoard?.status === 'EN_CURSO' && Boolean(parseTournamentSessionDate(progressBoard.pausedAt))
 }
 
 function noteViolatesCurrentBoard(board, row, col, num) {
@@ -259,8 +267,14 @@ function buildSeriesBoards(game, session) {
       holes,
       puzzle,
       solution,
-      board: cloneBoard(progressBoard?.status === 'COMPLETADO' ? solution : puzzle),
-      notes: createEmptyNotes(),
+      board: cloneBoard(
+        progressBoard?.status === 'COMPLETADO'
+          ? solution
+          : isValidBoardShape(progressBoard?.boardState)
+            ? progressBoard.boardState
+            : puzzle,
+      ),
+      notes: progressBoard?.notesState ? deserializeNotes(progressBoard.notesState) : createEmptyNotes(),
       solved: progressBoard?.status === 'COMPLETADO',
       status: String(progressBoard?.status || 'PENDIENTE'),
       score: Number(progressBoard?.score || 0),
@@ -445,8 +459,12 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   }
 
   const isCompleted = Boolean(completedOutcome)
-  const controlsDisabled = loading || submissionRequested || isCompleted
   const isSeriesV2 = isSerieV2Game(game)
+  const totalBoards = Number(game?.boardCount || seriesBoards.length || 0)
+  const sessionCurrentBoardIndex = getSessionCurrentBoardIndex(session, totalBoards)
+  const currentProgressBoard = getSeriesProgressBoard(session, sessionCurrentBoardIndex)
+  const isPlayerPaused = isSeriesV2 && isSeriesProgressBoardPaused(currentProgressBoard)
+  const controlsDisabled = loading || submissionRequested || isCompleted || isPlayerPaused
 
   function hydrateSeriesBoard(series, index, options = {}) {
     const target = series[index]
@@ -725,11 +743,12 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     }
 
     syncElapsedTime()
+    if (isPlayerPaused) return undefined
 
     const interval = window.setInterval(syncElapsedTime, 1000)
 
     return () => window.clearInterval(interval)
-  }, [currentBoardIndex, isCompleted, isSeriesV2, session, submissionRequested])
+  }, [currentBoardIndex, isCompleted, isPlayerPaused, isSeriesV2, session, submissionRequested])
 
   async function submitSeriesBoardAction(action, options = {}) {
     if (!accessToken || !tournamentId || !session?._id || finishInFlightRef.current || !isSeriesV2) {
@@ -748,6 +767,12 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
         hintsUsed: 0,
         ...(action === 'COMPLETE'
           ? { board: cloneBoard(options.boardOverride || board) }
+          : {}),
+        ...(action === 'PAUSE'
+          ? {
+              board: cloneBoard(options.boardOverride || board),
+              notes: serializeNotes(options.notesOverride || notes),
+            }
           : {}),
       }
       const response = await apiClient.advanceTournamentSeriesBoard(
@@ -798,7 +823,11 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
             ? 'Reto completado correctamente.'
             : action === 'START_NEXT'
               ? 'Continuas con el siguiente reto.'
-              : 'Se avanzo al siguiente reto.'),
+              : action === 'PAUSE'
+                ? 'Reto pausado.'
+                : action === 'RESUME'
+                  ? 'Reto reanudado.'
+                  : 'Se avanzo al siguiente reto.'),
       )
 
       return response
@@ -821,6 +850,17 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   async function skipCurrentSeriesBoard() {
     if (!isSeriesV2) return null
     return submitSeriesBoardAction('SKIP')
+  }
+
+  async function pauseTournamentGame() {
+    if (!isSeriesV2 || isPlayerPaused || isCompleted || submissionRequested) return null
+    setSeriesPrompt(null)
+    return submitSeriesBoardAction('PAUSE')
+  }
+
+  async function resumeTournamentGame() {
+    if (!isSeriesV2 || !isPlayerPaused || isCompleted || submissionRequested) return null
+    return submitSeriesBoardAction('RESUME')
   }
 
   function requestNextSeriesBoard() {
@@ -900,7 +940,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   }
 
   useEffect(() => {
-    if (!seriesBoards.length || !board.length || !solution.length || submissionRequested || isCompleted) return
+    if (!seriesBoards.length || !board.length || !solution.length || submissionRequested || isCompleted || isPlayerPaused) return
     if (!isBoardSolved(board, solution)) return
 
     if (isSeriesV2) {
@@ -972,6 +1012,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     solution,
     submissionRequested,
     isSeriesV2,
+    isPlayerPaused,
     session?._id,
     currentSeriesBoard?.seed,
   ])
@@ -979,7 +1020,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
   useEffect(() => {
     if (isSeriesV2) {
       const boardTimeoutSeconds = Math.max(1, Number(game?.boardTimeoutSeconds) || 45 * 60)
-      if (submissionRequested || isCompleted) return
+      if (submissionRequested || isCompleted || isPlayerPaused) return
       if (elapsedSeconds <= boardTimeoutSeconds) return
       if (autoSubmittedRef.current) return
       autoSubmittedRef.current = true
@@ -992,7 +1033,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     if (autoSubmittedRef.current) return
     autoSubmittedRef.current = true
     void finalizeGame()
-  }, [elapsedSeconds, game?.boardTimeoutSeconds, isCompleted, submissionRequested, timeLimitSeconds, isSeriesV2])
+  }, [elapsedSeconds, game?.boardTimeoutSeconds, isCompleted, isPlayerPaused, submissionRequested, timeLimitSeconds, isSeriesV2])
 
   function applyValue(num, asNote = false) {
     if (!selectedCell || controlsDisabled) return
@@ -1111,14 +1152,12 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
 
         return total + (entry.solved ? 1 : 0)
       }, 0)
-  const totalBoards = Number(game?.boardCount || seriesBoards.length || 0)
   const currentBoardNumber = totalBoards ? Math.min(currentBoardIndex + 1, totalBoards) : 0
-  const currentProgressBoard = getSeriesProgressBoard(session, getSessionCurrentBoardIndex(session, totalBoards))
   const accumulatedScore = Math.max(0, Number(session?.serieProgress?.accumulatedScore || 0))
   const hasPendingNextBoard =
     isSeriesV2 &&
     currentProgressBoard?.status === 'PENDIENTE' &&
-    getSessionCurrentBoardIndex(session, totalBoards) !== currentBoardIndex
+    sessionCurrentBoardIndex !== currentBoardIndex
   const progress = puzzle.length ? calculateProgress(puzzle, board, solution) : { correct: 0, editable: 0, percentage: 0 }
   const correctCounts = solution.length ? countCorrectByNumber(board, solution) : Array(10).fill(0)
 
@@ -1144,6 +1183,7 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     submissionRequested,
     completedOutcome,
     isCompleted,
+    isPlayerPaused,
     controlsDisabled,
     currentBoardNumber,
     totalBoards,
@@ -1156,6 +1196,8 @@ export function useTournamentSudokuGame({ tournamentId, accessToken }) {
     requestNextSeriesBoard,
     startNextSeriesBoard,
     skipCurrentSeriesBoard,
+    pauseTournamentGame,
+    resumeTournamentGame,
     setSeriesPrompt,
     currentBoardSeed: currentSeriesBoard?.seed || null,
     loadTournamentSession,

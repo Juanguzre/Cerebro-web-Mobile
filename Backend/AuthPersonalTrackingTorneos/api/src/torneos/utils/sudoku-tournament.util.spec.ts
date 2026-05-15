@@ -186,6 +186,9 @@ describe('sudoku-tournament.util', () => {
       status: 'EN_CURSO',
       startedAt: '2026-05-07T15:00:00.000Z',
       deadlineAt: '2026-05-07T15:45:00.000Z',
+      pausedAt: null,
+      boardState: null,
+      notesState: null,
       score: 0,
     });
     expect(progress.boards[1]).toMatchObject({
@@ -193,6 +196,9 @@ describe('sudoku-tournament.util', () => {
       status: 'PENDIENTE',
       startedAt: null,
       deadlineAt: null,
+      pausedAt: null,
+      boardState: null,
+      notesState: null,
       score: 0,
     });
   });
