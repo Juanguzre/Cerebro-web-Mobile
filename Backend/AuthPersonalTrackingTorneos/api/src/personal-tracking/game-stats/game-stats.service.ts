@@ -8,9 +8,378 @@ type JuegoLookup = {
   nombre?: string;
 };
 
+type GameSessionLookup = {
+  _id?: string;
+  usuarioID?: string;
+  usuarioId?: string;
+  juegoId?: string;
+  tiempo?: number | string | null;
+  dificultad?: string | null;
+  idseed?: string | number | null;
+  seed?: string | number | null;
+  jugadoEn?: string;
+};
+
+type SudokuSeedLookup = {
+  _id?: string;
+  id?: string;
+  seed?: string | number;
+  dificultad?: string | null;
+};
+
+export type BestTimeByDifficulty = {
+  dificultad: string;
+  tiempo: number;
+  sesionId?: string;
+  juegoId?: string;
+  jugadoEn?: string;
+  fuente?: 'sudoku' | 'torneo' | 'pvp';
+};
+
+type ResultadoTorneoLookup = {
+  _id?: string;
+  torneoId?: string;
+  usuarioId?: string;
+  puntaje?: number | string | null;
+  tiempo?: number | string | null;
+  fechaRegistro?: string;
+};
+
+type TorneoLookup = {
+  _id?: string;
+  configuracion?: Record<string, unknown> | null;
+};
+
+type PvpPlayerLookup = {
+  _id?: string;
+  id?: string | number;
+  match_id?: string | number;
+  user_id?: string;
+  finished?: boolean;
+  duration_ms?: number | string | null;
+  finished_at?: string | null;
+};
+
+type PvpMatchLookup = {
+  _id?: string;
+  id?: string | number;
+  difficulty_key?: string | null;
+  finished_at?: string | number | null;
+};
+
+const SUDOKU_DIFFICULTIES = [
+  { key: 'muy-facil', label: 'Principiante' },
+  { key: 'facil', label: 'Iniciado' },
+  { key: 'medio', label: 'Intermedio' },
+  { key: 'dificil', label: 'Avanzado' },
+  { key: 'experto', label: 'Experto' },
+  { key: 'maestro', label: 'Profesional' },
+];
+
 @Injectable()
 export class GameStatsService {
   constructor(private readonly robleService: RobleService) {}
+
+  private normalizeText(value: unknown): string {
+    return String(value ?? '').trim();
+  }
+
+  private normalizeTime(value: unknown): number | null {
+    if (value === undefined || value === null) return null;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0) return null;
+    return Math.floor(parsed);
+  }
+
+  private normalizeSeedRef(value: unknown): string {
+    return this.normalizeText(value);
+  }
+
+  private normalizeDifficulty(value: unknown): string {
+    const normalized = this.normalizeText(value);
+    if (!normalized) return '';
+
+    const lower = normalized.toLowerCase();
+    return (
+      SUDOKU_DIFFICULTIES.find(
+        (difficulty) =>
+          difficulty.key === lower || difficulty.label.toLowerCase() === lower,
+      )?.label ?? normalized
+    );
+  }
+
+  private normalizeDurationMsToSeconds(value: unknown): number | null {
+    if (value === undefined || value === null) return null;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0) return null;
+    return Math.floor(parsed / 1000);
+  }
+
+  private registerBestTime(
+    bestByDifficulty: Map<string, BestTimeByDifficulty>,
+    candidate: BestTimeByDifficulty,
+  ): void {
+    const difficulty = this.normalizeDifficulty(candidate.dificultad);
+    const time = this.normalizeTime(candidate.tiempo);
+    if (!difficulty || time === null) return;
+
+    const current = bestByDifficulty.get(difficulty);
+    if (!current || time < current.tiempo) {
+      bestByDifficulty.set(difficulty, {
+        ...candidate,
+        dificultad: difficulty,
+        tiempo: time,
+      });
+    }
+  }
+
+  private async resolveSeedDifficulties(
+    sessions: GameSessionLookup[],
+    accessToken: string,
+  ): Promise<Map<string, string>> {
+    const seedRefs = new Set<string>();
+    for (const session of sessions) {
+      const explicitDifficulty = this.normalizeText(session.dificultad);
+      if (explicitDifficulty) continue;
+
+      const idseed = this.normalizeSeedRef(session.idseed);
+      const seed = this.normalizeSeedRef(session.seed);
+      if (idseed) seedRefs.add(idseed);
+      if (seed) seedRefs.add(seed);
+    }
+
+    if (!seedRefs.size) {
+      return new Map<string, string>();
+    }
+
+    const seeds = await this.robleService.read<SudokuSeedLookup>(
+      accessToken,
+      'seedsSudoku',
+    );
+
+    const byRef = new Map<string, string>();
+    for (const seedRow of seeds || []) {
+      const dificultad = this.normalizeText(seedRow.dificultad);
+      if (!dificultad) continue;
+
+      for (const ref of [seedRow._id, seedRow.id, seedRow.seed]) {
+        const normalizedRef = this.normalizeSeedRef(ref);
+        if (normalizedRef && seedRefs.has(normalizedRef)) {
+          byRef.set(normalizedRef, dificultad);
+        }
+      }
+    }
+
+    return byRef;
+  }
+
+  private async resolveTournamentDifficulties(
+    tournamentIds: string[],
+    accessToken: string,
+  ): Promise<Map<string, string>> {
+    const uniqueIds = [
+      ...new Set(tournamentIds.map((id) => id.trim()).filter(Boolean)),
+    ];
+    if (!uniqueIds.length) {
+      return new Map<string, string>();
+    }
+
+    const rows = await Promise.all(
+      uniqueIds.map(async (torneoId) => {
+        const torneos = await this.robleService
+          .read<TorneoLookup>(accessToken, 'Torneos', { _id: torneoId })
+          .catch(() => []);
+        return [torneoId, torneos?.[0] ?? null] as const;
+      }),
+    );
+
+    const byTournamentId = new Map<string, string>();
+    for (const [torneoId, torneo] of rows) {
+      const difficulty = this.normalizeDifficulty(
+        torneo?.configuracion?.dificultad,
+      );
+      if (difficulty) {
+        byTournamentId.set(torneoId, difficulty);
+      }
+    }
+
+    return byTournamentId;
+  }
+
+  private async resolvePvpMatchDifficulties(
+    matchIds: string[],
+    accessToken: string,
+  ): Promise<Map<string, { dificultad: string; jugadoEn?: string }>> {
+    const uniqueIds = [
+      ...new Set(matchIds.map((id) => id.trim()).filter(Boolean)),
+    ];
+    if (!uniqueIds.length) {
+      return new Map<string, { dificultad: string; jugadoEn?: string }>();
+    }
+
+    const rows = await Promise.all(
+      uniqueIds.map(async (matchId) => {
+        const idFilter = /^\d+$/.test(matchId) ? Number(matchId) : matchId;
+        let matches = await this.robleService
+          .read<PvpMatchLookup>(accessToken, 'pvp_matches', { id: idFilter })
+          .catch(() => []);
+
+        if (!matches?.length) {
+          matches = await this.robleService
+            .read<PvpMatchLookup>(accessToken, 'pvp_matches', { _id: matchId })
+            .catch(() => []);
+        }
+
+        return [matchId, matches?.[0] ?? null] as const;
+      }),
+    );
+
+    const byMatchId = new Map<string, { dificultad: string; jugadoEn?: string }>();
+    for (const [matchId, match] of rows) {
+      const difficulty = this.normalizeDifficulty(match?.difficulty_key);
+      if (difficulty) {
+        byMatchId.set(matchId, {
+          dificultad: difficulty,
+          jugadoEn:
+            match?.finished_at === undefined || match?.finished_at === null
+              ? undefined
+              : String(match.finished_at),
+        });
+      }
+    }
+
+    return byMatchId;
+  }
+
+  async getBestTimesByDifficulty(
+    usuarioId: string,
+    accessToken: string,
+  ): Promise<{
+    usuarioId: string;
+    mejoresTiempos: BestTimeByDifficulty[];
+  }> {
+    const normalizedUserId = this.normalizeText(usuarioId);
+    if (!normalizedUserId) {
+      throw new HttpException(
+        'El parametro usuarioId es obligatorio',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    try {
+      const [sessions, tournamentResults, pvpPlayers] = await Promise.all([
+        this.robleService
+          .read<GameSessionLookup>(accessToken, 'SesionJuego', {
+            usuarioID: normalizedUserId,
+          })
+          .catch(() => []),
+        this.robleService
+          .read<ResultadoTorneoLookup>(accessToken, 'ResultadosTorneo', {
+            usuarioId: normalizedUserId,
+          })
+          .catch(() => []),
+        this.robleService
+          .read<PvpPlayerLookup>(accessToken, 'pvp_match_players', {
+            user_id: normalizedUserId,
+          })
+          .catch(() => []),
+      ]);
+
+      const rows = Array.isArray(sessions) ? sessions : [];
+      const tournamentRows = Array.isArray(tournamentResults)
+        ? tournamentResults
+        : [];
+      const pvpRows = Array.isArray(pvpPlayers) ? pvpPlayers : [];
+
+      const [seedDifficulties, tournamentDifficulties, pvpDifficulties] =
+        await Promise.all([
+          this.resolveSeedDifficulties(rows, accessToken),
+          this.resolveTournamentDifficulties(
+            tournamentRows
+              .map((result) => this.normalizeText(result.torneoId))
+              .filter(Boolean),
+            accessToken,
+          ),
+          this.resolvePvpMatchDifficulties(
+            pvpRows
+              .map((player) => this.normalizeText(player.match_id))
+              .filter(Boolean),
+            accessToken,
+          ),
+        ]);
+
+      const bestByDifficulty = new Map<string, BestTimeByDifficulty>();
+
+      for (const session of rows) {
+        const time = this.normalizeTime(session.tiempo);
+        if (time === null) continue;
+
+        const explicitDifficulty = this.normalizeText(session.dificultad);
+        const idseed = this.normalizeSeedRef(session.idseed);
+        const seed = this.normalizeSeedRef(session.seed);
+        const difficulty =
+          explicitDifficulty ||
+          seedDifficulties.get(idseed) ||
+          seedDifficulties.get(seed) ||
+          '';
+
+        this.registerBestTime(bestByDifficulty, {
+          dificultad: difficulty,
+          tiempo: time,
+          sesionId: session._id,
+          juegoId: session.juegoId,
+          jugadoEn: session.jugadoEn,
+          fuente: 'sudoku',
+        });
+      }
+
+      for (const result of tournamentRows) {
+        const torneoId = this.normalizeText(result.torneoId);
+        const difficulty = tournamentDifficulties.get(torneoId) || '';
+
+        this.registerBestTime(bestByDifficulty, {
+          dificultad: difficulty,
+          tiempo: this.normalizeTime(result.tiempo) ?? -1,
+          sesionId: result._id,
+          juegoId: 'torneo-sudoku',
+          jugadoEn: result.fechaRegistro,
+          fuente: 'torneo',
+        });
+      }
+
+      for (const player of pvpRows) {
+        if (player.finished === false) continue;
+
+        const matchId = this.normalizeText(player.match_id);
+        const match = pvpDifficulties.get(matchId);
+
+        this.registerBestTime(bestByDifficulty, {
+          dificultad: match?.dificultad || '',
+          tiempo: this.normalizeDurationMsToSeconds(player.duration_ms) ?? -1,
+          sesionId: this.normalizeText(player._id || player.id) || undefined,
+          juegoId: 'pvp-sudoku',
+          jugadoEn: player.finished_at || match?.jugadoEn,
+          fuente: 'pvp',
+        });
+      }
+
+      return {
+        usuarioId: normalizedUserId,
+        mejoresTiempos: [...bestByDifficulty.values()].sort((a, b) =>
+          a.dificultad.localeCompare(b.dificultad),
+        ),
+      };
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      throw new HttpException(
+        'Error al consultar mejores tiempos por dificultad',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
 
   async getStats(
     usuarioId: string,
