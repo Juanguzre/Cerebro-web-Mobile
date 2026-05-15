@@ -1,6 +1,6 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Button, Text, useTheme } from 'react-native-paper';
 
 import { EraseIcon, HintIcon, NotesIcon } from './SudokuControlIcons';
@@ -177,26 +177,27 @@ export function SudokuControlsPanel({
           const disabled = keypadDisabled || getNumberDisabled(num);
 
           return (
-            <Button
+            <Pressable
               key={num}
-              mode="contained"
-              compact
               disabled={disabled}
               onPress={() => onApplyValue(num)}
               style={[
                 styles.numberButton,
-                { borderColor: palette.border, backgroundColor: palette.surface },
-              ]}
-              contentStyle={styles.numberButtonContent}
-              buttonColor={palette.surface}
-              textColor={palette.text}
-              labelStyle={[
-                styles.numberButtonLabel,
-                hidden && { color: theme.colors.onSurfaceDisabled },
+                {
+                  backgroundColor: palette.surface,
+                },
+                disabled && styles.actionButtonDisabled,
               ]}
             >
-              {num}
-            </Button>
+              <Text
+                style={[
+                  styles.numberButtonLabel,
+                  { color: hidden ? theme.colors.onSurfaceDisabled : palette.text },
+                ]}
+              >
+                {num}
+              </Text>
+            </Pressable>
           );
         })}
       </View>
@@ -225,19 +226,21 @@ const styles = StyleSheet.create({
   },
   keypadRow: {
     width: '100%',
-    alignSelf: 'stretch',
     flexDirection: 'row',
-    flexWrap: 'nowrap',
     gap: 1,
   },
+
   numberButton: {
     flex: 1,
-    minWidth: 0,
+    height: 58,
     borderRadius: 12,
-    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+
   numberButtonContent: {
     minHeight: 58,
+    paddingHorizontal: 0,
   },
   numberButtonLabel: {
     fontSize: 24,

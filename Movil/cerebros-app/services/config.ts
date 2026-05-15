@@ -1,4 +1,4 @@
-import Constants from 'expo-constants';
+import Constants from "expo-constants";
 
 export type AppConfig = {
   API_ORIGIN: string;
@@ -15,7 +15,7 @@ type ExpoExtra = {
   cerebroBaseUrl?: string;
 };
 
-const DEFAULT_API_ORIGIN = 'https://cerebro.openlab.uninorte.edu.co';
+const DEFAULT_API_ORIGIN = "https://cerebro.openlab.uninorte.edu.co";
 
 const DEFAULT_CONFIG: AppConfig = Object.freeze({
   API_ORIGIN: DEFAULT_API_ORIGIN,
@@ -24,12 +24,12 @@ const DEFAULT_CONFIG: AppConfig = Object.freeze({
   PVP_AUTH_API_BASE_URL: `${DEFAULT_API_ORIGIN}/api/pvp-auth`,
   PVP_WEBHOOK_API_BASE_URL: `${DEFAULT_API_ORIGIN}/api/pvp-webhook`,
   PVP_WEBHOOK_RECEIVER_URL: `${DEFAULT_API_ORIGIN}/api/webhooks`,
-  AUTH_STORAGE_KEY: 'cerebro_auth_session',
+  AUTH_STORAGE_KEY: "cerebro_auth_session",
 });
 
 function normalizeUrl(value: string | undefined) {
-  const trimmed = String(value ?? '').trim();
-  return trimmed ? trimmed.replace(/\/+$/, '') : '';
+  const trimmed = String(value ?? "").trim();
+  return trimmed ? trimmed.replace(/\/+$/, "") : "";
 }
 
 export function resolveConfig(): AppConfig {
