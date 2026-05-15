@@ -54,7 +54,7 @@ describe('ForgotPasswordPage', () => {
 
     expect(
       screen.getByText(
-        'Si el correo existe, revisa tu bandeja y sigue las instrucciones para recuperar tu contrasena.',
+        'Si el correo existe, revisa tu bandeja y sigue las instrucciones para recuperar tu contraseña.',
       ),
     ).toBeInTheDocument()
   })

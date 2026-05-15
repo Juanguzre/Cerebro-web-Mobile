@@ -15,7 +15,7 @@ export class UpdateTorneoDto {
 
   @IsOptional()
   @IsString()
-  tipo?: string; // Actualmente se normaliza al tipo unico SERIE.
+  tipo?: string; // Tipos soportados: SERIE o PVP.
 
   @IsOptional()
   @IsISO8601()
@@ -30,6 +30,6 @@ export class UpdateTorneoDto {
   recurrencia?: string; // NINGUNA | SEMANAL | MENSUAL
 
   @IsOptional()
-  // Configuracion vigente: duracionMaximaMin, dificultad y numeroTableros.
+  // Configuracion segun el tipo: SERIE o PVP.
   configuracion?: Record<string, unknown>;
 }

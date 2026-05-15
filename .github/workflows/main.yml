@@ -4,7 +4,7 @@ name: Deploy
 on:
     # Triggers the workflow on push or pull request events but only for the master branch
     push:
-        branches: [release]
+        branches: [ release ]
 
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
@@ -23,8 +23,15 @@ jobs:
                   key: ${{ secrets.SSH_PRIVATE_KEY }}
                   port: 22
                   script: |
+                      set -euo pipefail
                       cd /home/proyecto/Cerebro/
                       git pull origin release
                       git status
-                      docker compose down
-                      docker compose up --build -d
+                      export BUILDKIT_STEP_MAX_PARALLELISM=1
+                      docker compose build cerebro-api
+                      docker compose build backend-pvp
+                      docker compose build backend-admin
+                      docker compose build frontend
+                      docker compose build admin-dashboard
+                      docker compose build pvp-simulador
+                      docker compose up -d --remove-orphans

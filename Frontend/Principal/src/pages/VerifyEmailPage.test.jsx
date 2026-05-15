@@ -51,7 +51,7 @@ describe('VerifyEmailPage', () => {
     })
 
     expect(
-      screen.getByText('Correo verificado. Ya puedes iniciar sesion con tu cuenta.'),
+      screen.getByText('Correo verificado. Ya puedes iniciar sesión con tu cuenta.'),
     ).toBeInTheDocument()
   })
 
@@ -62,7 +62,7 @@ describe('VerifyEmailPage', () => {
     await user.click(getSubmitButton())
 
     expect(
-      screen.getByText('Completa el correo y el codigo de verificacion.'),
+      screen.getByText('Completa el correo y el código de verificación.'),
     ).toBeInTheDocument()
     expect(mockApiClient.verifyEmail).not.toHaveBeenCalled()
   })

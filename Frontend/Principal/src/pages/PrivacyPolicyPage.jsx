@@ -238,12 +238,21 @@ const SECTIONS = [
     ],
   },
   {
-    title: '19. Contacto',
+    title: '19. Solicitud de borrado de datos',
+    paragraphs: [
+      'En conformidad con la normativa de protección de datos aplicable, el Usuario puede solicitar el borrado de sus datos personales escribiendo al canal oficial de CEREBRO en Instagram.',
+      'Para realizar esta solicitud, dirigirse a:',
+    ],
+    contactLink: 'https://www.instagram.com/cerebro.uninorte',
+  },
+  {
+    title: '20. Contacto',
     paragraphs: [
       'Para consultas, reportes de contenido o asuntos relacionados con este Acuerdo, el canal oficial de contacto es:',
     ],
     contactLink: 'https://www.instagram.com/cerebro.uninorte',
   },
+  
 ]
 
 function PrivacyPolicyPage() {

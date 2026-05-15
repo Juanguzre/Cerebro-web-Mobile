@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
 import TournamentsPage from './TournamentsPage.jsx'
@@ -14,6 +15,7 @@ const { mockNavigate, mockAuth, mockApiClient } = vi.hoisted(() => ({
     getPublicTournaments: vi.fn(),
     getTournaments: vi.fn(),
     createTournament: vi.fn(),
+    resolveTournamentByAccessCode: vi.fn(),
   },
 }))
 
@@ -50,6 +52,7 @@ describe('TournamentsPage', () => {
     mockApiClient.getPublicTournaments.mockReset()
     mockApiClient.getTournaments.mockReset()
     mockApiClient.createTournament.mockReset()
+    mockApiClient.resolveTournamentByAccessCode.mockReset()
   })
 
   it('shows the restricted guest state when public read is unavailable', async () => {
@@ -119,5 +122,37 @@ describe('TournamentsPage', () => {
     expect(screen.getAllByText('Oficial').length).toBeGreaterThan(0)
     expect(screen.getByText('Serie oficial semanal')).toBeInTheDocument()
     expect(screen.getByText('Serie abierta')).toBeInTheDocument()
+  })
+
+  it('lets authenticated users open a private tournament by access code', async () => {
+    const user = userEvent.setup()
+    mockAuth.accessToken = 'token-123'
+    mockAuth.isAuthenticated = true
+    mockAuth.user = {
+      sub: 'user-1',
+      name: 'Alice',
+    }
+    mockApiClient.getTournaments.mockResolvedValue([])
+    mockApiClient.resolveTournamentByAccessCode.mockResolvedValue({
+      _id: 'torneo-privado-1',
+    })
+
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /entrar con codigo/i })).toBeInTheDocument()
+    })
+
+    await user.type(screen.getByLabelText(/codigo de acceso/i), 'abc123')
+    await user.click(screen.getByRole('button', { name: /abrir torneo privado/i }))
+
+    await waitFor(() => {
+      expect(mockApiClient.resolveTournamentByAccessCode).toHaveBeenCalledWith(
+        { codigoAcceso: 'ABC123' },
+        'token-123',
+      )
+    })
+
+    expect(mockNavigate).toHaveBeenCalledWith('/torneos/torneo-privado-1?codigo=ABC123')
   })
 })

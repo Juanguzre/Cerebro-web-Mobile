@@ -43,9 +43,8 @@ export class CreateTorneoDto {
 
   @ApiProperty({
     example: {
-      duracionMaximaMin: 20,
-      dificultad: 'Intermedio',
-      numeroTableros: 3,
+      serieVersion: 2,
+      numeroTableros: 18,
     },
     required: false,
   })

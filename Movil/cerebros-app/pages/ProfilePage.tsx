@@ -1,6 +1,5 @@
-import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
 import { useHeaderHeight } from "@react-navigation/elements";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ScrollView,
@@ -8,12 +7,11 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { ActivityIndicator } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ActivityIndicator, Button } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
-import { useAppStyles } from "@/hooks/useAppStyles";
 import { appRoutes } from "@/routes";
 import { apiClient } from "@/services";
 
@@ -21,8 +19,8 @@ import { ProfileBadgeModal } from "@/components/profile/ProfileBadgeModal";
 import { ProfileBadges } from "@/components/profile/ProfileBadges";
 import { ProfileCustomizationModal } from "@/components/profile/ProfileCustomizationModal";
 import { ProfileModeStats } from "@/components/profile/ProfileModeStats";
-import { ProfileStreakModal } from "@/components/profile/ProfileStreakModal";
 import { ProfileStats } from "@/components/profile/ProfileStats";
+import { ProfileStreakModal } from "@/components/profile/ProfileStreakModal";
 import {
   achievementIdKeyMap,
   type ProfileAvatar,
@@ -302,7 +300,6 @@ export default function ProfilePage() {
   const router = useRouter();
   const { accessToken, isAuthenticated, isLoading, logout, user } = useAuth();
   const theme = useAppTheme();
-  const ui = useAppStyles();
   const headerHeight = useHeaderHeight();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -594,15 +591,14 @@ export default function ProfilePage() {
 
   if (isLoading) {
     return (
-      <LinearGradient
-        colors={ui.gradientColors}
-        locations={ui.gradientLocations}
-        start={ui.gradientStart}
-        end={ui.gradientEnd}
-        style={styles.loadingScreen}
+      <View
+        style={[
+          styles.loadingScreen,
+          { backgroundColor: theme.colors.background },
+        ]}
       >
         <ActivityIndicator size="large" color={theme.colors.primary} />
-      </LinearGradient>
+      </View>
     );
   }
 
@@ -620,13 +616,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <LinearGradient
-      colors={ui.gradientColors}
-      locations={ui.gradientLocations}
-      start={ui.gradientStart}
-      end={ui.gradientEnd}
-      style={ui.screenStyle}
-    >
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -673,19 +663,6 @@ export default function ProfilePage() {
           stats={modeStats}
           onPressTournamentStats={() => router.push(appRoutes.tournamentStats)}
         />
-
-        <Button
-          mode="outlined"
-          onPress={handleLogout}
-          loading={isLoggingOut}
-          disabled={isLoggingOut}
-          style={[styles.logoutButton, { borderColor: theme.colors.outline }]}
-          textColor={theme.colors.onSurface}
-          contentStyle={styles.logoutButtonContent}
-          icon="logout"
-        >
-          Cerrar sesion
-        </Button>
       </ScrollView>
 
       <ProfileCustomizationModal
@@ -725,11 +702,14 @@ export default function ProfilePage() {
         streak={profile.streak}
         onClose={() => setStreakModalVisible(false)}
       />
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   loadingScreen: {
     flex: 1,
     alignItems: "center",

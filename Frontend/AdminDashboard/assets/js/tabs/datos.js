@@ -186,6 +186,18 @@ function renderNameCell(torneo) {
   return `${name}${officialBadge}`;
 }
 
+function buildTournamentInviteLink(torneoId, codigoAcceso = "") {
+  const normalizedTournamentId = String(torneoId || "").trim();
+  if (!normalizedTournamentId) return "";
+
+  const inviteUrl = new URL(`/torneos/${normalizedTournamentId}`, window.location.origin);
+  const normalizedCode = String(codigoAcceso || "").trim();
+  if (normalizedCode) {
+    inviteUrl.searchParams.set("codigo", normalizedCode);
+  }
+  return inviteUrl.toString();
+}
+
 async function resolveAccessCode(torneoId) {
   const normalizedId = String(torneoId || "").trim();
   if (!normalizedId) return "";
@@ -310,7 +322,16 @@ function renderTorneosTable() {
             data-torneo-id="${encodedId}"
             ${cachedCode ? "" : "disabled"}
           >
-            Copiar
+            Copiar codigo
+          </button>
+          <button
+            type="button"
+            class="row-action row-action-btn"
+            data-torneo-action="copy-invite"
+            data-torneo-id="${encodedId}"
+            ${cachedCode ? "" : "disabled"}
+          >
+            Copiar invitacion
           </button>
         </div>
       `
@@ -503,6 +524,42 @@ async function onCopyCode(buttonEl) {
   }
 }
 
+async function onCopyInvite(buttonEl) {
+  const torneoId = decodeTorneoId(buttonEl?.dataset?.torneoId);
+  if (!torneoId) return;
+
+  let code = String(torneosAccessCodeCache.get(torneoId) || "").trim();
+  if (!code) {
+    try {
+      code = await resolveAccessCode(torneoId);
+    } catch (error) {
+      setTorneosStatus(`No se pudo cargar codigo para construir la invitacion: ${error.message}`);
+      return;
+    }
+  }
+  if (!code) {
+    setTorneosStatus(`No hay codigo disponible para construir la invitacion en torneo ${torneoId}.`);
+    return;
+  }
+
+  const inviteLink = buildTournamentInviteLink(torneoId, code);
+  if (!inviteLink) {
+    setTorneosStatus(`No se pudo construir la invitacion para el torneo ${torneoId}.`);
+    return;
+  }
+
+  try {
+    const copied = await copyTextToClipboard(inviteLink);
+    if (!copied) {
+      setTorneosStatus("No se pudo copiar automaticamente. Copiala manualmente.");
+      return;
+    }
+    setTorneosStatus(`Invitacion copiada para torneo ${torneoId}.`);
+  } catch {
+    setTorneosStatus("No se pudo copiar automaticamente. Copiala manualmente.");
+  }
+}
+
 async function onTorneosBodyClick(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
@@ -518,6 +575,10 @@ async function onTorneosBodyClick(event) {
   }
   if (action === "copy-code") {
     await onCopyCode(actionEl);
+    return;
+  }
+  if (action === "copy-invite") {
+    await onCopyInvite(actionEl);
   }
 }
 

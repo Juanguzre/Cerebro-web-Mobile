@@ -276,7 +276,7 @@ async function connectLiveStream() {
   setLiveStatus("Conectando...", "connecting");
 
   try {
-    const response = await fetch(endpoints.liveStream, {
+    const response = await fetch(window.AdminAuth.buildApiUrl(endpoints.liveStream), {
       method: "GET",
       headers: {
         Accept: "text/event-stream",

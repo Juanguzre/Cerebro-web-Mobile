@@ -1,10 +1,8 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Image, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 
 import { useAppTheme, useThemeMode } from "@/constants/theme";
-import { useAppStyles } from "@/hooks/useAppStyles";
 import { appRoutes } from "@/routes";
 
 type AuthRequiredPageProps = {
@@ -28,14 +26,7 @@ export default function AuthRequiredPage({
 }: AuthRequiredPageProps) {
   const router = useRouter();
   const theme = useAppTheme();
-  const ui = useAppStyles();
   const { isDark } = useThemeMode();
-  const gradientColors = isDark
-    ? (["#dfe3f3", "#96a0b8", "#2d3440", "#222831"] as const)
-    : ui.gradientColors;
-  const gradientLocations = isDark
-    ? ([0, 0.06, 0.22, 1] as const)
-    : ui.gradientLocations;
   const logoSource = isDark
     ? require("../assets/logo-cerebro.png")
     : require("../assets/logo-cerebro-light.png");
@@ -48,13 +39,7 @@ export default function AuthRequiredPage({
   } as const;
 
   return (
-    <LinearGradient
-      colors={gradientColors}
-      locations={gradientLocations}
-      start={ui.gradientStart}
-      end={ui.gradientEnd}
-      style={styles.screen}
-    >
+    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <View style={styles.content}>
         <Image source={logoSource} style={styles.logo} resizeMode="contain" />
 
@@ -99,7 +84,7 @@ export default function AuthRequiredPage({
           {secondaryActionLabel}
         </Button>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 

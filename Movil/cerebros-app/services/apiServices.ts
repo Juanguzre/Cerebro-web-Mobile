@@ -49,6 +49,8 @@ type RequestOptions = {
   baseUrl?: ApiBaseUrl;
   token?: string | null;
   signal?: AbortSignal;
+  keepalive?: boolean;
+  headers?: HeadersInit;
   skipAuthRefresh?: boolean;
 };
 
@@ -79,8 +81,24 @@ function parseResponse(text: string) {
 }
 
 function getPayloadErrorMessage(payload: unknown, status: number) {
-  if (typeof payload !== 'object' || payload === null) {
+  function getFriendlyStatusMessage() {
+    if (status === 401) {
+      return 'Tu sesion no es valida o expiro. Inicia sesion nuevamente.';
+    }
+
+    if (status === 403) {
+      return 'La solicitud fue rechazada por el servicio (403). Si estabas iniciando sesion, revisa tu red, VPN o filtros de seguridad.';
+    }
+
+    if (status === 502 || status === 503 || status === 504) {
+      return 'No se pudo comunicar correctamente con el servicio externo. Intenta de nuevo.';
+    }
+
     return `Request failed with status ${status}`;
+  }
+
+  if (typeof payload !== 'object' || payload === null) {
+    return getFriendlyStatusMessage();
   }
 
   const rawMessage = Reflect.get(payload, 'message');
@@ -95,10 +113,16 @@ function getPayloadErrorMessage(payload: unknown, status: number) {
 
   if (rawMessage !== undefined && rawMessage !== null) {
     const message = String(rawMessage).trim();
-    if (message) return message;
+    if (message) {
+      if (/^Request failed with status code \d+$/i.test(message)) {
+        return getFriendlyStatusMessage();
+      }
+
+      return message;
+    }
   }
 
-  return `Request failed with status ${status}`;
+  return getFriendlyStatusMessage();
 }
 
 async function getStoredAccessTokenForBase(baseUrl: ApiBaseUrl) {
@@ -127,9 +151,15 @@ async function performRequest<T>(path: string, options: RequestOptions = {}, tok
   const baseUrl = options.baseUrl || 'auth';
   const token = tokenOverride ?? (await resolveRequestToken(baseUrl, options.token));
   const signal = options.signal;
+  const keepalive = Boolean(options.keepalive);
+  const extraHeaders =
+    options.headers && typeof options.headers === 'object' && !Array.isArray(options.headers)
+      ? options.headers
+      : {};
 
   const headers: HeadersInit = {
     Accept: 'application/json',
+    ...extraHeaders,
   };
 
   if (body !== undefined) {
@@ -145,6 +175,7 @@ async function performRequest<T>(path: string, options: RequestOptions = {}, tok
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
     signal,
+    keepalive,
   });
 
   const raw = await response.text();
@@ -318,11 +349,12 @@ export const apiClient = {
     });
   },
 
-  verifyToken(accessToken: string) {
+  verifyToken(accessToken: string, options: { headers?: HeadersInit } = {}) {
     return request<VerifyTokenResponse>('auth/verify-token', {
       method: 'GET',
       baseUrl: 'auth',
       token: accessToken,
+      headers: options.headers,
     });
   },
 
@@ -392,9 +424,37 @@ export const apiClient = {
     });
   },
 
+  getTournaments(accessToken: string) {
+    return request('torneos', {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  getPublicTournaments() {
+    return request('torneos/public', {
+      method: 'GET',
+      baseUrl: 'auth',
+    });
+  },
+
   createTournament(payload: Record<string, unknown>, accessToken: string) {
     return request('torneos', {
       method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    });
+  },
+
+  updateTournament(
+    tournamentId: string,
+    payload: Record<string, unknown>,
+    accessToken: string,
+  ) {
+    return request(`torneos/${tournamentId}`, {
+      method: 'PUT',
       baseUrl: 'auth',
       token: accessToken,
       body: payload,
@@ -422,6 +482,25 @@ export const apiClient = {
     });
   },
 
+  getPublicTournament(tournamentId: string) {
+    return request(`torneos/public/${tournamentId}`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    });
+  },
+
+  resolveTournamentByAccessCode(
+    payload: Record<string, unknown>,
+    accessToken: string,
+  ) {
+    return request('torneos/resolver-codigo', {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    });
+  },
+
   getTournamentParticipants(tournamentId: string, accessToken: string) {
     return request(`torneos/${tournamentId}/participantes`, {
       method: 'GET',
@@ -430,12 +509,102 @@ export const apiClient = {
     });
   },
 
-  joinTournament(tournamentId: string, accessToken: string) {
+  getPublicTournamentParticipants(tournamentId: string) {
+    return request(`torneos/public/${tournamentId}/participantes`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    });
+  },
+
+  getTournamentRanking(tournamentId: string, accessToken: string) {
+    return request(`torneos/${tournamentId}/ranking`, {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  getTournamentBracket(tournamentId: string, accessToken: string) {
+    return request(`torneos/${tournamentId}/bracket`, {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  openTournamentPvpMatch(tournamentId: string, accessToken: string) {
+    return request(`torneos/${tournamentId}/pvp/abrir-match`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  getPublicTournamentRanking(tournamentId: string) {
+    return request(`torneos/public/${tournamentId}/ranking`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    });
+  },
+
+  getPublicTournamentBracket(tournamentId: string) {
+    return request(`torneos/public/${tournamentId}/bracket`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    });
+  },
+
+  joinTournament(
+    tournamentId: string,
+    payloadOrToken: Record<string, unknown> | string = {},
+    maybeAccessToken?: string,
+  ) {
+    const legacySignature =
+      typeof payloadOrToken === 'string' && maybeAccessToken === undefined;
+    const body = legacySignature ? {} : payloadOrToken || {};
+    const accessToken = legacySignature ? payloadOrToken : maybeAccessToken;
+
     return request(`torneos/${tournamentId}/unirse`, {
       method: 'POST',
       baseUrl: 'auth',
       token: accessToken,
-      body: {},
+      body,
+    });
+  },
+
+  startTournamentSession(tournamentId: string, accessToken: string) {
+    return request(`torneos/${tournamentId}/sesiones/iniciar`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  finishTournamentSession(
+    tournamentId: string,
+    sessionId: string,
+    payload: Record<string, unknown>,
+    accessToken: string,
+  ) {
+    return request(`torneos/${tournamentId}/sesiones/${sessionId}/finalizar`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
+    });
+  },
+
+  advanceTournamentSeriesBoard(
+    tournamentId: string,
+    sessionId: string,
+    payload: Record<string, unknown>,
+    accessToken: string,
+  ) {
+    return request(`torneos/${tournamentId}/sesiones/${sessionId}/serie/avanzar`, {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
     });
   },
 
@@ -450,6 +619,14 @@ export const apiClient = {
   getMyTournamentHistory(accessToken: string) {
     return request('torneos/me/historial', {
       method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  deleteTournament(tournamentId: string, accessToken: string) {
+    return request(`torneos/${tournamentId}`, {
+      method: 'DELETE',
       baseUrl: 'auth',
       token: accessToken,
     });
@@ -533,6 +710,18 @@ export const apiClient = {
     });
   },
 
+  getBestSudokuTimesByDifficulty(accessToken: string, userId: string) {
+    const query = new URLSearchParams({
+      usuarioId: String(userId || '').trim(),
+    });
+
+    return request(`game-stats/best-times-by-difficulty?${query.toString()}`, {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
   getAchievements(accessToken: string) {
     return request('achievements', {
       method: 'GET',
@@ -541,8 +730,17 @@ export const apiClient = {
     });
   },
 
+  updateProfileFrame(accessToken: string, marco: string) {
+    return request('profiles/marco', {
+      method: 'PATCH',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: { marco },
+    });
+  },
+
   getMyAchievements(accessToken: string) {
-    return request('my-achievements', {
+    return request('achievements/me', {
       method: 'GET',
       baseUrl: 'auth',
       token: accessToken,
@@ -550,10 +748,11 @@ export const apiClient = {
   },
 
   unlockAchievement(accessToken: string, logroId: string) {
-    return request(`achievements/${logroId}/unlock`, {
+    return request('achievements/unlock', {
       method: 'POST',
       baseUrl: 'auth',
       token: accessToken,
+      body: { logroId },
     });
   },
 
@@ -578,14 +777,19 @@ export const apiClient = {
   getLatestGameSession(
     accessToken: string,
     gameId: string,
-    options: { excludeSessionId?: string } = {},
+    options: { excludeSessionId?: string; excludePlayedAt?: string } = {},
   ) {
     const normalizedGameId = String(gameId || '').trim();
     const excludeSessionId = String(options.excludeSessionId || '').trim();
+    const excludePlayedAt = String(options.excludePlayedAt || '').trim();
     const query = new URLSearchParams({ juegoId: normalizedGameId });
 
     if (excludeSessionId) {
       query.set('excludeSessionId', excludeSessionId);
+    }
+
+    if (excludePlayedAt) {
+      query.set('excludePlayedAt', excludePlayedAt);
     }
 
     return request(`game-sessions/latest?${query.toString()}`, {
@@ -607,8 +811,46 @@ export const apiClient = {
     });
   },
 
+  getActiveSudokuProgress(accessToken: string) {
+    return request('game-progress/sudoku/active', {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  upsertActiveSudokuProgress(
+    accessToken: string,
+    payload: Record<string, unknown>,
+    options: { keepalive?: boolean; skipAuthRefresh?: boolean } = {},
+  ) {
+    return request('game-progress/sudoku/active', {
+      method: 'PUT',
+      baseUrl: 'auth',
+      token: accessToken,
+      keepalive: Boolean(options.keepalive),
+      skipAuthRefresh: Boolean(options.skipAuthRefresh),
+      body: payload,
+    });
+  },
+
+  closeActiveSudokuProgress(
+    accessToken: string,
+    estado = 'descartada',
+    options: { keepalive?: boolean; skipAuthRefresh?: boolean } = {},
+  ) {
+    return request('game-progress/sudoku/active/close', {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      keepalive: Boolean(options.keepalive),
+      skipAuthRefresh: Boolean(options.skipAuthRefresh),
+      body: { estado },
+    });
+  },
+
   increaseStreak(accessToken: string) {
-    return request('streak/increase', {
+    return request('streaks/increase', {
       method: 'POST',
       baseUrl: 'auth',
       token: accessToken,
@@ -616,8 +858,16 @@ export const apiClient = {
   },
 
   resetStreak(accessToken: string) {
-    return request('streak/reset', {
+    return request('streaks/reset', {
       method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  },
+
+  deactivateProfile(accessToken: string) {
+    return request('profiles/deactivate', {
+      method: 'PATCH',
       baseUrl: 'auth',
       token: accessToken,
     });
