@@ -1,4 +1,3 @@
-
 import { Injectable, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { RobleService } from '../../roble/roble.service';
 import { CreateProfileDto } from './dto/create-profile.dto';
@@ -307,6 +306,36 @@ export class ProfilesService {
       );
       throw new HttpException(
         'Error al actualizar experiencia en ROBLE',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
+  public async deactivateProfile(usuarioId: string, accessToken: string): Promise<Perfil> {
+    this.ensureValidUserId(usuarioId, 'deactivateProfile');
+    const perfil: Perfil | null = await this.getProfile(usuarioId, accessToken);
+    if (!perfil) {
+      throw new HttpException('Perfil no encontrado', HttpStatus.NOT_FOUND);
+    }
+    try {
+      const updated: Perfil = await this.robleService.update<Perfil>(
+        accessToken,
+        'Perfil',
+        'usuarioId',
+        usuarioId,
+        {
+          activa: 'Off',
+        },
+      );
+      return this.normalizarPerfil({ ...perfil, ...updated });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : 'Error desconocido';
+      this.logger.error(
+        `Error al desactivar perfil usuarioId=${usuarioId}: ${message}`,
+      );
+      throw new HttpException(
+        'Error al desactivar perfil en ROBLE',
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }

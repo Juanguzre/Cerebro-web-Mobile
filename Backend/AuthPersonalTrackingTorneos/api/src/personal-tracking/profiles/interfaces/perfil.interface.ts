@@ -12,4 +12,5 @@ export interface Perfil {
   tituloActivo?: string | null;
   tituloActivoTexto?: string | null; // Campo adicional para el texto del título activo
   marco?: string | null; // Campo para el marco seleccionado
+  activa?:string | null; // Campo para indicar si el perfil está activo o no
 }

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { apiClient } from '../services/apiClient.js'
 import { ACHIEVEMENT_ID_KEY_MAP } from '../lib/achievementIds.js'
+import { difficultyLevels } from '../lib/sudoku.js'
 import {
   formatTournamentState,
   getTournamentOwnerLabel,
@@ -33,6 +34,7 @@ const DEFAULT_PROFILE_MODE_STATS = {
     'Partidas jugadas: -',
     'Elo: -',
     'Liga: -',
+    ...difficultyLevels.map((difficulty) => `Mejor tiempo ${difficulty.label}: -`),
   ],
   torneos: [
     'Torneos jugados: -',
@@ -82,8 +84,28 @@ function formatElapsedSeconds(value) {
   return `${minutes}m ${String(seconds).padStart(2, '0')}s`
 }
 
+function buildBestSudokuTimeStats(bestTimes) {
+  const rows = Array.isArray(bestTimes) ? bestTimes : []
+  const timeByDifficulty = new Map(
+    rows
+      .map((item) => [
+        String(item?.dificultad || '').trim().toLowerCase(),
+        item?.tiempo,
+      ])
+      .filter(([difficulty]) => difficulty),
+  )
+
+  return difficultyLevels.map((difficulty) => {
+    const time = timeByDifficulty.get(difficulty.label.toLowerCase())
+    return `Mejor tiempo ${difficulty.label}: ${
+      time === undefined ? '-' : formatElapsedSeconds(time)
+    }`
+  })
+}
+
 function ProfilePage() {
-  const { isAuthenticated, user, accessToken } = useAuth()
+  const navigate = useNavigate()
+  const { isAuthenticated, user, accessToken, logout } = useAuth()
   const currentUserId = String(user?.sub || user?.id || '').trim()
 
   const [profileData, setProfileData] = useState({
@@ -159,12 +181,12 @@ function ProfilePage() {
   }, [isAuthenticated, accessToken])
 
   useEffect(() => {
-    if (!isAuthenticated || !accessToken) {
+    if (!isAuthenticated || !accessToken || !currentUserId) {
       return
     }
 
     loadSudokuStats()
-  }, [isAuthenticated, accessToken])
+  }, [isAuthenticated, accessToken, currentUserId])
 
   useEffect(() => {
     if (!isAuthenticated || !accessToken || !currentUserId) {
@@ -220,9 +242,14 @@ function ProfilePage() {
   const loadSudokuStats = async () => {
     setLoading(true)
     try {
-      const stats = await apiClient.getMyGameStats(accessToken, GAME_ID_SUDOKU).catch(
-        () => null,
-      )
+      const [stats, bestTimesPayload] = await Promise.all([
+        apiClient.getMyGameStats(accessToken, GAME_ID_SUDOKU).catch(() => null),
+        currentUserId
+          ? apiClient
+              .getBestSudokuTimesByDifficulty(accessToken, currentUserId)
+              .catch(() => null)
+          : Promise.resolve(null),
+      ])
 
       if (stats) {
         const elo = Number(stats.elo ?? 0)
@@ -253,6 +280,7 @@ function ProfilePage() {
             `Partidas jugadas: ${partidasJugadas}`,
             `Elo: ${elo}`,
             `Liga: ${liga}`,
+            ...buildBestSudokuTimeStats(bestTimesPayload?.mejoresTiempos),
           ],
         }))
 
@@ -356,6 +384,25 @@ function ProfilePage() {
     }
   }
 
+  const handleDeactivateProfile = async () => {
+    if (!isAuthenticated || !accessToken) return
+
+    const confirmDeactivation = window.confirm(
+      '¿Estás seguro de que deseas desactivar tu perfil? Esta acción no se puede deshacer.',
+    )
+
+    if (!confirmDeactivation) return
+
+    try {
+      await apiClient.deactivateProfile(accessToken)
+      alert('Tu perfil ha sido desactivado. Serás desconectado.')
+      await logout()
+      navigate({ pathname: '/', hash: '#' }, { replace: true })
+    } catch (error) {
+      alert('No se pudo desactivar el perfil. Intenta nuevamente más tarde.')
+    }
+  }
+
   return (
     <main className="profile-page">
       <div className="game-header">
@@ -373,6 +420,15 @@ function ProfilePage() {
         onModeChange={setActiveMode}
         onFrameChange={handleFrameChange}
       />
+
+      {isAuthenticated && (
+        <button
+          className="btn danger"
+          onClick={handleDeactivateProfile}
+        >
+          Desactivar perfil
+        </button>
+      )}
 
       {isAuthenticated && activeMode === 'torneos' ? (
         <section className="board-card profile-history-panel">

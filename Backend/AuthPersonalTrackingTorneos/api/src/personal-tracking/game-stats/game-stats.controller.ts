@@ -42,6 +42,18 @@ export class GameStatsController {
     };
   }
 
+  @Get('best-times-by-difficulty')
+  async bestTimesByDifficulty(
+    @Query('usuarioId') usuarioId: string,
+    @Req() req: robleAuthGuard.RobleRequest,
+  ) {
+    const accessToken = req.accessToken;
+    return this.gameStatsService.getBestTimesByDifficulty(
+      usuarioId,
+      accessToken,
+    );
+  }
+
   @Post('me')
   async myStats(
     @Body() body: GetStatsDto,
