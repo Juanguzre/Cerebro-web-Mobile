@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Informe de pruebas - Contenedor AuthPersonalTrackingTorneos</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f7fb;
+        --paper: #ffffff;
+        --ink: #1f2a37;
+        --muted: #5b6675;
+        --accent: #2f6fb3;
+        --border: #d9e0ea;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Tahoma, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      main {
+        max-width: 980px;
+        margin: 32px auto;
+        padding: 40px 48px;
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        box-shadow: 0 20px 50px rgba(20, 35, 60, 0.08);
+      }
+      h1,
+      h2,
+      h3 {
+        color: var(--accent);
+        margin-top: 0;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+      }
+      h2 {
+        margin-top: 2rem;
+        font-size: 1.45rem;
+      }
+      h3 {
+        margin-top: 1.5rem;
+        font-size: 1.15rem;
+      }
+      ul {
+        padding-left: 1.25rem;
+      }
+      .meta {
+        color: var(--muted);
+        margin-bottom: 1.5rem;
+      }
+      .figure {
+        margin: 1.5rem 0 2rem;
+      }
+      .figure img {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        display: block;
+      }
+      .caption {
+        margin-top: 0.6rem;
+        color: var(--muted);
+        font-size: 0.95rem;
+      }
+      code {
+        background: #eef3f8;
+        padding: 0.12rem 0.35rem;
+        border-radius: 6px;
+        font-family: Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Informe De Estrategia Y Evidencia De Pruebas</h1>
+      <p class="meta">
+        Contenedor evaluado: <code>Backend/AuthPersonalTrackingTorneos</code><br />
+        Modulos incluidos: <code>Auth</code>, <code>PersonalTracking</code> y
+        <code>Torneos</code><br />
+        Fecha de ejecucion: 14 de mayo de 2026
+      </p>
+
+      <h2>1. Estrategia De Verificacion</h2>
+      <p>
+        Como Auth, PersonalTracking y Torneos hacen parte del mismo contenedor funcional, la
+        evidencia se consolida en un solo informe. Para que la trazabilidad sea clara, las
+        evidencias se organizan por modulo y por capa: Auth Backend, Auth Frontend,
+        PersonalTracking Backend, PersonalTracking Frontend, Torneos Backend y Torneos
+        Frontend.
+      </p>
+
+      <h2>2. Evidencias Por Modulo Y Capa</h2>
+
+      <h3>2.1 Auth Backend</h3>
+      <ul>
+        <li>Controlador y servicio de autenticacion.</li>
+        <li>Guard <code>RobleAuthGuard</code>.</li>
+        <li>
+          <code>login</code>, <code>refresh</code>, <code>signup</code>,
+          <code>signup-direct</code>, <code>verify-email</code>,
+          <code>forgot-password</code>, <code>reset-password</code>,
+          <code>verify-token</code>, <code>users</code> y <code>logout</code>.
+        </li>
+      </ul>
+      <p>
+        Unitarias: <code>3 suites</code>, <code>21 pruebas</code>, <code>0 fallos</code>.
+        Integracion: <code>1 suite</code>, <code>13 pruebas</code>, <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/auth-backend.png" alt="Auth Backend" />
+        <p class="caption">Figura 1. Evidencia de pruebas backend para Auth.</p>
+      </div>
+
+      <h3>2.2 Auth Frontend</h3>
+      <ul>
+        <li>Inicio de sesion, registro y verificacion de correo.</li>
+        <li>Recuperacion y restablecimiento de contrasena.</li>
+      </ul>
+      <p>
+        Frontend: <code>5 archivos</code>, <code>11 pruebas</code>,
+        <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/auth-frontend.png" alt="Auth Frontend" />
+        <p class="caption">Figura 2. Evidencia de pruebas frontend para Auth.</p>
+      </div>
+
+      <h3>2.3 PersonalTracking Backend</h3>
+      <ul>
+        <li>Bootstrap de perfil y estadisticas iniciales.</li>
+        <li>Perfiles, experiencia, niveles, rachas, logros y titulos.</li>
+        <li>Progreso activo de Sudoku, sesiones de juego, estadisticas e historial PvP.</li>
+      </ul>
+      <p>
+        Unitarias: <code>9 suites</code>, <code>32 pruebas</code>, <code>0 fallos</code>.
+        Integracion: <code>1 suite</code>, <code>12 pruebas</code>, <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/personaltracking-backend.png" alt="PersonalTracking Backend" />
+        <p class="caption">Figura 3. Evidencia de pruebas backend para PersonalTracking.</p>
+      </div>
+
+      <h3>2.4 PersonalTracking Frontend</h3>
+      <ul>
+        <li>Pantalla de perfil.</li>
+        <li>Estadisticas, logros, marco, racha e historial de torneos.</li>
+        <li>Construccion HTTP de <code>apiClient</code> para endpoints del modulo.</li>
+      </ul>
+      <p>
+        Frontend: <code>2 archivos</code>, <code>5 pruebas</code>,
+        <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/personaltracking-frontend.png" alt="PersonalTracking Frontend" />
+        <p class="caption">Figura 4. Evidencia de pruebas frontend para PersonalTracking.</p>
+      </div>
+
+      <h3>2.5 Torneos Backend</h3>
+      <ul>
+        <li>Listado, detalle, participantes, ranking y bracket publico/autenticado.</li>
+        <li>Creacion, edicion, cancelacion, union por codigo y resolucion de torneos privados.</li>
+        <li>Sesiones <code>SERIE</code>, avance de tableros, resultados e historial.</li>
+      </ul>
+      <p>
+        Unitarias: <code>3 suites</code>, <code>43 pruebas</code>, <code>0 fallos</code>.
+        Integracion: <code>1 suite</code>, <code>27 pruebas</code>, <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/torneos-backend.png" alt="Torneos Backend" />
+        <p class="caption">Figura 5. Evidencia de pruebas backend para Torneos.</p>
+      </div>
+
+      <h3>2.6 Torneos Frontend</h3>
+      <ul>
+        <li>Formulario de torneos.</li>
+        <li>Listado de torneos.</li>
+        <li>Vista de administracion/detalle de torneo.</li>
+      </ul>
+      <p>
+        Frontend: <code>3 archivos</code>, <code>13 pruebas</code>,
+        <code>0 fallos</code>.
+      </p>
+      <div class="figure">
+        <img src="./capturas/torneos-frontend.png" alt="Torneos Frontend" />
+        <p class="caption">Figura 6. Evidencia de pruebas frontend para Torneos.</p>
+      </div>
+
+      <h2>3. Resultados Consolidados</h2>
+      <ul>
+        <li>
+          Backend unitario completo: <code>npm test -- --runInBand</code>,
+          <code>16 suites</code>, <code>97 pruebas</code>, <code>0 fallos</code>.
+        </li>
+        <li>
+          Backend integracion completo: <code>npm run test:e2e -- --runInBand</code>,
+          <code>4 suites</code>, <code>53 pruebas</code>, <code>0 fallos</code>.
+        </li>
+        <li>
+          Frontend completo: <code>npm run test:run</code>,
+          <code>12 archivos</code>, <code>41 pruebas</code>, <code>0 fallos</code>.
+        </li>
+        <li>Backend build: <code>npm run build</code>, resultado <code>OK</code>.</li>
+        <li>Frontend build: <code>npm run build</code>, resultado <code>OK</code>.</li>
+      </ul>
+
+      <h2>4. Observaciones Tecnicas</h2>
+      <p>
+        Durante la construccion de pruebas se reforzaron DTOs de PersonalTracking que podian
+        perder campos con <code>ValidationPipe</code> y <code>whitelist</code>. Tambien se
+        ajusto la generacion de torneos en modo <code>SERIE</code> ascendente para agrupar
+        tableros por dificultad: dos por dificultad en series de 12 y tres por dificultad en
+        series de 18.
+      </p>
+
+      <h2>5. Conclusion</h2>
+      <p>
+        Con base en la evidencia consolidada, el contenedor
+        <code>AuthPersonalTrackingTorneos</code> cuenta con cobertura automatizada para los
+        flujos principales de autenticacion, seguimiento personal y gestion de torneos. La
+        evidencia queda organizada por modulo y capa, cubriendo backend y frontend para Auth,
+        PersonalTracking y Torneos.
+      </p>
+    </main>
+  </body>
+</html>

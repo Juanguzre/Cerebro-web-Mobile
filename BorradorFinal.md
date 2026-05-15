@@ -1,4 +1,4 @@
-# Guía para el informe del proyecto
+
 
 ## 1. Introducción
 
@@ -258,7 +258,7 @@ No se identifican pasos claramente innecesarios en los flujos principales, aunqu
 
 ## 8. Implementación
 
-Esta sección documenta lo construido en CEREBRO, mostrando el avance funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existentes en el repositorio y las integraciones activas entre módulos y servicios externos.
+Esta sección documenta lo construido en CEREBRO, mostrando el apartado funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existen en el repositorio y las integraciones activas entre módulos y servicios externos.
 
 
 ### 8.1 Stack tecnológico
@@ -386,9 +386,9 @@ También existe comunicación directa entre servicios backend:
 
 Esto muestra que la arquitectura ya no es solo modular a nivel de código, sino también a nivel de colaboración entre servicios.
 
-#### 8.3.4 Integración mediante webhooks
+#### 8.3.4 Integración mediante sockets
 
-En el módulo PvP se encuentra implementado un sistema de suscripción y emisión de webhooks. Su función es notificar eventos importantes de la partida, como:
+En el módulo PvP se encuentra implementado un sistema de sockets. Su función es notificar eventos importantes de la partida, como:
 
 - inicio del match
 - finalización de un jugador
