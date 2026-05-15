@@ -43,6 +43,14 @@ function getBracketStatusTone(value) {
   return 'outline'
 }
 
+function getRankingPodiumClass(position) {
+  const normalizedPosition = Number(position)
+  if (normalizedPosition === 1) return 'tournament-ranking-row--gold'
+  if (normalizedPosition === 2) return 'tournament-ranking-row--silver'
+  if (normalizedPosition === 3) return 'tournament-ranking-row--bronze'
+  return ''
+}
+
 function isUserInBracketMatch(match, userId) {
   const normalizedUserId = String(userId || '').trim()
   if (!normalizedUserId) return false
@@ -837,15 +845,22 @@ function TournamentManagePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {ranking.map((row, index) => (
-                    <tr key={row._id || `${row.usuarioId}-${row.fechaRegistro}`}>
-                      <td>{row?.puestoFinal || index + 1}</td>
-                      <td>{getParticipantLabel(row)}</td>
-                      <td>{isPvpTournament ? row?.victorias ?? row?.puntaje ?? 0 : row.puntaje}</td>
-                      <td>{isPvpTournament ? row?.resultadoPvp || 'Sin definir' : formatElapsedSeconds(row.tiempo)}</td>
-                      <td>{formatTournamentDate(row.fechaRegistro)}</td>
-                    </tr>
-                  ))}
+                  {ranking.map((row, index) => {
+                    const position = row?.puestoFinal || index + 1
+
+                    return (
+                      <tr
+                        key={row._id || `${row.usuarioId}-${row.fechaRegistro}`}
+                        className={getRankingPodiumClass(position)}
+                      >
+                        <td>{position}</td>
+                        <td>{getParticipantLabel(row)}</td>
+                        <td>{isPvpTournament ? row?.victorias ?? row?.puntaje ?? 0 : row.puntaje}</td>
+                        <td>{isPvpTournament ? row?.resultadoPvp || 'Sin definir' : formatElapsedSeconds(row.tiempo)}</td>
+                        <td>{formatTournamentDate(row.fechaRegistro)}</td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

@@ -730,6 +730,114 @@ describe('TorneosService', () => {
     });
   });
 
+  it('orders serie ranking by score before elapsed time', async () => {
+    const torneo = {
+      _id: 'serie-ranking',
+      nombre: 'Serie ranking',
+      descripcion: 'Ranking por puntaje',
+      creadorId: 'creator-1',
+      codigoAcceso: null,
+      esPublico: true,
+      estado: 'ACTIVO',
+      tipo: 'SERIE',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2099-05-06T18:00:00.000Z',
+      recurrencia: 'NINGUNA',
+      fechaCreacion: '2026-05-06T09:00:00.000Z',
+      configuracion: {
+        serieVersion: 2,
+        numeroTableros: 6,
+      },
+    };
+    const results = [
+      {
+        _id: 'result-fast-zero',
+        torneoId: 'serie-ranking',
+        usuarioId: 'fast-zero',
+        puntaje: 0,
+        tiempo: 30,
+        fechaRegistro: '2026-05-07T15:00:00.000Z',
+      },
+      {
+        _id: 'result-slow-high',
+        torneoId: 'serie-ranking',
+        usuarioId: 'slow-high',
+        puntaje: 1200,
+        tiempo: 3600,
+        fechaRegistro: '2026-05-07T15:05:00.000Z',
+      },
+      {
+        _id: 'result-fast-high',
+        torneoId: 'serie-ranking',
+        usuarioId: 'fast-high',
+        puntaje: 1200,
+        tiempo: 3000,
+        fechaRegistro: '2026-05-07T15:10:00.000Z',
+      },
+      {
+        _id: 'result-fast-lower',
+        torneoId: 'serie-ranking',
+        usuarioId: 'fast-lower',
+        puntaje: 700,
+        tiempo: 20,
+        fechaRegistro: '2026-05-07T15:15:00.000Z',
+      },
+    ];
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'serie-ranking') {
+        return [torneo];
+      }
+      if (tableName === 'Participantes' && filters?.usuarioId === 'viewer-1') {
+        return [{ torneoId: 'serie-ranking', usuarioId: 'viewer-1' }];
+      }
+      if (tableName === 'ResultadosTorneo' && filters?.torneoId === 'serie-ranking') {
+        return results;
+      }
+      if (tableName === 'Perfil') {
+        return [];
+      }
+      return [];
+    });
+
+    const ranking = await service.obtenerRanking(
+      'token-1',
+      'serie-ranking',
+      'viewer-1',
+      'player',
+    );
+
+    expect(ranking.map((row) => row.usuarioId)).toEqual([
+      'fast-high',
+      'slow-high',
+      'fast-lower',
+      'fast-zero',
+    ]);
+  });
+
+  it('keeps an existing higher score even when a new serie result is faster', async () => {
+    const existing = {
+      _id: 'result-existing',
+      torneoId: 'serie-ranking',
+      usuarioId: 'user-1',
+      puntaje: 1200,
+      tiempo: 3600,
+      fechaRegistro: '2026-05-07T15:00:00.000Z',
+    };
+    roble.read.mockResolvedValue([existing] as never);
+
+    const result = await (service as any).upsertResultadoTorneo(
+      'token-1',
+      'serie-ranking',
+      'user-1',
+      0,
+      30,
+    );
+
+    expect(result).toBe(existing);
+    expect(roble.update).not.toHaveBeenCalled();
+  });
+
   it('keeps legacy serie configs readable without forcing the new format', () => {
     const config = (service as any).sanitizeTournamentConfig(
       {

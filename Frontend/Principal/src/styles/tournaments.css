@@ -681,6 +681,60 @@
   background: color-mix(in srgb, var(--primary) 6%, transparent);
 }
 
+.tournament-table tbody tr.tournament-ranking-row--gold {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, #d9a21b 26%, transparent),
+    color-mix(in srgb, #d9a21b 8%, transparent)
+  );
+}
+
+.tournament-table tbody tr.tournament-ranking-row--silver {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, #9aa4b2 28%, transparent),
+    color-mix(in srgb, #9aa4b2 8%, transparent)
+  );
+}
+
+.tournament-table tbody tr.tournament-ranking-row--bronze {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, #b56a32 26%, transparent),
+    color-mix(in srgb, #b56a32 8%, transparent)
+  );
+}
+
+.tournament-table tbody tr.tournament-ranking-row--gold td:first-child,
+.tournament-table tbody tr.tournament-ranking-row--silver td:first-child,
+.tournament-table tbody tr.tournament-ranking-row--bronze td:first-child {
+  font-weight: 900;
+}
+
+.tournament-table tbody tr.tournament-ranking-row--gold td:first-child {
+  color: #9b6a00;
+}
+
+.tournament-table tbody tr.tournament-ranking-row--silver td:first-child {
+  color: #647083;
+}
+
+.tournament-table tbody tr.tournament-ranking-row--bronze td:first-child {
+  color: #8a461e;
+}
+
+.tournament-table tbody tr.tournament-ranking-row--gold:hover {
+  background: color-mix(in srgb, #d9a21b 32%, transparent);
+}
+
+.tournament-table tbody tr.tournament-ranking-row--silver:hover {
+  background: color-mix(in srgb, #9aa4b2 32%, transparent);
+}
+
+.tournament-table tbody tr.tournament-ranking-row--bronze:hover {
+  background: color-mix(in srgb, #b56a32 32%, transparent);
+}
+
 .status.error {
   color: #9d2b2b;
   font-weight: 700;
