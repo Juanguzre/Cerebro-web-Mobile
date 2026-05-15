@@ -1,17 +1,34 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { RobleService } from '../roble/roble.service';
 import { RobleLoginResponse } from '../roble/roble.types';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
+import { Perfil } from 'src/personal-tracking/profiles/interfaces/perfil.interface';
+import { HttpException } from '@nestjs/common';
 
 @Injectable()
 export class AuthService {
   constructor(private readonly robleService: RobleService) {}
 
   async login(email: string, password: string): Promise<RobleLoginResponse> {
-    
-    return this.robleService.login(email, password);
+    const loginResponse = await this.robleService.login(email, password);
+
+    const userId = loginResponse.user.id;
+    const perfil = await this.robleService.read<Perfil>(
+      loginResponse.accessToken,
+      'Perfil',
+      { usuarioId: userId },
+    );
+
+    if (perfil && perfil[0]?.activa === 'Off') {
+      throw new HttpException(
+        'El perfil está desactivado. Contacte al administrador.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    return loginResponse;
   }
 
   async refresh(refreshToken: string) {
