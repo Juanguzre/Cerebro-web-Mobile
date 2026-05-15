@@ -5,6 +5,10 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
+  if (process.env.ROBLE_ALLOW_SELF_SIGNED === 'true') {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  }
+
   const app = await NestFactory.create(AppModule);
   app.enableCors();
   app.useGlobalPipes(
