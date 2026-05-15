@@ -1,7 +1,7 @@
 export const appRoutes = {
   settings: "/ajustes" as const,
   confirmEmail: "/confirm-email" as const,
-  home: "/index" as const,
+  home: "/" as const,
   login: "/login" as const,
   pvp: "/pvp" as const,
   profile: "/profile" as const,

@@ -6,6 +6,7 @@ import { useColorScheme } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 
 import { ThemeMode, ThemeModeContext, darkTheme, lightTheme } from '@/constants/theme';
+import { AppPreferencesProvider } from '@/context';
 import { AuthProvider } from '@/context/AuthContext';
 import { rootStackScreens } from '@/routes';
 
@@ -30,21 +31,23 @@ export default function RootLayout() {
       }}
     >
       <AuthProvider>
-        <PaperProvider theme={theme}>
-          <StatusBar style={isDark ? 'light' : 'dark'} />
-          <Stack
-            screenOptions={{
-              contentStyle: { backgroundColor: theme.colors.background },
-              headerShadowVisible: false,
-              headerStyle: { backgroundColor: theme.colors.surface },
-              headerTintColor: theme.colors.onSurface,
-            }}
-          >
-            {rootStackScreens.map((screen) => (
-              <Stack.Screen key={screen.name} name={screen.name} options={screen.options} />
-            ))}
-          </Stack>
-        </PaperProvider>
+        <AppPreferencesProvider>
+          <PaperProvider theme={theme}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
+            <Stack
+              screenOptions={{
+                contentStyle: { backgroundColor: theme.colors.background },
+                headerShadowVisible: false,
+                headerStyle: { backgroundColor: theme.colors.surface },
+                headerTintColor: theme.colors.onSurface,
+              }}
+            >
+              {rootStackScreens.map((screen) => (
+                <Stack.Screen key={screen.name} name={screen.name} options={screen.options} />
+              ))}
+            </Stack>
+          </PaperProvider>
+        </AppPreferencesProvider>
       </AuthProvider>
     </ThemeModeContext.Provider>
   );

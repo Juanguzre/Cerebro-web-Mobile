@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
 import { useHeaderHeight } from "@react-navigation/elements";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ScrollView,
@@ -7,8 +7,8 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { ActivityIndicator } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ActivityIndicator, Button } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
@@ -19,8 +19,8 @@ import { ProfileBadgeModal } from "@/components/profile/ProfileBadgeModal";
 import { ProfileBadges } from "@/components/profile/ProfileBadges";
 import { ProfileCustomizationModal } from "@/components/profile/ProfileCustomizationModal";
 import { ProfileModeStats } from "@/components/profile/ProfileModeStats";
-import { ProfileStreakModal } from "@/components/profile/ProfileStreakModal";
 import { ProfileStats } from "@/components/profile/ProfileStats";
+import { ProfileStreakModal } from "@/components/profile/ProfileStreakModal";
 import {
   achievementIdKeyMap,
   type ProfileAvatar,
@@ -663,19 +663,6 @@ export default function ProfilePage() {
           stats={modeStats}
           onPressTournamentStats={() => router.push(appRoutes.tournamentStats)}
         />
-
-        <Button
-          mode="outlined"
-          onPress={handleLogout}
-          loading={isLoggingOut}
-          disabled={isLoggingOut}
-          style={[styles.logoutButton, { borderColor: theme.colors.outline }]}
-          textColor={theme.colors.onSurface}
-          contentStyle={styles.logoutButtonContent}
-          icon="logout"
-        >
-          Cerrar sesion
-        </Button>
       </ScrollView>
 
       <ProfileCustomizationModal

@@ -21,6 +21,7 @@ import {
   cloneNotes,
   formatSudokuTime,
   noteViolatesCurrentBoard,
+  useAppPreferences,
   useSudokuGame,
 } from "@/context";
 import { useAuth } from "@/context";
@@ -325,6 +326,7 @@ function PvpMatchPageContent({
   const theme = useAppTheme();
   const paperTheme = useTheme();
   const { isAuthenticated, isLoading, session, user } = useAuth();
+  const { highlightEnabled: preferredHighlightEnabled } = useAppPreferences();
 
   const [match, setMatch] = useState<PvpMatchRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -440,7 +442,7 @@ function PvpMatchPageContent({
           ? currentSelectedCell
           : findFirstEditableCell(generated.puzzle, nextBoard),
         noteMode: false,
-        highlightEnabled: true,
+        highlightEnabled: preferredHighlightEnabled,
         cellErrors: {},
       });
       initializedBoardRef.current = true;

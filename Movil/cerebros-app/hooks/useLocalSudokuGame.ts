@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { cloneNotes, noteViolatesCurrentBoard, useSudokuGame } from '@/context';
+import { cloneNotes, noteViolatesCurrentBoard, useAppPreferences, useSudokuGame } from '@/context';
 import {
   calculateProgress,
   calculateScore,
@@ -68,6 +68,7 @@ function buildGame(difficultyKey: string) {
 }
 
 export function useLocalSudokuGame() {
+  const { highlightEnabled: preferredHighlightEnabled } = useAppPreferences();
   const [difficultyKey, setDifficultyKey] = useState(difficultyLevels[2].key);
   const [paused, setPaused] = useState(false);
   const [completed, setCompleted] = useState(false);
@@ -111,7 +112,7 @@ export function useLocalSudokuGame() {
       notes: nextGame.notes,
       selectedCell: null,
       noteMode: false,
-      highlightEnabled: true,
+      highlightEnabled: preferredHighlightEnabled,
       cellErrors: {},
     });
     setPaused(false);
