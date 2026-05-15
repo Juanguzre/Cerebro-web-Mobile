@@ -641,7 +641,7 @@ function syncConfigBuilderUi(tournamentType) {
         ? "Configura la dificultad PvP y el tamano del bracket. Esta fase solo prepara el torneo desde admin."
         : isLegacySerie
           ? "Serie por tiempo: defines dificultad, cantidad de tableros y un tiempo maximo total. Si el tiempo se agota, se conserva el puntaje logrado en los tableros completados."
-          : "Serie ascendente: 1, 6, 12 o 18 tableros. Si eliges 1, seleccionas dificultad; en las demas opciones la progresion sube sola y cada reto vence a los 45 minutos.";
+          : "Serie ascendente: 1, 6, 12 o 18 tableros. Si eliges 1, seleccionas dificultad; en las demas opciones la progresion sube sola y cada reto vence a las 4 horas.";
   }
 }
 
