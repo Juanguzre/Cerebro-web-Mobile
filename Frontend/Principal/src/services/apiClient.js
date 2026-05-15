@@ -1,4 +1,3 @@
-
 import { resolveConfig } from '../config.js'
 
 function buildUrl(baseUrl, path) {
@@ -631,6 +630,18 @@ export const apiClient = {
     })
   },
 
+  getBestSudokuTimesByDifficulty(accessToken, userId) {
+    const query = new URLSearchParams({
+      usuarioId: String(userId || '').trim(),
+    })
+
+    return request(`game-stats/best-times-by-difficulty?${query.toString()}`, {
+      method: 'GET',
+      baseUrl: 'auth',
+      token: accessToken,
+    })
+  },
+
   getAchievements(accessToken) {
     return request('achievements', {
       method: 'GET',
@@ -766,4 +777,12 @@ export const apiClient = {
       token: accessToken,
     })
   },
+
+  deactivateProfile(accessToken) {
+    return request('profiles/deactivate', {
+      method: 'PATCH',
+      baseUrl: 'auth',
+      token: accessToken,
+    });
+  }
 }
