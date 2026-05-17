@@ -16,6 +16,7 @@ import {
   getTournamentOwnerLabel,
   getTournamentStatusTone,
   getTournamentVisibilityLabel,
+  shouldUseCompactTimeRanking,
   summarizeTournamentConfig,
 } from '../lib/tournaments.js'
 import { apiClient } from '../services/apiClient.js'
@@ -162,6 +163,8 @@ function TournamentManagePage() {
   const currentState = String(tournament?.estado || '').trim().toUpperCase()
   const currentType = String(tournament?.tipo || '').trim().toUpperCase()
   const isPvpTournament = currentType === 'PVP'
+  const compactTimeRanking =
+    !isPvpTournament && shouldUseCompactTimeRanking(tournament?.configuracion)
   const bracketRounds = Array.isArray(bracket?.rounds) ? bracket.rounds : []
   const bracketChampionMatch = isPvpTournament ? getBracketChampionMatch(bracketRounds) : null
   const bracketChampionName = String(bracketChampionMatch?.winner?.name || '').trim()
@@ -839,9 +842,9 @@ function TournamentManagePage() {
                   <tr>
                     <th>#</th>
                     <th>Usuario</th>
-                    <th>{isPvpTournament ? 'Victorias' : 'Puntaje'}</th>
+                    {!compactTimeRanking ? <th>{isPvpTournament ? 'Victorias' : 'Puntaje'}</th> : null}
                     <th>{isPvpTournament ? 'Resultado' : 'Tiempo'}</th>
-                    <th>{isPvpTournament ? 'Cierre' : 'Registro'}</th>
+                    {!compactTimeRanking ? <th>{isPvpTournament ? 'Cierre' : 'Registro'}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -855,9 +858,11 @@ function TournamentManagePage() {
                       >
                         <td>{position}</td>
                         <td>{getParticipantLabel(row)}</td>
-                        <td>{isPvpTournament ? row?.victorias ?? row?.puntaje ?? 0 : row.puntaje}</td>
+                        {!compactTimeRanking ? (
+                          <td>{isPvpTournament ? row?.victorias ?? row?.puntaje ?? 0 : row.puntaje}</td>
+                        ) : null}
                         <td>{isPvpTournament ? row?.resultadoPvp || 'Sin definir' : formatElapsedSeconds(row.tiempo)}</td>
-                        <td>{formatTournamentDate(row.fechaRegistro)}</td>
+                        {!compactTimeRanking ? <td>{formatTournamentDate(row.fechaRegistro)}</td> : null}
                       </tr>
                     )
                   })}

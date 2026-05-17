@@ -85,6 +85,21 @@ const LEGACY_CONFIG_KEYS = [
 ]
 
 const HIDDEN_CONFIG_KEYS = ['esOficial', 'bracketSnapshot']
+const TIME_RANKING_VALUES = new Set([
+  'TIEMPO',
+  'TIME',
+  'TIEMPO_ASC',
+  'ASC_TIEMPO',
+  'POR_TIEMPO',
+  'MENOR_TIEMPO',
+])
+const COMPACT_TIME_RANKING_VALUES = new Set([
+  'SOLO_NOMBRE_TIEMPO',
+  'SOLO_TIEMPO',
+  'NOMBRE_TIEMPO',
+  'COMPACTO_TIEMPO',
+  'NAME_TIME',
+])
 
 const PVP_DIFFICULTY_LABEL_BY_KEY = Object.fromEntries(
   pvpDifficultyOptions.map((option) => [option.value, option.label]),
@@ -174,6 +189,31 @@ function isPlainObject(value) {
 
 function normalizeTournamentType(value) {
   return String(value || '').trim().toUpperCase() === 'PVP' ? 'PVP' : 'SERIE'
+}
+
+function normalizeConfigToken(value) {
+  return String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+}
+
+export function getTournamentRankingOrder(configuracion) {
+  const config = isPlainObject(configuracion) ? configuracion : {}
+  const normalized = normalizeConfigToken(
+    config.rankingOrden ?? config.ordenRanking ?? config.rankingOrder,
+  )
+  return TIME_RANKING_VALUES.has(normalized) ? 'TIEMPO' : 'PUNTAJE'
+}
+
+export function shouldUseCompactTimeRanking(configuracion) {
+  const config = isPlainObject(configuracion) ? configuracion : {}
+  if (getTournamentRankingOrder(config) !== 'TIEMPO') return false
+
+  const normalizedDisplay = normalizeConfigToken(
+    config.rankingVista ?? config.vistaRanking ?? config.rankingDisplay,
+  )
+  return (
+    config.rankingSoloNombreTiempo === true ||
+    COMPACT_TIME_RANKING_VALUES.has(normalizedDisplay)
+  )
 }
 
 export function normalizeTournamentFormType(value) {
