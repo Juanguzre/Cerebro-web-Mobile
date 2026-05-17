@@ -30,7 +30,7 @@ export class AuthService {
 
     if (perfiles?.some((perfil) => perfil.activa === 'Off')) {
       throw new HttpException(
-        'El correo no puede ser utilizado porque pertenece a una cuenta borrada o desactivada.',
+        'El correo no puede ser utilizado porque pertenece a una cuenta borrada',
         HttpStatus.FORBIDDEN,
       );
     }
