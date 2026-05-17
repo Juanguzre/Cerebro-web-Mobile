@@ -16,6 +16,8 @@ describe('AuthService', () => {
       | 'logout'
       | 'listAuthUsers'
       | 'verifyToken'
+      | 'read'
+      | 'readWithPublicToken'
     >
   >;
 
@@ -31,13 +33,19 @@ describe('AuthService', () => {
       logout: jest.fn(),
       listAuthUsers: jest.fn(),
       verifyToken: jest.fn(),
+      read: jest.fn(),
+      readWithPublicToken: jest.fn(),
     };
 
     service = new AuthService(robleService as unknown as RobleService);
   });
 
   it('delegates login credentials to ROBLE auth', async () => {
-    robleService.login.mockResolvedValue({ accessToken: 'token' } as never);
+    robleService.login.mockResolvedValue({
+      accessToken: 'token',
+      user: { id: 'user-1' },
+    } as never);
+    robleService.read.mockResolvedValue([] as never);
 
     const result = await service.login('user@example.com', 'Secret1!');
 
@@ -45,7 +53,10 @@ describe('AuthService', () => {
       'user@example.com',
       'Secret1!',
     );
-    expect(result).toEqual({ accessToken: 'token' });
+    expect(robleService.read).toHaveBeenCalledWith('token', 'Perfil', {
+      usuarioId: 'user-1',
+    });
+    expect(result).toEqual({ accessToken: 'token', user: { id: 'user-1' } });
   });
 
   it('delegates refresh tokens to ROBLE auth', async () => {
@@ -72,6 +83,7 @@ describe('AuthService', () => {
     robleService.verifyEmail.mockResolvedValue({ ok: true } as never);
     robleService.forgotPassword.mockResolvedValue({ ok: true } as never);
     robleService.resetPassword.mockResolvedValue({ ok: true } as never);
+    robleService.readWithPublicToken.mockResolvedValue([] as never);
 
     await expect(service.signup(signupDto)).resolves.toEqual({ userId: 'user-1' });
     await expect(service.signupDirect(signupDto)).resolves.toEqual({
@@ -82,10 +94,34 @@ describe('AuthService', () => {
     await expect(service.resetPassword(resetDto)).resolves.toEqual({ ok: true });
 
     expect(robleService.signup).toHaveBeenCalledWith(signupDto);
+    expect(robleService.readWithPublicToken).toHaveBeenCalledWith('Perfil', {
+      correo: 'alice@example.com',
+    });
     expect(robleService.signupDirect).toHaveBeenCalledWith(signupDto);
     expect(robleService.verifyEmail).toHaveBeenCalledWith(verifyDto);
     expect(robleService.forgotPassword).toHaveBeenCalledWith(forgotDto);
     expect(robleService.resetPassword).toHaveBeenCalledWith(resetDto);
+  });
+
+  it('rejects signup when the email belongs to a deleted or deactivated profile', async () => {
+    const signupDto = {
+      name: 'Alice',
+      email: 'ALICE@example.com',
+      password: 'Secret1!',
+    };
+
+    robleService.readWithPublicToken.mockResolvedValue([
+      { usuarioId: 'user-1', activa: 'Off' },
+    ] as never);
+
+    await expect(service.signup(signupDto)).rejects.toThrow(
+      'El correo no puede ser utilizado porque pertenece a una cuenta borrada o desactivada.',
+    );
+
+    expect(robleService.readWithPublicToken).toHaveBeenCalledWith('Perfil', {
+      correo: 'alice@example.com',
+    });
+    expect(robleService.signup).not.toHaveBeenCalled();
   });
 
   it('delegates logout and user listing with the current access token', async () => {
