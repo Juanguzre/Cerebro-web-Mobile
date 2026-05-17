@@ -122,6 +122,57 @@ describe('TournamentManagePage', () => {
     expect(screen.queryByText('user-1')).not.toBeInTheDocument()
   })
 
+  it('shows only position, user and time for compact time ranking tournaments', async () => {
+    mockAuth.accessToken = 'token-123'
+    mockAuth.isAuthenticated = true
+    mockAuth.user = {
+      sub: 'user-1',
+      name: 'Alice',
+    }
+    mockApiClient.getTournament.mockResolvedValue({
+      _id: 'torneo-tiempo',
+      nombre: 'Serie historica',
+      descripcion: 'Descripcion',
+      tipo: 'SERIE',
+      estado: 'FINALIZADO',
+      esPublico: true,
+      fechaInicio: '2026-03-29T14:00:00.000Z',
+      fechaFin: '2026-03-30T14:00:00.000Z',
+      creadorId: 'admin-1',
+      configuracion: {
+        serieVersion: 1,
+        duracionMaximaMin: 60,
+        dificultad: 'Intermedio',
+        numeroTableros: 3,
+        rankingOrden: 'TIEMPO',
+        rankingVista: 'SOLO_NOMBRE_TIEMPO',
+      },
+    })
+    mockApiClient.getTournamentParticipants.mockResolvedValue([])
+    mockApiClient.getTournamentRanking.mockResolvedValue([
+      {
+        _id: 'result-1',
+        usuarioId: 'user-1',
+        usuarioNombre: 'Alice',
+        puntaje: 999,
+        tiempo: 1500,
+        fechaRegistro: '2026-03-29T14:20:00.000Z',
+      },
+    ])
+
+    renderPage('/torneos/torneo-tiempo')
+
+    await waitFor(() => {
+      expect(screen.getByText('Serie historica')).toBeInTheDocument()
+    })
+
+    expect(screen.queryByRole('columnheader', { name: 'Puntaje' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Registro' })).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Tiempo' })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: /1 Alice 25m 00s/i })).toBeInTheDocument()
+    expect(screen.queryByText('999')).not.toBeInTheDocument()
+  })
+
   it('uses the invite code from the query string when joining a private tournament', async () => {
     const user = userEvent.setup()
     mockAuth.accessToken = 'token-123'

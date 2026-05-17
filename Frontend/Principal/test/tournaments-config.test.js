@@ -3,6 +3,8 @@ import {
   buildTournamentConfig,
   describeTournamentConfig,
   formatTournamentModeLabel,
+  getTournamentRankingOrder,
+  shouldUseCompactTimeRanking,
 } from '../src/lib/tournaments.js'
 
 describe('tournament config rendering', () => {
@@ -133,6 +135,18 @@ describe('tournament config rendering', () => {
         value: '20 min',
       },
     ])
+  })
+
+  it('detects historical time-only ranking config', () => {
+    const config = {
+      serieVersion: 1,
+      duracionMaximaMin: 60,
+      rankingOrden: 'TIEMPO',
+      rankingVista: 'SOLO_NOMBRE_TIEMPO',
+    }
+
+    expect(getTournamentRankingOrder(config)).toBe('TIEMPO')
+    expect(shouldUseCompactTimeRanking(config)).toBe(true)
   })
 
   it('formats the visible mode label for both serie variants', () => {

@@ -815,6 +815,89 @@ describe('TorneosService', () => {
     ]);
   });
 
+  it('orders configured legacy serie ranking by elapsed time before score', async () => {
+    const torneo = {
+      _id: 'serie-tiempo-historica',
+      nombre: 'Serie historica',
+      descripcion: 'Ranking corregido por tiempo',
+      creadorId: 'creator-1',
+      codigoAcceso: null,
+      esPublico: true,
+      estado: 'ACTIVO',
+      tipo: 'SERIE',
+      fechaInicio: '2026-05-06T10:00:00.000Z',
+      fechaFin: '2099-05-06T18:00:00.000Z',
+      recurrencia: 'NINGUNA',
+      fechaCreacion: '2026-05-06T09:00:00.000Z',
+      configuracion: {
+        serieVersion: 1,
+        duracionMaximaMin: 60,
+        dificultad: 'Intermedio',
+        numeroTableros: 3,
+        rankingOrden: 'TIEMPO',
+        rankingVista: 'SOLO_NOMBRE_TIEMPO',
+      },
+    };
+    const results = [
+      {
+        _id: 'result-slow-high',
+        torneoId: 'serie-tiempo-historica',
+        usuarioId: 'slow-high',
+        puntaje: 1500,
+        tiempo: 3600,
+        fechaRegistro: '2026-05-07T15:05:00.000Z',
+      },
+      {
+        _id: 'result-fast-low',
+        torneoId: 'serie-tiempo-historica',
+        usuarioId: 'fast-low',
+        puntaje: 500,
+        tiempo: 1500,
+        fechaRegistro: '2026-05-07T15:10:00.000Z',
+      },
+      {
+        _id: 'result-mid',
+        torneoId: 'serie-tiempo-historica',
+        usuarioId: 'mid',
+        puntaje: 900,
+        tiempo: 2400,
+        fechaRegistro: '2026-05-07T15:15:00.000Z',
+      },
+    ];
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'serie-tiempo-historica') {
+        return [torneo];
+      }
+      if (tableName === 'Participantes' && filters?.usuarioId === 'viewer-1') {
+        return [{ torneoId: 'serie-tiempo-historica', usuarioId: 'viewer-1' }];
+      }
+      if (
+        tableName === 'ResultadosTorneo' &&
+        filters?.torneoId === 'serie-tiempo-historica'
+      ) {
+        return results;
+      }
+      if (tableName === 'Perfil') {
+        return [];
+      }
+      return [];
+    });
+
+    const ranking = await service.obtenerRanking(
+      'token-1',
+      'serie-tiempo-historica',
+      'viewer-1',
+      'player',
+    );
+
+    expect(ranking.map((row) => row.usuarioId)).toEqual([
+      'fast-low',
+      'mid',
+      'slow-high',
+    ]);
+  });
+
   it('keeps an existing higher score even when a new serie result is faster', async () => {
     const existing = {
       _id: 'result-existing',
@@ -838,12 +921,60 @@ describe('TorneosService', () => {
     expect(roble.update).not.toHaveBeenCalled();
   });
 
+  it('keeps the fastest result when the ranking mode is elapsed time', async () => {
+    const existing = {
+      _id: 'result-existing',
+      torneoId: 'serie-tiempo-historica',
+      usuarioId: 'user-1',
+      puntaje: 1200,
+      tiempo: 3600,
+      fechaRegistro: '2026-05-07T15:00:00.000Z',
+    };
+    const updated = {
+      ...existing,
+      puntaje: 0,
+      tiempo: 30,
+      fechaRegistro: '2026-05-07T15:10:00.000Z',
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName) => {
+      if (tableName === 'ResultadosTorneo') {
+        return [existing];
+      }
+      if (tableName === 'Perfil') {
+        return [];
+      }
+      return [];
+    });
+    roble.update.mockResolvedValue(updated as never);
+
+    const result = await (service as any).upsertResultadoTorneo(
+      'token-1',
+      'serie-tiempo-historica',
+      'user-1',
+      0,
+      30,
+      'TIEMPO',
+    );
+
+    expect(result).toMatchObject({ puntaje: 0, tiempo: 30 });
+    expect(roble.update).toHaveBeenCalledWith(
+      'token-1',
+      'ResultadosTorneo',
+      '_id',
+      'result-existing',
+      expect.objectContaining({ puntaje: 0, tiempo: 30 }),
+    );
+  });
+
   it('keeps legacy serie configs readable without forcing the new format', () => {
     const config = (service as any).sanitizeTournamentConfig(
       {
         duracionMaximaMin: 20,
         dificultad: 'Intermedio',
         numeroTableros: 3,
+        rankingOrden: 'TIEMPO',
+        rankingVista: 'SOLO_NOMBRE_TIEMPO',
       },
       { tournamentType: 'SERIE' },
     );
@@ -853,6 +984,8 @@ describe('TorneosService', () => {
       duracionMaximaMin: 20,
       dificultad: 'Intermedio',
       numeroTableros: 3,
+      rankingOrden: 'TIEMPO',
+      rankingVista: 'SOLO_NOMBRE_TIEMPO',
     });
   });
 

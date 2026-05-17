@@ -64,6 +64,8 @@ type ResultadoRecord = {
   resultadoPvp?: string | null;
 };
 
+type RankingSortMode = 'PUNTAJE' | 'TIEMPO';
+
 type PerfilBasicoRecord = {
   _id?: string;
   usuarioId: string;
@@ -351,6 +353,9 @@ export class TorneosService {
   private readonly PVP_BRACKET_STATUS_PENDING = 'PENDIENTE';
   private readonly PVP_BRACKET_STATUS_READY = 'LISTO';
   private readonly PVP_BRACKET_STATUS_FINISHED = 'FINALIZADO';
+  private readonly RANKING_SORT_SCORE: RankingSortMode = 'PUNTAJE';
+  private readonly RANKING_SORT_TIME: RankingSortMode = 'TIEMPO';
+  private readonly RANKING_DISPLAY_NAME_TIME = 'SOLO_NOMBRE_TIEMPO';
   private readonly PVP_DIFFICULTY_LABEL_BY_KEY: Record<string, string> = {
     'muy-facil': 'Principiante',
     facil: 'Iniciado',
@@ -399,6 +404,66 @@ export class TorneosService {
     torneo: Pick<TorneoRecord, 'configuracion'>,
   ): Record<string, unknown> {
     return this.isPlainObject(torneo.configuracion) ? torneo.configuracion : {};
+  }
+
+  private normalizeRankingSortMode(value: unknown): RankingSortMode {
+    const normalized = this.toUpperSafe(value).replace(/[\s-]+/g, '_');
+    if (
+      [
+        'TIEMPO',
+        'TIME',
+        'TIEMPO_ASC',
+        'ASC_TIEMPO',
+        'POR_TIEMPO',
+        'MENOR_TIEMPO',
+      ].includes(normalized)
+    ) {
+      return this.RANKING_SORT_TIME;
+    }
+
+    return this.RANKING_SORT_SCORE;
+  }
+
+  private getRankingSortMode(
+    torneo: Pick<TorneoRecord, 'configuracion'>,
+  ): RankingSortMode {
+    const config = this.getTournamentConfig(torneo);
+    return this.normalizeRankingSortMode(
+      config.rankingOrden ?? config.ordenRanking ?? config.rankingOrder,
+    );
+  }
+
+  private sanitizeRankingPreferences(
+    config: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const sanitized: Record<string, unknown> = {};
+    const rawRankingOrder =
+      config.rankingOrden ?? config.ordenRanking ?? config.rankingOrder;
+    const rawRankingDisplay =
+      config.rankingVista ?? config.vistaRanking ?? config.rankingDisplay;
+    const normalizedDisplay = this.toUpperSafe(rawRankingDisplay).replace(
+      /[\s-]+/g,
+      '_',
+    );
+
+    if (rawRankingOrder !== undefined) {
+      sanitized.rankingOrden = this.normalizeRankingSortMode(rawRankingOrder);
+    }
+
+    if (
+      config.rankingSoloNombreTiempo === true ||
+      [
+        'SOLO_NOMBRE_TIEMPO',
+        'SOLO_TIEMPO',
+        'NOMBRE_TIEMPO',
+        'COMPACTO_TIEMPO',
+        'NAME_TIME',
+      ].includes(normalizedDisplay)
+    ) {
+      sanitized.rankingVista = this.RANKING_DISPLAY_NAME_TIME;
+    }
+
+    return sanitized;
   }
 
   private sanitizeTournamentConfigForViewer(
@@ -543,6 +608,7 @@ export class TorneosService {
           resolvedBoardCount ?? this.DEFAULT_TOURNAMENT_BOARD_COUNT,
         ...(resolvedBoardCount === 1 ? { dificultad: difficulty.label } : {}),
         esOficial: config.esOficial === true,
+        ...this.sanitizeRankingPreferences(config),
       };
     }
 
@@ -560,6 +626,7 @@ export class TorneosService {
       numeroTableros:
         resolvedBoardCount ?? this.DEFAULT_TOURNAMENT_BOARD_COUNT,
       esOficial: config.esOficial === true,
+      ...this.sanitizeRankingPreferences(config),
     };
   }
 
@@ -2427,19 +2494,76 @@ export class TorneosService {
     return calculateSudokuSeriesAggregateScore(boardScores);
   }
 
-  private sortRankingRows(resultados: ResultadoRecord[]): ResultadoRecord[] {
+  private getSortableRankingTime(result: ResultadoRecord): number {
+    const time = Number(result.tiempo);
+    return Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER;
+  }
+
+  private getSortableRankingScore(result: ResultadoRecord): number {
+    const score = Number(result.puntaje);
+    return Number.isFinite(score) ? score : Number.NEGATIVE_INFINITY;
+  }
+
+  private getSortableRankingDate(result: ResultadoRecord): number {
+    const time = new Date(result.fechaRegistro).getTime();
+    return Number.isFinite(time) ? time : Number.MAX_SAFE_INTEGER;
+  }
+
+  private compareRankingRowsByScore(
+    a: ResultadoRecord,
+    b: ResultadoRecord,
+  ): number {
+    const scoreDiff =
+      this.getSortableRankingScore(b) - this.getSortableRankingScore(a);
+    if (scoreDiff !== 0) {
+      return scoreDiff;
+    }
+
+    const timeDiff =
+      this.getSortableRankingTime(a) - this.getSortableRankingTime(b);
+    if (timeDiff !== 0) {
+      return timeDiff;
+    }
+
+    return this.getSortableRankingDate(a) - this.getSortableRankingDate(b);
+  }
+
+  private compareRankingRowsByTime(
+    a: ResultadoRecord,
+    b: ResultadoRecord,
+  ): number {
+    const timeDiff =
+      this.getSortableRankingTime(a) - this.getSortableRankingTime(b);
+    if (timeDiff !== 0) {
+      return timeDiff;
+    }
+
+    return this.getSortableRankingDate(a) - this.getSortableRankingDate(b);
+  }
+
+  private sortRankingRows(
+    resultados: ResultadoRecord[],
+    rankingSortMode: RankingSortMode = this.RANKING_SORT_SCORE,
+  ): ResultadoRecord[] {
     return [...resultados].sort((a, b) => {
-      if (b.puntaje !== a.puntaje) {
-        return b.puntaje - a.puntaje;
+      if (rankingSortMode === this.RANKING_SORT_TIME) {
+        return this.compareRankingRowsByTime(a, b);
       }
-      if (a.tiempo !== b.tiempo) {
-        return a.tiempo - b.tiempo;
-      }
-      return (
-        new Date(a.fechaRegistro).getTime() -
-        new Date(b.fechaRegistro).getTime()
-      );
+
+      return this.compareRankingRowsByScore(a, b);
     });
+  }
+
+  private isBetterRankingResult(
+    candidate: ResultadoRecord,
+    current: ResultadoRecord,
+    rankingSortMode: RankingSortMode = this.RANKING_SORT_SCORE,
+  ): boolean {
+    const comparison =
+      rankingSortMode === this.RANKING_SORT_TIME
+        ? this.compareRankingRowsByTime(candidate, current)
+        : this.compareRankingRowsByScore(candidate, current);
+    return comparison < 0;
   }
 
   private getPvpMatchLoser(
@@ -3416,6 +3540,7 @@ export class TorneosService {
       session.usuarioId,
       summary.score,
       summary.elapsedSeconds,
+      this.getRankingSortMode(torneo),
     );
 
     const updatedSession = await this.roble.update<SesionTorneoRecord>(
@@ -3697,6 +3822,7 @@ export class TorneosService {
     usuarioId: string,
     puntaje: number,
     tiempo: number,
+    rankingSortMode: RankingSortMode = this.RANKING_SORT_SCORE,
   ): Promise<ResultadoRecord> {
     const existentes = await this.roble.read<ResultadoRecord>(
       accessToken,
@@ -3735,9 +3861,11 @@ export class TorneosService {
     }
 
     const actual = existentes[0];
-    const esMejor =
-      puntaje > actual.puntaje ||
-      (puntaje === actual.puntaje && tiempo < actual.tiempo);
+    const esMejor = this.isBetterRankingResult(
+      nuevoResultado,
+      actual,
+      rankingSortMode,
+    );
 
     if (!esMejor) {
       return actual;
@@ -5007,6 +5135,7 @@ export class TorneosService {
         usuarioId,
         partialScore,
         elapsedSeconds,
+        this.getRankingSortMode(torneo),
       );
       const expiredSession = await this.roble.update<SesionTorneoRecord>(
         accessToken,
@@ -5060,6 +5189,7 @@ export class TorneosService {
       usuarioId,
       score,
       elapsedSeconds,
+      this.getRankingSortMode(torneo),
     );
 
     const updatedSession = await this.roble.update<SesionTorneoRecord>(
@@ -5523,6 +5653,7 @@ export class TorneosService {
       usuarioId,
       dto.puntaje,
       dto.tiempo,
+      this.getRankingSortMode(torneo),
     );
 
     // Buscamos el resultado existente
@@ -5584,8 +5715,9 @@ export class TorneosService {
     return actualizado;
   }
 
-  // Aqui obtenemos el ranking del torneo, ordenado
-  // por puntaje (desc), tiempo (asc) y fechaRegistro (asc)
+  // Aqui obtenemos el ranking del torneo. Por defecto se ordena por
+  // puntaje (desc), tiempo (asc) y fechaRegistro (asc); algunos torneos
+  // historicos pueden pedir rankingOrden="TIEMPO".
   async obtenerRanking(
     accessToken: string,
     torneoId: string,
@@ -5617,9 +5749,12 @@ export class TorneosService {
       { torneoId },
     );
 
-    return this.attachUserNames(this.sortRankingRows(resultados), {
-      accessToken,
-    });
+    return this.attachUserNames(
+      this.sortRankingRows(resultados, this.getRankingSortMode(torneo)),
+      {
+        accessToken,
+      },
+    );
   }
 
   async obtenerRankingPublico(torneoId: string): Promise<ResultadoRecord[]> {
@@ -5650,9 +5785,12 @@ export class TorneosService {
       { torneoId },
     );
 
-    return this.attachUserNames(this.sortRankingRows(resultados), {
-      usePublicToken: true,
-    });
+    return this.attachUserNames(
+      this.sortRankingRows(resultados, this.getRankingSortMode(visible)),
+      {
+        usePublicToken: true,
+      },
+    );
   }
 
   async obtenerBracketPvp(
@@ -6088,7 +6226,10 @@ export class TorneosService {
           this.TABLE_RESULTADOS,
           { torneoId },
         );
-        rankingPorTorneo.set(torneoId, this.sortRankingRows(rows));
+        rankingPorTorneo.set(
+          torneoId,
+          this.sortRankingRows(rows, this.getRankingSortMode(torneo)),
+        );
       }),
     );
 
