@@ -1,3 +1,4 @@
+export { default as AccountDeletionPage } from './AccountDeletionPage';
 export { default as AuthRequiredPage } from './AuthRequiredPage';
 export { default as ConfirmEmailPage } from './ConfirmEmailPage';
 export { default as HomePage } from './HomePage';
