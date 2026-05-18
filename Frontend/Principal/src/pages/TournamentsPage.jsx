@@ -61,14 +61,20 @@ function TournamentsPage() {
   })
 
   async function loadTournaments() {
+    if (!isAuthenticated || !accessToken) {
+      setTournaments([])
+      setFetchError('')
+      setPageStatus('')
+      setLoading(false)
+      return
+    }
+
     setLoading(true)
     setFetchError('')
     setPageStatus('')
 
     try {
-      const payload = accessToken
-        ? await apiClient.getTournaments(accessToken)
-        : await apiClient.getPublicTournaments()
+      const payload = await apiClient.getTournaments(accessToken)
       setTournaments(sortTournaments(payload, user))
     } catch (error) {
       setFetchError(error.message || 'No se pudieron cargar los torneos.')
@@ -146,10 +152,7 @@ function TournamentsPage() {
     }
   }
 
-  const publicAccessUnavailable =
-    !isAuthenticated && fetchError.includes('ROBLE_PUBLIC_READ_TOKEN')
-  const showGuestPublicIntro = !isAuthenticated && !publicAccessUnavailable
-  const showGuestRestrictedState = !isAuthenticated && publicAccessUnavailable
+  const showGuestRestrictedState = !isAuthenticated
 
   const filteredTournaments = tournaments.filter((row) => {
     const name = String(row?.nombre || '').toLowerCase()
@@ -179,7 +182,7 @@ function TournamentsPage() {
     : []
   const otherTournaments = isAuthenticated
     ? regularTournaments.filter((row) => !canManageTournament(row, user) && row?.inscrito !== true)
-    : regularTournaments
+    : []
 
   function renderTournamentCard(tournament, sectionKey) {
     const isOwner = canManageTournament(tournament, user)
@@ -374,32 +377,14 @@ function TournamentsPage() {
         </div>
       </section>
 
-      {showGuestPublicIntro ? (
-        <section className="board-card tournament-panel">
-          <div className="section-heading tournament-panel-heading">
-            <div>
-              <p className="section-kicker">Explora libremente</p>
-              <h2>Puedes navegar los torneos sin iniciar sesión</h2>
-            </div>
-          </div>
-          <p className="mode-copy">
-            Para crear un torneo o unirte a uno, primero debes iniciar sesión.
-          </p>
-        </section>
-      ) : null}
-
       {showGuestRestrictedState ? (
         <section className="board-card tournament-panel">
           <div className="section-heading tournament-panel-heading">
             <div>
               <p className="section-kicker">Acceso restringido</p>
-              <h2>Debes iniciar sesión para ver los torneos en este entorno</h2>
+              <h2>Debes iniciar sesión para ver y gestionar torneos</h2>
             </div>
           </div>
-          <p className="mode-copy">
-            La lectura pública no está configurada todavía. Si entras con tu cuenta, podrás ver los
-            torneos disponibles y administrar los tuyos.
-          </p>
           <div className="tournament-card-actions">
             <button
               className="btn primary"
@@ -533,7 +518,7 @@ function TournamentsPage() {
           </div>
 
           {pageStatus ? <p className="status ok">{pageStatus}</p> : null}
-          {fetchError && !publicAccessUnavailable ? <p className="status error">{fetchError}</p> : null}
+          {fetchError ? <p className="status error">{fetchError}</p> : null}
         </section>
       )}
 
@@ -590,32 +575,6 @@ function TournamentsPage() {
         </section>
       ) : null}
 
-      {!loading && !isAuthenticated && !publicAccessUnavailable ? (
-        <section className="tournament-layout">
-          {officialTournaments.length
-            ? renderTournamentSection({
-                sectionKey: 'official-public',
-                title: 'Torneos oficiales',
-                kicker: 'Prioridad',
-                rows: officialTournaments,
-                emptyTitle: 'Aún no hay torneos oficiales visibles',
-                emptyText: 'Cuando administración publique uno, aparecerá primero aquí.',
-                panelClassName: 'tournament-column-panel--wide',
-              })
-            : null}
-
-          <section className="tournament-columns tournament-columns--single">
-            {renderTournamentSection({
-              sectionKey: 'public',
-              title: 'Torneos disponibles',
-              kicker: 'Explorar',
-              rows: otherTournaments,
-              emptyTitle: 'No hay torneos con este filtro',
-              emptyText: 'Prueba cambiando los filtros o vuelve más tarde.',
-            })}
-          </section>
-        </section>
-      ) : null}
     </main>
   )
 }

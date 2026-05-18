@@ -8,6 +8,10 @@ import {
   ACHIEVEMENT_KEY_ID_MAP,
 } from '../lib/achievementIds.js'
 import {
+  getGuestPersonalTracking,
+  recordGuestSudokuCompletion,
+} from '../lib/guestPersonalTracking.js'
+import {
   calculateProgress,
   calculateScore,
   cloneBoard,
@@ -566,9 +570,45 @@ export function useLocalSudokuGame() {
     await Promise.all(promises)
   }
 
-  async function registerSudokuActivity(nextScore, gameSession) {
+  async function registerSudokuActivity(nextScore, gameSession, completionDetails = {}) {
     if (!accessToken || !isAuthenticated) {
-      return { recorded: false, newlyUnlockedAchievements: [] }
+      const guestBefore = getGuestPersonalTracking()
+      const guestAfter = recordGuestSudokuCompletion({
+        difficultyLabel: difficulty.label,
+        score: nextScore,
+        seconds,
+        resultado: completionDetails.resultado,
+        eloChange: completionDetails.eloChange,
+        xpGain: completionDetails.xpGain,
+        playedAt: new Date().toISOString(),
+        seed,
+        seedId,
+      })
+
+      bestSudokuScoreRef.current = Math.max(
+        bestSudokuScoreRef.current,
+        Number(guestAfter.sudoku.bestScore || 0),
+      )
+      setUnlockedBadges(new Set(guestAfter.sudoku.achievements || []))
+
+      const guestBeforeIds = new Set(guestBefore.sudoku.achievements || [])
+      const guestAfterIds = new Set(guestAfter.sudoku.achievements || [])
+      const newlyUnlockedKeys = [...guestAfterIds].filter((key) => !guestBeforeIds.has(key))
+      const newlyUnlockedAchievements = toAchievementPopupItems(newlyUnlockedKeys)
+      if (newlyUnlockedAchievements.length > 0) {
+        setAchievementPopupItems(newlyUnlockedAchievements)
+        setShowAchievementPopup(true)
+      }
+
+      setStreakMessage(`Racha actual: ${Number(guestAfter.sudoku.streakCurrent || 0)}`)
+      setStatus(
+        'Partida guardada localmente. Si luego creas una cuenta nueva, podremos migrar estas estadísticas.',
+        true,
+      )
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new window.Event('sudokuStatsUpdated'))
+      }
+      return { recorded: true, newlyUnlockedAchievements }
     }
 
     // Obtener logros antes de la partida desde backend
@@ -659,6 +699,10 @@ export function useLocalSudokuGame() {
         }
       }
 
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new window.Event('sudokuStatsUpdated'))
+      }
+
       return { recorded: true, newlyUnlockedAchievements }
     } catch (error) {
       console.warn('Error registrando actividad de Sudoku:', error)
@@ -726,16 +770,6 @@ export function useLocalSudokuGame() {
   }
 
   async function handleSudokuCompletion(nextScore) {
-    if (!isAuthenticated || !accessToken) {
-      setCompletionRewards({
-        state: 'unavailable',
-        xpGain: 0,
-        eloChange: 0,
-        result: '',
-      })
-      return
-    }
-
     let gameSession = null
     let eloChange = 0
     let resultado = 'victoria'
@@ -744,7 +778,11 @@ export function useLocalSudokuGame() {
     let computedRewards = false
 
     try {
-      const stats = await apiClient.getMyGameStats(accessToken, GAME_ID_SUDOKU).catch(() => null)
+      const guestStats = getGuestPersonalTracking().sudoku.stats
+      const stats =
+        isAuthenticated && accessToken
+          ? await apiClient.getMyGameStats(accessToken, GAME_ID_SUDOKU).catch(() => null)
+          : guestStats
       const currentElo = Number(stats?.elo || 0)
       const opponentElo = getVirtualOpponentRating(difficulty)
       const performance = calculatePerformanceState({ seconds, errorCount, hintsUsed }, difficulty)
@@ -767,30 +805,36 @@ export function useLocalSudokuGame() {
         result: resultado,
       })
 
-      gameSession = await apiClient.createGameSession(accessToken, {
-        juegoId: GAME_ID_SUDOKU,
-        puntaje: nextScore,
-        resultado,
-        cambioElo: eloChange,
-        tiempo: seconds,
-        seedId: seedId || undefined,
-        seed,
-      })
+      if (isAuthenticated && accessToken) {
+        gameSession = await apiClient.createGameSession(accessToken, {
+          juegoId: GAME_ID_SUDOKU,
+          puntaje: nextScore,
+          resultado,
+          cambioElo: eloChange,
+          tiempo: seconds,
+          seedId: seedId || undefined,
+          seed,
+        })
 
-      await apiClient.addExperience(accessToken, xpGain)
-      persistenceOk = true
+        await apiClient.addExperience(accessToken, xpGain)
+        persistenceOk = true
+      }
     } catch (error) {
       console.warn('No se pudo persistir la sesión de Sudoku:', error)
-      if (error?.status === 401) {
+      if (isAuthenticated && error?.status === 401) {
         setStatus('No se pudo guardar la partida porque tu sesión expiró. Intenta iniciar sesión de nuevo.')
-      } else if (isVerified === false) {
+      } else if (isAuthenticated && isVerified === false) {
         setStatus(`No se pudo sincronizar puntaje, XP o ELO porque la cuenta ${user?.email || 'actual'} no está verificada.`)
       } else {
-        setStatus('No se pudo sincronizar la partida en este momento. Intenta de nuevo en unos segundos.')
+        setStatus('No se pudo sincronizar la partida en este momento. Intentaremos conservar el resultado localmente.', false)
       }
     }
 
-    await registerSudokuActivity(nextScore, gameSession)
+    await registerSudokuActivity(nextScore, gameSession, {
+      xpGain,
+      eloChange,
+      resultado,
+    })
     if (persistenceOk && (xpGain > 0 || eloChange !== 0)) {
       setStatus(`XP ganada: ${xpGain}. ELO cambio: ${eloChange} (${resultado}).`, true)
     }

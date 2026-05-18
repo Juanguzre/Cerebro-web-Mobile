@@ -12,7 +12,6 @@ const { mockNavigate, mockAuth, mockApiClient } = vi.hoisted(() => ({
     user: null,
   },
   mockApiClient: {
-    getPublicTournaments: vi.fn(),
     getTournaments: vi.fn(),
     createTournament: vi.fn(),
     resolveTournamentByAccessCode: vi.fn(),
@@ -49,34 +48,30 @@ describe('TournamentsPage', () => {
     mockAuth.accessToken = null
     mockAuth.isAuthenticated = false
     mockAuth.user = null
-    mockApiClient.getPublicTournaments.mockReset()
     mockApiClient.getTournaments.mockReset()
     mockApiClient.createTournament.mockReset()
     mockApiClient.resolveTournamentByAccessCode.mockReset()
   })
 
-  it('shows the restricted guest state when public read is unavailable', async () => {
-    mockApiClient.getPublicTournaments.mockRejectedValue(
-      new Error('ROBLE_PUBLIC_READ_TOKEN no configurado'),
-    )
-
+  it('shows the restricted guest state for unauthenticated users', async () => {
     renderPage()
 
-    await waitFor(() => {
-      expect(
-        screen.getByRole('heading', {
-          name: /debes iniciar sesi.n para ver los torneos en este entorno/i,
-        }),
-      ).toBeInTheDocument()
-    })
-
     expect(
-      screen.queryByText('Puedes navegar los torneos sin iniciar sesion'),
-    ).not.toBeInTheDocument()
+      screen.getByRole('heading', {
+        name: /debes iniciar sesión para ver y gestionar torneos/i,
+      }),
+    ).toBeInTheDocument()
+    expect(mockApiClient.getTournaments).not.toHaveBeenCalled()
   })
 
   it('renders official tournaments in their own priority section', async () => {
-    mockApiClient.getPublicTournaments.mockResolvedValue([
+    mockAuth.accessToken = 'token-123'
+    mockAuth.isAuthenticated = true
+    mockAuth.user = {
+      sub: 'user-9',
+      name: 'Nina',
+    }
+    mockApiClient.getTournaments.mockResolvedValue([
       {
         _id: 'torneo-oficial',
         nombre: 'Serie oficial semanal',

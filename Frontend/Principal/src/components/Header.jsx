@@ -25,11 +25,15 @@ function Header() {
 
     async function loadTournamentSignal() {
       if (isLoading) return
+      if (!accessToken) {
+        if (mounted) {
+          setHasAvailableOfficialTournament(false)
+        }
+        return
+      }
 
       try {
-        const payload = accessToken
-          ? await apiClient.getTournaments(accessToken)
-          : await apiClient.getPublicTournaments()
+        const payload = await apiClient.getTournaments(accessToken)
         const nextHasAvailableOfficialTournament = (payload || []).some(
           (tournament) =>
             isAvailableOfficialTournament(tournament) &&

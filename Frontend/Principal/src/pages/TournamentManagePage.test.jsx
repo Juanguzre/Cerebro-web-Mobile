@@ -13,13 +13,9 @@ const { mockNavigate, mockAuth, mockApiClient } = vi.hoisted(() => ({
   },
   mockApiClient: {
     getTournament: vi.fn(),
-    getPublicTournament: vi.fn(),
     getTournamentParticipants: vi.fn(),
-    getPublicTournamentParticipants: vi.fn(),
     getTournamentRanking: vi.fn(),
     getTournamentBracket: vi.fn(),
-    getPublicTournamentRanking: vi.fn(),
-    getPublicTournamentBracket: vi.fn(),
     updateTournament: vi.fn(),
     updateTournamentState: vi.fn(),
     deleteTournament: vi.fn(),
@@ -67,9 +63,9 @@ describe('TournamentManagePage', () => {
     renderPage('/torneos/torneo-1?codigo=ABC123')
 
     expect(
-      screen.getByRole('heading', { name: /esta invitaci.n privada requiere sesi.n/i }),
+      screen.getByRole('heading', { name: /debes iniciar sesión para abrir este torneo/i }),
     ).toBeInTheDocument()
-    expect(mockApiClient.getPublicTournament).not.toHaveBeenCalled()
+    expect(mockApiClient.getTournament).not.toHaveBeenCalled()
   })
 
   it('shows the current user name for participant and ranking rows when names are missing', async () => {

@@ -25,6 +25,8 @@ import { CreateProfileDto } from './dto/create-profile.dto';
 import type { Perfil } from './interfaces/perfil.interface';
 import { PersonalTrackingBootstrapService } from '../bootstrap/personal-tracking-bootstrap.service';
 import { UpdateMarcoDto } from './dto/update-marco.dto';
+import { ImportGuestProgressDto } from './dto/import-guest-progress.dto';
+import { GuestProgressImportService } from './guest-progress-import.service';
 
 class AddExperienceSelfDto {
   @ApiProperty()
@@ -43,6 +45,7 @@ export class ProfilesController {
   constructor(
     private readonly profilesService: ProfilesService,
     private readonly bootstrapService: PersonalTrackingBootstrapService,
+    private readonly guestProgressImportService: GuestProgressImportService,
   ) {}
 
   private resolveUsuarioId(req: RobleAuthGuard.RobleRequest): string {
@@ -194,6 +197,33 @@ export class ProfilesController {
       accessToken,
     );
     return resp;
+  }
+
+  @Post('import-guest-progress')
+  @ApiOperation({
+    summary:
+      'Importar progreso local de invitado hacia una cuenta nueva autenticada',
+  })
+  public async importGuestProgress(
+    @Body() dto: ImportGuestProgressDto,
+    @Req() req: RobleAuthGuard.RobleRequest,
+  ) {
+    const usuarioId: string = this.resolveUsuarioId(req);
+    const nombre: string = this.resolveNombre(req);
+    const correo: string = this.resolveCorreo(req);
+    const accessToken: string = req.accessToken;
+    await this.bootstrapService.ensureInitialized(
+      accessToken,
+      usuarioId,
+      nombre,
+      correo,
+    );
+
+    return this.guestProgressImportService.importGuestSudokuProgress(
+      usuarioId,
+      accessToken,
+      dto,
+    );
   }
 
   @ApiOperation({ summary: 'Actualizar marco del perfil del usuario autenticado' })

@@ -10,32 +10,6 @@ import { Perfil } from 'src/personal-tracking/profiles/interfaces/perfil.interfa
 export class AuthService {
   constructor(private readonly robleService: RobleService) {}
 
-  private getPayloadEmail(payload: unknown): string | null {
-    if (!payload || typeof payload !== 'object' || !('email' in payload)) {
-      return null;
-    }
-
-    const email = String((payload as { email?: unknown }).email ?? '')
-      .trim()
-      .toLowerCase();
-
-    return email || null;
-  }
-
-  private async rejectDeletedProfileEmail(email: string): Promise<void> {
-    const perfiles = await this.robleService.readWithPublicToken<Perfil>(
-      'Perfil',
-      { correo: email },
-    );
-
-    if (perfiles?.some((perfil) => perfil.activa === 'Off')) {
-      throw new HttpException(
-        'El correo no puede ser utilizado porque pertenece a una cuenta borrada',
-        HttpStatus.FORBIDDEN,
-      );
-    }
-  }
-
   async login(email: string, password: string): Promise<RobleLoginResponse> {
     const loginResponse = await this.robleService.login(email, password);
 
@@ -61,11 +35,6 @@ export class AuthService {
   }
 
   async signup(payload: unknown) {
-    const email = this.getPayloadEmail(payload);
-    if (email) {
-      await this.rejectDeletedProfileEmail(email);
-    }
-
     return this.robleService.signup(payload);
   }
 

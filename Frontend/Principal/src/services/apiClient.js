@@ -378,13 +378,6 @@ export const apiClient = {
     })
   },
 
-  getPublicTournaments() {
-    return request('torneos/public', {
-      method: 'GET',
-      baseUrl: 'auth',
-    })
-  },
-
   createTournament(payload, accessToken) {
     return request('torneos', {
       method: 'POST',
@@ -429,25 +422,11 @@ export const apiClient = {
     })
   },
 
-  getPublicTournament(tournamentId) {
-    return request(`torneos/public/${tournamentId}`, {
-      method: 'GET',
-      baseUrl: 'auth',
-    })
-  },
-
   getTournamentParticipants(tournamentId, accessToken) {
     return request(`torneos/${tournamentId}/participantes`, {
       method: 'GET',
       baseUrl: 'auth',
       token: accessToken,
-    })
-  },
-
-  getPublicTournamentParticipants(tournamentId) {
-    return request(`torneos/public/${tournamentId}/participantes`, {
-      method: 'GET',
-      baseUrl: 'auth',
     })
   },
 
@@ -472,20 +451,6 @@ export const apiClient = {
       method: 'POST',
       baseUrl: 'auth',
       token: accessToken,
-    })
-  },
-
-  getPublicTournamentRanking(tournamentId) {
-    return request(`torneos/public/${tournamentId}/ranking`, {
-      method: 'GET',
-      baseUrl: 'auth',
-    })
-  },
-
-  getPublicTournamentBracket(tournamentId) {
-    return request(`torneos/public/${tournamentId}/bracket`, {
-      method: 'GET',
-      baseUrl: 'auth',
     })
   },
 
@@ -656,6 +621,15 @@ export const apiClient = {
       baseUrl: 'auth',
       token: accessToken,
       body: { marco },
+    })
+  },
+
+  importGuestProgress(accessToken, payload) {
+    return request('profiles/import-guest-progress', {
+      method: 'POST',
+      baseUrl: 'auth',
+      token: accessToken,
+      body: payload,
     })
   },
 

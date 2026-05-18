@@ -80,31 +80,6 @@ export class TorneosController {
     );
   }
 
-  @Get('public')
-  async listarPublico() {
-    return this.service.listarTorneosPublicos();
-  }
-
-  @Get('public/:id')
-  async obtenerPublico(@Param('id') torneoId: string) {
-    return this.service.obtenerTorneoDetallePublico(torneoId);
-  }
-
-  @Get('public/:id/participantes')
-  async participantesPublico(@Param('id') torneoId: string) {
-    return this.service.listarParticipantesPublico(torneoId);
-  }
-
-  @Get('public/:id/ranking')
-  async rankingPublico(@Param('id') torneoId: string) {
-    return this.service.obtenerRankingPublico(torneoId);
-  }
-
-  @Get('public/:id/bracket')
-  async bracketPublico(@Param('id') torneoId: string) {
-    return this.service.obtenerBracketPvpPublico(torneoId);
-  }
-
   @Get()
   @ApiBearerAuth()
   @UseGuards(RobleAuthGuard)

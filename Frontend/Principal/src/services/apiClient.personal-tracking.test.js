@@ -35,12 +35,15 @@ describe('apiClient PersonalTracking', () => {
     await apiClient.getMyGameStats('explicit-token', 'uVsB-k2rjora')
     await apiClient.getMyAchievements('explicit-token')
     await apiClient.updateProfileFrame('explicit-token', 'frame-gold')
+    await apiClient.importGuestProgress('explicit-token', {
+      profile: { nivel: 2, experiencia: 45 },
+    })
     await apiClient.unlockAchievement('explicit-token', 'jNVlXBxVZ4Ik')
     await apiClient.addExperience('explicit-token', 75)
     await apiClient.increaseStreak('explicit-token')
     await apiClient.resetStreak('explicit-token')
 
-    expect(fetch).toHaveBeenCalledTimes(8)
+    expect(fetch).toHaveBeenCalledTimes(9)
 
     expect(getFetchCall(0)).toMatchObject({
       url: '/api/profiles/me',
@@ -70,24 +73,33 @@ describe('apiClient PersonalTracking', () => {
       },
     })
     expect(getFetchCall(4)).toMatchObject({
+      url: '/api/profiles/import-guest-progress',
+      options: {
+        method: 'POST',
+        body: JSON.stringify({
+          profile: { nivel: 2, experiencia: 45 },
+        }),
+      },
+    })
+    expect(getFetchCall(5)).toMatchObject({
       url: '/api/achievements/unlock',
       options: {
         method: 'POST',
         body: JSON.stringify({ logroId: 'jNVlXBxVZ4Ik' }),
       },
     })
-    expect(getFetchCall(5)).toMatchObject({
+    expect(getFetchCall(6)).toMatchObject({
       url: '/api/profiles/add-experience',
       options: {
         method: 'POST',
         body: JSON.stringify({ experiencia: 75 }),
       },
     })
-    expect(getFetchCall(6)).toMatchObject({
+    expect(getFetchCall(7)).toMatchObject({
       url: '/api/streaks/increase',
       options: { method: 'POST' },
     })
-    expect(getFetchCall(7)).toMatchObject({
+    expect(getFetchCall(8)).toMatchObject({
       url: '/api/streaks/reset',
       options: { method: 'POST' },
     })
