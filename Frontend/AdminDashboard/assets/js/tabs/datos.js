@@ -1,5 +1,5 @@
 const endpoints = {
-  snapshot: "/api/admin/snapshot",
+  snapshot: "/api/admin/datos",
   torneos: "/api/admin/torneos",
 };
 const REFRESH_MS = 10000;

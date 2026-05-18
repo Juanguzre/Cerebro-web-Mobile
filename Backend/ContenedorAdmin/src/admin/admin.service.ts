@@ -379,6 +379,19 @@ export class AdminService {
     };
   }
 
+  async getDatosSnapshot(accessToken: string) {
+    const snapshot = await this.getAggregatedSnapshot(accessToken);
+    return {
+      overview: snapshot.overview,
+      usersTotal: snapshot.usersTotal,
+      avgTimeByDifficulty: {
+        data: snapshot.averageTimeByDifficulty,
+        source: 'SesionJuego-seedsSudoku-pvp_matches',
+      },
+      source: 'contenedor1-contenedor2',
+    };
+  }
+
   async getUsersTimeSeries(accessToken: string, fromInput?: string, toInput?: string) {
     const snapshot = await this.getAggregatedSnapshot(accessToken);
 
