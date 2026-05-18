@@ -621,8 +621,8 @@ export class AdminService {
   }
 
   async getTorneos(accessToken: string) {
-    const snapshot = await this.getAggregatedSnapshot(accessToken);
-    return snapshot.torneos;
+    const torneos = await this.getTorneosListFromContenedor1(accessToken);
+    return this.attachCreatorNamesToTorneos(accessToken, torneos);
   }
 
   async createTorneo(accessToken: string, dto: CreateTorneoDto) {
@@ -813,22 +813,14 @@ export class AdminService {
       this.getAverageTimeByDifficultyFromRoble(accessToken),
     ]);
 
-    const creatorIds = new Set<string>();
-    for (const torneo of torneos) {
-      const creatorId = this.normalizeUserId(torneo.creadorId);
-      if (creatorId) creatorIds.add(creatorId);
-    }
-    const creatorNames = await this.getAuthUserNamesByIdSafe(accessToken, creatorIds);
-    for (const torneo of torneos) {
-      const creatorId = this.normalizeUserId(torneo.creadorId);
-      if (!creatorId) continue;
-      const creatorName = creatorNames.get(creatorId);
-      if (creatorName) torneo.creadorNombre = creatorName;
-    }
+    const torneosConNombres = await this.attachCreatorNamesToTorneos(
+      accessToken,
+      torneos,
+    );
 
     // Paraleliza el fetch de participantes por torneo.
     const participantesEntries = await Promise.all(
-      torneos
+      torneosConNombres
         .filter((t) => Boolean(t?._id))
         .map(async (torneo) => {
           const participantes = await this.getParticipantesByTorneo(
@@ -920,7 +912,7 @@ export class AdminService {
     const activityByGame: Record<string, number> = {
       sudoku: sudokuMatchesPlayed,
       pvp: pvpMatchesPlayed,
-      torneos: torneos.length,
+      torneos: torneosConNombres.length,
     };
 
     const firstSeenByUser = Array.from(firstSeenByUserMap.entries()).map(
@@ -929,7 +921,7 @@ export class AdminService {
 
     return {
       generatedAtIso: new Date().toISOString(),
-      torneos,
+      torneos: torneosConNombres,
       gamesByUser,
       averageTimeByDifficulty,
       firstSeenByUser,
@@ -947,6 +939,43 @@ export class AdminService {
         source: 'contenedor1-contenedor2',
       },
     };
+  }
+
+  private async attachCreatorNamesToTorneos(
+    accessToken: string,
+    torneos: TorneoRecord[],
+  ) {
+    const creatorIds = new Set<string>();
+    for (const torneo of torneos) {
+      const creatorId = this.normalizeUserId(torneo.creadorId);
+      if (creatorId) creatorIds.add(creatorId);
+    }
+
+    if (!creatorIds.size) {
+      return torneos;
+    }
+
+    const creatorNames = await this.getAuthUserNamesByIdSafe(
+      accessToken,
+      creatorIds,
+    );
+
+    return torneos.map((torneo) => {
+      const creatorId = this.normalizeUserId(torneo.creadorId);
+      if (!creatorId) {
+        return torneo;
+      }
+
+      const creatorName = creatorNames.get(creatorId);
+      if (!creatorName) {
+        return torneo;
+      }
+
+      return {
+        ...torneo,
+        creadorNombre: creatorName,
+      };
+    });
   }
 
   private async getAverageTimeByDifficultyFromRoble(accessToken: string) {

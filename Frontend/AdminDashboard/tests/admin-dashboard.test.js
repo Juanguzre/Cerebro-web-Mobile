@@ -194,7 +194,7 @@ test('AdminAuth normalizes unsafe next paths to the dashboard route', () => {
   assert.equal(window.AdminAuth.normalizeNextPath('/tabs/graficas.html'), '/tabs/graficas.html');
 });
 
-test('graficas renders live snapshot metrics, events and sessions', () => {
+test('en vivo renders live snapshot metrics, events and sessions', () => {
   const document = createDocument();
   const { context } = loadScript('assets/js/tabs/graficas.js', {
     document,
