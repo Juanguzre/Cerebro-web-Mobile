@@ -687,6 +687,12 @@ main,
   opacity: 0.6;
 }
 
+.footer-legal-links {
+  display: inline-grid;
+  gap: 0.15rem;
+  justify-items: center;
+}
+
 .mode-copy {
   margin: 0.55rem 0 0;
   color: var(--muted);
@@ -959,6 +965,12 @@ main,
 
 .legal-section h2 {
   margin: 0;
+}
+
+.legal-section h3 {
+  margin: 1rem 0 0.15rem;
+  font-size: 1rem;
+  color: var(--text);
 }
 
 .legal-section ul,
