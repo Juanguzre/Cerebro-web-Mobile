@@ -137,7 +137,18 @@ export default function SettingsRoute() {
 
       <SettingsSection title="Acerca de">
         <List.Item
-          title="Terminos y privacidad"
+          title="Terminos de uso"
+          left={(props) => (
+            <List.Icon {...props} icon="file-document-outline" />
+          )}
+          onPress={() => {
+            void openExternalLink(
+              "https://cerebro.uninorte.edu.co/terminos-de-uso",
+            );
+          }}
+        />
+        <List.Item
+          title="Politica de privacidad"
           left={(props) => (
             <List.Icon {...props} icon="file-document-outline" />
           )}

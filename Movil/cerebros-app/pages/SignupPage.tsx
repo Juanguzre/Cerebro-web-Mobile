@@ -1,27 +1,33 @@
-import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
   KeyboardAvoidingView,
   Linking,
   Platform,
   StyleSheet,
   View,
-} from 'react-native';
-import { Button, Checkbox, HelperText, Text, TextInput } from 'react-native-paper';
+} from "react-native";
+import {
+  Button,
+  Checkbox,
+  HelperText,
+  Text,
+  TextInput,
+} from "react-native-paper";
 
-import { PasswordField } from '@/components/PasswordField';
-import { useAppTheme } from '@/constants/theme';
-import { useAuth } from '@/context';
-import { useAppStyles } from '@/hooks/useAppStyles';
-import { appRoutes } from '@/routes';
+import { PasswordField } from "@/components/PasswordField";
+import { useAppTheme } from "@/constants/theme";
+import { useAuth } from "@/context";
+import { useAppStyles } from "@/hooks/useAppStyles";
+import { appRoutes } from "@/routes";
 
 function normalizeApiError(error: unknown) {
   if (error instanceof Error && error.message.trim()) {
     return error.message;
   }
 
-  return 'No pudimos crear tu cuenta. Intenta de nuevo.';
+  return "No pudimos crear tu cuenta. Intenta de nuevo.";
 }
 
 export default function SignupPage() {
@@ -29,12 +35,12 @@ export default function SignupPage() {
   const ui = useAppStyles();
   const theme = useAppTheme();
   const { signup, isAuthenticated, isVerified, user } = useAuth();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const canSubmit = acceptedTerms && !submitting;
 
@@ -43,7 +49,9 @@ export default function SignupPage() {
       router.replace({
         pathname: appRoutes.confirmEmail,
         params: {
-          email: String(user?.email || email).trim().toLowerCase(),
+          email: String(user?.email || email)
+            .trim()
+            .toLowerCase(),
         },
       });
       return;
@@ -56,23 +64,25 @@ export default function SignupPage() {
 
   async function handleSubmit() {
     if (!name.trim() || !email.trim() || !password || !confirmPassword) {
-      setMessage('Completa nombre, correo y ambas contraseñas.');
+      setMessage("Completa nombre, correo y ambas contraseñas.");
       return;
     }
 
     if (password !== confirmPassword) {
-      setMessage('Las contraseñas no coinciden.');
+      setMessage("Las contraseñas no coinciden.");
       return;
     }
 
     if (!acceptedTerms) {
-      setMessage('Debes aceptar la Politica de Privacidad y los Terminos de Uso.');
+      setMessage(
+        "Debes aceptar la Politica de Privacidad y los Terminos de Uso.",
+      );
       return;
     }
 
     try {
       setSubmitting(true);
-      setMessage('');
+      setMessage("");
       const normalizedEmail = email.trim().toLowerCase();
       await signup({
         name: name.trim(),
@@ -99,13 +109,23 @@ export default function SignupPage() {
       style={ui.screenStyle}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.screen}
       >
-        <View style={[styles.card, { backgroundColor: theme.colors.elevation.level2 }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.colors.elevation.level2 },
+          ]}
+        >
           <Text style={ui.eyebrowStyle}>Registro</Text>
           <Text style={styles.title}>Crear cuenta</Text>
-          <Text style={[styles.description, { color: theme.colors.onSurfaceVariant }]}>
+          <Text
+            style={[
+              styles.description,
+              { color: theme.colors.onSurfaceVariant },
+            ]}
+          >
             Crea tu cuenta para guardar tu progreso y acceder a tu perfil.
           </Text>
 
@@ -147,33 +167,49 @@ export default function SignupPage() {
 
           <View style={styles.termsRow}>
             <Checkbox
-              status={acceptedTerms ? 'checked' : 'unchecked'}
+              status={acceptedTerms ? "checked" : "unchecked"}
               onPress={() => {
                 setAcceptedTerms((currentValue) => !currentValue);
-                setMessage('');
+                setMessage("");
               }}
               disabled={submitting}
             />
 
             <View style={styles.termsCopy}>
-              <Text style={[styles.termsText, { color: theme.colors.onSurfaceVariant }]}>
-                Acepto la{' '}
+              <Text
+                style={[
+                  styles.termsText,
+                  { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                Acepto la{" "}
                 <Text
                   style={[styles.termsLink, { color: theme.colors.primary }]}
                   onPress={() =>
                     Linking.openURL(
-                      'https://cerebro.uninorte.edu.co/politica-de-privacidad',
+                      "https://cerebro.uninorte.edu.co/politica-de-privacidad",
                     )
                   }
                 >
-                  Politica de Privacidad y los Terminos de Uso
+                  Politica de Privacidad
+                </Text>
+                {" y los "}
+                <Text
+                  style={[styles.termsLink, { color: theme.colors.primary }]}
+                  onPress={() =>
+                    Linking.openURL(
+                      "https://cerebro.uninorte.edu.co/terminos-de-uso",
+                    )
+                  }
+                >
+                  Terminos de Uso
                 </Text>
               </Text>
             </View>
           </View>
 
           <HelperText type="error" visible={Boolean(message)}>
-            {message || ' '}
+            {message || " "}
           </HelperText>
 
           <Button
@@ -202,7 +238,7 @@ export default function SignupPage() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: "center",
     paddingHorizontal: 20,
     paddingVertical: 24,
   },
@@ -214,7 +250,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 30,
     lineHeight: 36,
-    fontWeight: '800',
+    fontWeight: "800",
   },
   description: {
     fontSize: 15,
@@ -229,11 +265,11 @@ const styles = StyleSheet.create({
     paddingTop: 6,
   },
   termsLink: {
-    fontWeight: '700',
+    fontWeight: "700",
   },
   termsRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    alignItems: "flex-start",
     marginTop: -6,
   },
   termsText: {
