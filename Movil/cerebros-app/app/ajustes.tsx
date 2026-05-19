@@ -6,7 +6,6 @@ import { List, Surface, Switch, Text } from "react-native-paper";
 import { useAppTheme, useThemeMode } from "@/constants/theme";
 import { useAppPreferences, useAuth } from "@/context";
 import { appRoutes } from "@/routes";
-import { apiClient } from "@/services";
 
 const PRIVACY_URL = "https://cerebro.uninorte.edu.co/politica-de-privacidad";
 const INSTAGRAM_URL = "http://instagram.com/cerebro.uninorte";
@@ -21,7 +20,9 @@ function SettingsSection({ title, children }: SettingsSectionProps) {
 
   return (
     <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}>
+      <Text
+        style={[styles.sectionTitle, { color: theme.colors.onSurfaceVariant }]}
+      >
         {title}
       </Text>
       <Surface
@@ -68,43 +69,6 @@ export default function SettingsRoute() {
     ]);
   }
 
-  function handleDeleteAccount() {
-    if (!accessToken) {
-      return;
-    }
-
-    Alert.alert(
-      "Borrar cuenta",
-      "Esta accion deshabilitara tu usuario. Tendras que contactar soporte si quieres recuperarlo.",
-      [
-        {
-          text: "Cancelar",
-          style: "cancel",
-        },
-        {
-          text: "Borrar cuenta",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              try {
-                await apiClient.deactivateProfile(accessToken);
-                await logout();
-                router.replace(appRoutes.home);
-              } catch (error) {
-                Alert.alert(
-                  "No se pudo borrar la cuenta",
-                  error instanceof Error && error.message.trim()
-                    ? error.message
-                    : "Intenta de nuevo en unos minutos.",
-                );
-              }
-            })();
-          },
-        },
-      ],
-    );
-  }
-
   return (
     <ScrollView
       style={[styles.screen, { backgroundColor: theme.colors.background }]}
@@ -121,10 +85,10 @@ export default function SettingsRoute() {
             />
             <List.Item
               title="Borrar cuenta"
-              description="Deshabilita tu usuario"
+              description="Elimina tu cuenta de forma permanente"
               left={(props) => <List.Icon {...props} icon="delete-outline" />}
               titleStyle={{ color: theme.colors.error }}
-              onPress={handleDeleteAccount}
+              onPress={() => router.push(appRoutes.accountDeletion)}
               disabled={!accessToken}
             />
           </>
@@ -137,7 +101,9 @@ export default function SettingsRoute() {
             />
             <List.Item
               title="Crear cuenta"
-              left={(props) => <List.Icon {...props} icon="account-plus-outline" />}
+              left={(props) => (
+                <List.Icon {...props} icon="account-plus-outline" />
+              )}
               onPress={() => router.push(appRoutes.signup)}
             />
           </>
@@ -171,8 +137,21 @@ export default function SettingsRoute() {
 
       <SettingsSection title="Acerca de">
         <List.Item
-          title="Terminos y privacidad"
-          left={(props) => <List.Icon {...props} icon="file-document-outline" />}
+          title="Terminos de uso"
+          left={(props) => (
+            <List.Icon {...props} icon="file-document-outline" />
+          )}
+          onPress={() => {
+            void openExternalLink(
+              "https://cerebro.uninorte.edu.co/terminos-de-uso",
+            );
+          }}
+        />
+        <List.Item
+          title="Politica de privacidad"
+          left={(props) => (
+            <List.Icon {...props} icon="file-document-outline" />
+          )}
           onPress={() => {
             void openExternalLink(PRIVACY_URL);
           }}
@@ -188,7 +167,9 @@ export default function SettingsRoute() {
       </SettingsSection>
 
       <View style={styles.footer}>
-        <Text style={[styles.footerText, { color: theme.colors.onSurfaceVariant }]}>
+        <Text
+          style={[styles.footerText, { color: theme.colors.onSurfaceVariant }]}
+        >
           Cerebro
         </Text>
       </View>

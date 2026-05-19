@@ -1,4 +1,5 @@
 export const appRoutes = {
+  accountDeletion: "/account-deletion" as const,
   settings: "/ajustes" as const,
   confirmEmail: "/confirm-email" as const,
   home: "/" as const,
@@ -24,6 +25,10 @@ export const rootStackScreens = [
   {
     name: "(tabs)" as const,
     options: { headerShown: false },
+  },
+  {
+    name: "account-deletion" as const,
+    options: { title: "Borrar cuenta" },
   },
   {
     name: "ajustes" as const,
