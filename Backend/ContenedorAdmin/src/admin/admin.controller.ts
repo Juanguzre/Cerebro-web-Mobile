@@ -83,6 +83,16 @@ export class AdminController {
     }
   }
 
+  @Get('datos')
+  @ApiOperation({ summary: 'Snapshot liviano para la pestaña de datos del dashboard admin' })
+  async getDatos(@Req() req: RobleRequest) {
+    try {
+      return await this.adminService.getDatosSnapshot(req.accessToken);
+    } catch (error) {
+      throw this.observabilityUnavailable(error);
+    }
+  }
+
   @Get('users/total')
   @ApiOperation({ summary: 'Total de usuarios' })
   async getUsersTotal(@Req() req: RobleRequest) {

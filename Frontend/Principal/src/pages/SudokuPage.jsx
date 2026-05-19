@@ -104,11 +104,15 @@ function SudokuPageContent() {
 
     async function loadOfficialTournament() {
       if (isLoading) return
+      if (!accessToken) {
+        if (mounted) {
+          setAvailableOfficialTournament(null)
+        }
+        return
+      }
 
       try {
-        const payload = accessToken
-          ? await apiClient.getTournaments(accessToken)
-          : await apiClient.getPublicTournaments()
+        const payload = await apiClient.getTournaments(accessToken)
         const nextAvailableOfficialTournament = pickAvailableOfficialTournament(payload, user)
 
         if (mounted) {

@@ -1,8 +1,9 @@
 const endpoints = {
-  snapshot: "/api/admin/snapshot",
+  snapshot: "/api/admin/datos",
   torneos: "/api/admin/torneos",
 };
 const REFRESH_MS = 10000;
+const RECENT_REFRESH_WINDOW_MS = 8000;
 const TORNEOS_PAGE_SIZE = 8;
 const TORNEOS_ESTADOS = [
   "BORRADOR",
@@ -21,7 +22,12 @@ const SUDOKU_DIFFICULTIES = [
   "Experto",
   "Profesional",
 ];
-let loading = false;
+let snapshotLoading = false;
+let torneosLoading = false;
+let snapshotRequestId = 0;
+let torneosRequestId = 0;
+let lastSnapshotLoadedAt = 0;
+let lastTorneosLoadedAt = 0;
 const torneosAccessCodeCache = new Map();
 const torneosState = {
   all: [],
@@ -84,6 +90,23 @@ function warmAccessCodeCache(rows) {
 
 async function getJson(url) {
   return window.AdminAuth.fetchJson(url);
+}
+
+function setSnapshotLoadingState(isLoading) {
+  if (!isLoading) return;
+  setText("kpiUsers", "...");
+  setText("kpiParticipations", "...");
+  setText("kpiSudokuCount", "...");
+  setText("kpiPvpCount", "...");
+}
+
+function setTorneosLoadingState() {
+  setText("kpiTorneosCount", "...");
+  setTorneosStatus("Cargando torneos...");
+  const body = document.getElementById("torneosBody");
+  if (body && !torneosState.all.length) {
+    body.innerHTML = '<tr><td colspan="5">Cargando torneos...</td></tr>';
+  }
 }
 
 function renderAverageTimeByDifficultyTable(data) {
@@ -413,32 +436,74 @@ function setTorneosData(rows) {
 }
 
 async function loadDatos() {
-  if (loading) return;
-  loading = true;
+  await Promise.all([loadSnapshotData(), loadTorneosData()]);
+}
+
+async function loadSnapshotData(force = false) {
+  const now = Date.now();
+  if (!force && snapshotLoading) return;
+  if (!force && lastSnapshotLoadedAt && now - lastSnapshotLoadedAt < RECENT_REFRESH_WINDOW_MS) {
+    return;
+  }
+
+  const requestId = ++snapshotRequestId;
+  snapshotLoading = true;
+  setSnapshotLoadingState(true);
   try {
-    const snapshot = await getJson(`${endpoints.snapshot}?includeTorneos=true`);
+    const snapshot = await getJson(endpoints.snapshot);
+    if (requestId !== snapshotRequestId) return;
+
     const overview = snapshot.overview || {};
     const usersTotal = snapshot.usersTotal || {};
     const avgTimeByDifficulty = snapshot.avgTimeByDifficulty || {};
-    const torneos = snapshot.torneos || {};
     setText("kpiUsers", usersTotal.totalUsers ?? overview.totalUsers ?? "-");
     setText("kpiParticipations", overview.totalGameParticipations ?? "-");
     setText("kpiSudokuCount", overview.sudokuMatchesPlayed ?? 0);
-    setText("kpiTorneosCount", torneos.count ?? 0);
     setText("kpiPvpCount", overview.pvpMatchesPlayed ?? 0);
     renderAverageTimeByDifficultyTable(avgTimeByDifficulty.data || []);
-    setTorneosData(torneos.data || []);
-
-    setTorneosStatus(`Torneos cargados: ${torneos.count ?? 0}`);
+    lastSnapshotLoadedAt = Date.now();
   } catch (error) {
+    if (requestId !== snapshotRequestId) return;
+    setText("kpiUsers", "Error");
+    setText("kpiParticipations", "Error");
     setText("kpiSudokuCount", "Error");
-    setText("kpiTorneosCount", "Error");
     setText("kpiPvpCount", "Error");
-    setTorneosStatus(`No disponible: ${error.message}`);
     renderAverageTimeByDifficultyTable([]);
+  } finally {
+    if (requestId === snapshotRequestId) {
+      snapshotLoading = false;
+    }
+  }
+}
+
+async function loadTorneosData(force = false) {
+  const now = Date.now();
+  if (!force && torneosLoading) return;
+  if (!force && lastTorneosLoadedAt && now - lastTorneosLoadedAt < RECENT_REFRESH_WINDOW_MS) {
+    return;
+  }
+
+  const requestId = ++torneosRequestId;
+  torneosLoading = true;
+  setTorneosLoadingState();
+  try {
+    const payload = await getJson(endpoints.torneos);
+    if (requestId !== torneosRequestId) return;
+
+    const rows = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
+    setTorneosData(rows);
+    setText("kpiTorneosCount", rows.length);
+    setTorneosStatus(`Torneos cargados: ${rows.length}`);
+    lastTorneosLoadedAt = Date.now();
+  } catch (error) {
+    if (requestId !== torneosRequestId) return;
+    setText("kpiTorneosCount", "Error");
+    setTorneosStatus(`No disponible: ${error.message}`);
     setTorneosData([]);
   } finally {
-    loading = false;
+    if (requestId === torneosRequestId) {
+      torneosLoading = false;
+    }
   }
 }
 
@@ -656,10 +721,13 @@ window.addEventListener("load", () => {
   if (!session) return;
   window.AdminAuth.bindLogoutButtons();
   bindTorneosEvents();
+  setSnapshotLoadingState(true);
+  setTorneosLoadingState();
   loadDatos();
   window.setInterval(() => {
     if (!document.hidden && window.AdminAuth.requireSession({ redirectOnFail: false })) {
-      loadDatos();
+      loadSnapshotData(true);
+      loadTorneosData(true);
     }
   }, REFRESH_MS);
 });

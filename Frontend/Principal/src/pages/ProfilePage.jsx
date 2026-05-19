@@ -3,6 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { apiClient } from '../services/apiClient.js'
 import { ACHIEVEMENT_ID_KEY_MAP } from '../lib/achievementIds.js'
+import {
+  getGuestPersonalTracking,
+  GUEST_PERSONAL_TRACKING_UPDATED_EVENT,
+} from '../lib/guestPersonalTracking.js'
 import { difficultyLevels } from '../lib/sudoku.js'
 import {
   formatTournamentState,
@@ -137,18 +141,52 @@ function ProfilePage() {
   const [historyLoading, setHistoryLoading] = useState(false)
   const [activeMode, setActiveMode] = useState('sudoku')
 
+  const loadGuestProfileData = () => {
+    const guestTracking = getGuestPersonalTracking()
+    const guestSudoku = guestTracking.sudoku
+    const guestStats = guestSudoku.stats
+    const guestElo = Number(guestStats.elo ?? 0)
+    const guestPartidas = Number(guestStats.partidasJugadas ?? 0)
+    const guestLiga =
+      guestElo >= 2501
+        ? 'Maestro'
+        : guestElo >= 2001
+          ? 'Diamante'
+          : guestElo >= 1501
+            ? 'Platino'
+            : guestElo >= 1001
+              ? 'Oro'
+              : guestElo >= 501
+                ? 'Plata'
+                : guestElo >= 0
+                  ? 'Bronce'
+                  : '-'
+
+    setProfileData({
+      name: DEFAULT_PROFILE_NAME,
+      nivel: Number(guestSudoku.level ?? 1),
+      experiencia: Number(guestSudoku.experience ?? 0),
+      rachaActual: Number(guestSudoku.streakCurrent ?? 0),
+    })
+    setProfileModeStats({
+      ...DEFAULT_PROFILE_MODE_STATS,
+      sudoku: [
+        `Partidas jugadas: ${guestPartidas}`,
+        `Elo: ${guestElo}`,
+        `Liga: ${guestLiga}`,
+        ...buildBestSudokuTimeStats(guestSudoku.bestTimes),
+      ],
+    })
+    setUnlockedBadges(new Set(guestSudoku.achievements || []))
+    setSelectedFrame(getFrameByElo(guestElo))
+    setTournamentHistory([])
+    setHistoryLoading(false)
+    setActiveMode('sudoku')
+  }
+
   useEffect(() => {
     if (!isAuthenticated || !user) {
-      setProfileData({
-        name: DEFAULT_PROFILE_NAME,
-        nivel: 47,
-        experiencia: 680,
-        rachaActual: 0,
-      })
-      setProfileModeStats({ ...DEFAULT_PROFILE_MODE_STATS })
-      setTournamentHistory([])
-      setHistoryLoading(false)
-      setActiveMode('sudoku')
+      loadGuestProfileData()
       return
     }
 
@@ -162,6 +200,24 @@ function ProfilePage() {
       rachaActual: prev.rachaActual || Number(user.rachaActual ?? 0),
     }))
   }, [isAuthenticated, user])
+
+  useEffect(() => {
+    if (isAuthenticated) return undefined
+
+    function handleGuestTrackingUpdate() {
+      loadGuestProfileData()
+    }
+
+    window.addEventListener(
+      GUEST_PERSONAL_TRACKING_UPDATED_EVENT,
+      handleGuestTrackingUpdate,
+    )
+    return () =>
+      window.removeEventListener(
+        GUEST_PERSONAL_TRACKING_UPDATED_EVENT,
+        handleGuestTrackingUpdate,
+      )
+  }, [isAuthenticated])
 
   useEffect(() => {
     if (!isAuthenticated || !accessToken) {

@@ -1,5 +1,12 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { apiClient, authStorage } from '../services/apiClient.js'
+import {
+  buildGuestProgressImportPayload,
+  clearGuestPersonalTracking,
+  clearPendingGuestProgressImport,
+  getPendingGuestProgressImport,
+  markGuestProgressPendingImport,
+} from '../lib/guestPersonalTracking.js'
 
 const AuthContext = createContext(null)
 
@@ -114,6 +121,33 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
 
+  async function importPendingGuestProgressIfNeeded(nextSession) {
+    const accessToken = nextSession?.accessToken || nextSession?.c1AccessToken
+    const sessionEmail = String(nextSession?.user?.email || '').trim().toLowerCase()
+    const pendingImport = getPendingGuestProgressImport()
+    if (!accessToken || !sessionEmail || !pendingImport?.email) return
+    if (pendingImport.email !== sessionEmail) return
+
+    const payload = buildGuestProgressImportPayload()
+    if (!payload) {
+      clearPendingGuestProgressImport()
+      return
+    }
+
+    try {
+      await apiClient.importGuestProgress(accessToken, payload)
+      clearGuestPersonalTracking()
+      clearPendingGuestProgressImport()
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new window.Event('sudokuStatsUpdated'))
+      }
+    } catch (error) {
+      if (error?.status === 400 || error?.status === 409) {
+        clearPendingGuestProgressImport()
+      }
+    }
+  }
+
   useEffect(() => {
     let mounted = true
 
@@ -130,6 +164,7 @@ export function AuthProvider({ children }) {
         if (!mounted) return
         authStorage.setSession(hydrated)
         setSession(hydrated)
+        void importPendingGuestProgressIfNeeded(hydrated)
       } catch (verifyError) {
         const refreshToken =
           stored?.c1RefreshToken ||
@@ -151,6 +186,7 @@ export function AuthProvider({ children }) {
             if (!mounted) return
             authStorage.setSession(hydrated)
             setSession(hydrated)
+            void importPendingGuestProgressIfNeeded(hydrated)
           } catch {
             authStorage.clearSession()
             if (mounted) setSession(null)
@@ -196,6 +232,7 @@ export function AuthProvider({ children }) {
 
     authStorage.setSession(hydrated)
     setSession(hydrated)
+    void importPendingGuestProgressIfNeeded(hydrated)
 
     // Valida y resetea la racha si fue hace > 28 horas desde última partida
     void validateAndResetStreakOnLogin(hydrated.accessToken)
@@ -205,6 +242,7 @@ export function AuthProvider({ children }) {
 
   async function signup(payload) {
     const c1Data = await apiClient.signup(payload)
+    markGuestProgressPendingImport(payload?.email)
 
     if (!c1Data?.accessToken) {
       return { response: c1Data, session: null }
@@ -222,6 +260,7 @@ export function AuthProvider({ children }) {
 
     authStorage.setSession(hydrated)
     setSession(hydrated)
+    await importPendingGuestProgressIfNeeded(hydrated)
     return { response: c1Data, session: hydrated }
   }
 

@@ -4,11 +4,20 @@ import { ProfilesService } from './profiles.service';
 import { RobleModule } from 'src/roble/roble.module';
 import { TitlesModule } from '../tittles/tittles.module';
 import { PersonalTrackingBootstrapModule } from '../bootstrap/personal-tracking-bootstrap.module';
+import { GameStatsModule } from '../game-stats/game-stats.module';
+import { AchievementsModule } from '../achievements/achievements.module';
+import { GuestProgressImportService } from './guest-progress-import.service';
 
 @Module({
-  imports: [RobleModule, TitlesModule, PersonalTrackingBootstrapModule],
+  imports: [
+    RobleModule,
+    TitlesModule,
+    PersonalTrackingBootstrapModule,
+    GameStatsModule,
+    AchievementsModule,
+  ],
   controllers: [ProfilesController],
-  providers: [ProfilesService],
+  providers: [ProfilesService, GuestProgressImportService],
   exports: [ProfilesService],
 })
 export class ProfilesModule {}

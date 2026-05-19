@@ -169,7 +169,11 @@ function SignUpPage() {
                 <span>
                   Acepto la{' '}
                   <Link to="/politica-de-privacidad" target="_blank" rel="noreferrer">
-                    Politica de Privacidad y los Terminos de Uso
+                    Politica de Privacidad
+                  </Link>{' '}
+                  y los{' '}
+                  <Link to="/terminos-de-uso" target="_blank" rel="noreferrer">
+                    Terminos de Uso
                   </Link>
                   .
                 </span>

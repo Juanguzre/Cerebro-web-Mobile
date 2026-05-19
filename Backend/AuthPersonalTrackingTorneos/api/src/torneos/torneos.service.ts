@@ -1595,26 +1595,9 @@ export class TorneosService {
     }
   }
 
-  private async listPvpBracketMatchesPublic(
-    torneoId: string,
-  ): Promise<PvpBracketMatchRecord[]> {
-    try {
-      const rows = await this.roble.readWithPublicToken<PvpBracketMatchRecord>(
-        this.TABLE_PVP_BRACKET,
-        { torneoId },
-      );
-      return this.sortPvpBracketMatches(rows);
-    } catch (error) {
-      if (this.isMissingPvpBracketTableError(error)) {
-        return [];
-      }
-      throw error;
-    }
-  }
-
   private async attachPvpBracketNames(
     rows: PvpBracketMatchRecord[],
-    options: { accessToken?: string; usePublicToken?: boolean } = {},
+    options: { accessToken?: string } = {},
   ): Promise<PvpBracketMatchRecord[]> {
     if (!rows.length) return rows;
 
@@ -2964,7 +2947,7 @@ export class TorneosService {
 
   private async resolveUserNamesById(
     userIds: Set<string>,
-    options: { accessToken?: string; usePublicToken?: boolean } = {},
+    options: { accessToken?: string } = {},
   ): Promise<Map<string, string>> {
     const map = new Map<string, string>();
     const normalizedIds = Array.from(userIds).filter(Boolean);
@@ -2972,25 +2955,17 @@ export class TorneosService {
       return map;
     }
 
-    const canReadProfiles =
-      options.usePublicToken || Boolean(options.accessToken);
+    const canReadProfiles = Boolean(options.accessToken);
 
     if (canReadProfiles) {
       await Promise.all(
         normalizedIds.map(async (userId) => {
           try {
-            const profiles = options.usePublicToken
-              ? await this.roble.readWithPublicToken<PerfilBasicoRecord>(
-                  'Perfil',
-                  {
-                    usuarioId: userId,
-                  },
-                )
-              : await this.roble.read<PerfilBasicoRecord>(
-                  options.accessToken ?? '',
-                  'Perfil',
-                  { usuarioId: userId },
-                );
+            const profiles = await this.roble.read<PerfilBasicoRecord>(
+              options.accessToken ?? '',
+              'Perfil',
+              { usuarioId: userId },
+            );
 
             const profileName = this.normalizeDisplayName(
               profiles[0]?.nombre,
@@ -3238,20 +3213,9 @@ export class TorneosService {
     );
   }
 
-  private async obtenerTorneoPublicoPorId(
-    torneoId: string,
-  ): Promise<TorneoRecord | null> {
-    const rows = await this.roble.readWithPublicToken<TorneoRecord>(
-      this.TABLE_TORNEOS,
-      { _id: torneoId },
-    );
-
-    return rows[0] ?? null;
-  }
-
   private async attachCreatorNames(
     torneos: TorneoRecord[],
-    options: { accessToken?: string; usePublicToken?: boolean } = {},
+    options: { accessToken?: string } = {},
   ): Promise<TorneoRecord[]> {
     if (!torneos.length) {
       return torneos;
@@ -3294,7 +3258,7 @@ export class TorneosService {
     T extends { usuarioId: string; usuarioNombre?: string | null },
   >(
     rows: T[],
-    options: { accessToken?: string; usePublicToken?: boolean } = {},
+    options: { accessToken?: string } = {},
   ): Promise<T[]> {
     if (!rows.length) {
       return rows;
@@ -4496,19 +4460,6 @@ export class TorneosService {
     return this.attachCreatorNames(visibles, { accessToken });
   }
 
-  async listarTorneosPublicos(): Promise<TorneoRecord[]> {
-    const torneos = await this.roble.readWithPublicToken<TorneoRecord>(
-      this.TABLE_TORNEOS,
-    );
-
-    const visibles = torneos
-      .map((torneo) => this.withComputedEstado(torneo))
-      .filter((torneo) => this.canSeeTournamentInList(torneo))
-      .map((torneo) => this.sanitizeTournamentForPublic(torneo));
-
-    return this.attachCreatorNames(visibles, { usePublicToken: true });
-  }
-
   // Aqui crearíamos un nuevo torneo, insertando un nuevo registro en la tabla "Torneos" de ROBLE
   async crearTorneo(
     accessToken: string,
@@ -4570,26 +4521,6 @@ export class TorneosService {
       { _id: torneoId },
     );
     return rows[0] ?? null;
-  }
-
-  async obtenerTorneoDetallePublico(torneoId: string): Promise<TorneoRecord> {
-    const torneo = await this.obtenerTorneoPublicoPorId(torneoId);
-
-    if (!torneo) {
-      throw new NotFoundException('Torneo no existe');
-    }
-
-    const visible = this.withComputedEstado(torneo);
-    if (!this.canSeeTournamentInList(visible)) {
-      throw new NotFoundException('Torneo no disponible');
-    }
-
-    const [enriched] = await this.attachCreatorNames(
-      [this.sanitizeTournamentForPublic(visible)],
-      { usePublicToken: true },
-    );
-
-    return enriched;
   }
 
   // Aqui actualizamos la información de un torneo específico
@@ -4869,26 +4800,6 @@ export class TorneosService {
       sesionesHuerfanas,
       resultadosHuerfanos,
     };
-  }
-
-  async listarParticipantesPublico(
-    torneoId: string,
-  ): Promise<ParticipanteRecord[]> {
-    const torneo = await this.obtenerTorneoPublicoPorId(torneoId);
-    if (!torneo) {
-      throw new NotFoundException('Torneo no existe');
-    }
-
-    const visible = this.withComputedEstado(torneo);
-    if (!this.canSeeTournamentInList(visible)) {
-      throw new NotFoundException('Torneo no disponible');
-    }
-
-    const participantes = await this.roble.readWithPublicToken<ParticipanteRecord>(
-      this.TABLE_PARTICIPANTES,
-      { torneoId },
-    );
-    return this.attachUserNames(participantes, { usePublicToken: true });
   }
 
   async iniciarSesionTorneo(
@@ -5757,42 +5668,6 @@ export class TorneosService {
     );
   }
 
-  async obtenerRankingPublico(torneoId: string): Promise<ResultadoRecord[]> {
-    const torneo = await this.obtenerTorneoPublicoPorId(torneoId);
-    if (!torneo) {
-      throw new NotFoundException('Torneo no existe');
-    }
-
-    const visible = this.withComputedEstado(torneo);
-    if (!this.canSeeTournamentInList(visible)) {
-      throw new NotFoundException('Torneo no disponible');
-    }
-
-    if (this.isPvpTournament(visible)) {
-      if (this.toEstadoTorneo(visible.estado) !== EstadoTorneo.FINALIZADO) {
-        return [];
-      }
-
-      const bracket = await this.obtenerBracketPvpPublico(torneoId);
-      const rankingPvp = this.buildPvpFinalRankingRows(visible, bracket);
-      return this.attachUserNames(rankingPvp, {
-        usePublicToken: true,
-      });
-    }
-
-    const resultados = await this.roble.readWithPublicToken<ResultadoRecord>(
-      this.TABLE_RESULTADOS,
-      { torneoId },
-    );
-
-    return this.attachUserNames(
-      this.sortRankingRows(resultados, this.getRankingSortMode(visible)),
-      {
-        usePublicToken: true,
-      },
-    );
-  }
-
   async obtenerBracketPvp(
     accessToken: string,
     torneoId: string,
@@ -6098,38 +5973,6 @@ export class TorneosService {
       updated: true,
       tournamentFinished,
     };
-  }
-
-  async obtenerBracketPvpPublico(torneoId: string): Promise<PvpBracketView> {
-    const torneo = await this.obtenerTorneoPublicoPorId(torneoId);
-    if (!torneo) {
-      throw new NotFoundException('Torneo no existe');
-    }
-
-    const visible = this.withComputedEstado(torneo);
-    if (!this.canSeeTournamentInList(visible)) {
-      throw new NotFoundException('Torneo no disponible');
-    }
-
-    if (!this.isPvpTournament(visible)) {
-      throw new BadRequestException('Este torneo no usa bracket PvP.');
-    }
-
-    const rows = visible._id
-      ? await this.listPvpBracketMatchesPublic(visible._id)
-      : [];
-    if (!rows.length) {
-      const storedSnapshot = this.readStoredPvpBracketSnapshot(visible);
-      if (storedSnapshot) {
-        return storedSnapshot;
-      }
-      return this.buildEmptyPvpBracketView(visible);
-    }
-
-    const enriched = await this.attachPvpBracketNames(rows, {
-      usePublicToken: true,
-    });
-    return this.buildPvpBracketView(visible, enriched);
   }
 
   async listarHistorialParticipacion(

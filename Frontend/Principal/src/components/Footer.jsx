@@ -11,11 +11,17 @@ function Footer() {
           <img className="footer-logo footer-logo-dark" src={logoCerebroDark} alt="" />
           <span>Cerebro</span>
         </span>
-        <span className="footer-sep">·</span>
+        <span className="footer-sep">&middot;</span>
         <span>Universidad del Norte</span>
-        <span className="footer-sep">·</span>
-        <Link to="/politica-de-privacidad">Politica de privacidad y terminos de uso</Link>
-        <span className="footer-sep">·</span>
+        <span className="footer-sep">&middot;</span>
+        <span>
+          <Link to="/terminos-de-uso">Terminos de uso</Link>
+        </span>
+        <span className="footer-sep">&middot;</span>
+        <span>
+                  <Link to="/politica-de-privacidad">Politica de privacidad</Link>
+        </span>
+        <span className="footer-sep">&middot;</span>
         <a href="https://github.com/openlabun/Cerebro" target="_blank" rel="noreferrer">
           GitHub
         </a>

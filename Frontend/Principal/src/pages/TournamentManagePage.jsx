@@ -95,7 +95,7 @@ function TournamentManagePage() {
       return
     }
 
-    if (!accessToken && inviteCodeFromQuery) {
+    if (!isAuthenticated || !accessToken) {
       setTournament(null)
       setParticipants([])
       setRanking([])
@@ -112,23 +112,15 @@ function TournamentManagePage() {
     setBracket(null)
 
     try {
-      const tournamentPayload = accessToken
-        ? await apiClient.getTournament(tournamentId, accessToken)
-        : await apiClient.getPublicTournament(tournamentId)
+      const tournamentPayload = await apiClient.getTournament(tournamentId, accessToken)
       const tournamentData = tournamentPayload || null
       const currentType = String(tournamentData?.tipo || '').trim().toUpperCase()
 
       const [participantsPayload, rankingPayload, bracketPayload] = await Promise.all([
-        accessToken
-          ? apiClient.getTournamentParticipants(tournamentId, accessToken).catch(() => [])
-          : apiClient.getPublicTournamentParticipants(tournamentId).catch(() => []),
-        accessToken
-          ? apiClient.getTournamentRanking(tournamentId, accessToken).catch(() => [])
-          : apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
+        apiClient.getTournamentParticipants(tournamentId, accessToken).catch(() => []),
+        apiClient.getTournamentRanking(tournamentId, accessToken).catch(() => []),
         currentType === 'PVP'
-          ? accessToken
-            ? apiClient.getTournamentBracket(tournamentId, accessToken).catch(() => null)
-            : apiClient.getPublicTournamentBracket(tournamentId).catch(() => null)
+          ? apiClient.getTournamentBracket(tournamentId, accessToken).catch(() => null)
           : Promise.resolve(null),
       ])
 
@@ -182,8 +174,6 @@ function TournamentManagePage() {
     tournament?.esPublico === false
       ? buildTournamentInviteLink(tournament?._id, tournament?.codigoAcceso)
       : ''
-  const inviteJoinAvailable = isAuthenticated && !tournament && Boolean(inviteCodeFromQuery)
-
   function getParticipantLabel(row) {
     const displayName = String(row?.usuarioNombre || '').trim()
     const userId = String(row?.usuarioId || '').trim()
@@ -319,14 +309,15 @@ function TournamentManagePage() {
     )
   }
 
-  if (!isAuthenticated && inviteCodeFromQuery) {
+  if (!isAuthenticated) {
     return (
       <main className="tournaments-page">
         <section className="board-card tournament-empty">
-          <h2>Esta invitación privada requiere sesión</h2>
+          <h2>Debes iniciar sesión para abrir este torneo</h2>
           <p>
-            Te compartieron un enlace con código precargado. Inicia sesión y volveremos a este
-            torneo para que puedas unirte sin perder la invitación.
+            {inviteCodeFromQuery
+              ? 'Te compartieron un enlace con código precargado. Inicia sesión y volveremos a este torneo para que puedas unirte sin perder la invitación.'
+              : 'Los detalles del torneo, participantes y ranking ahora requieren autenticación.'}
           </p>
           <button
             className="btn primary"
@@ -341,39 +332,6 @@ function TournamentManagePage() {
   }
 
   if (pageError && !tournament) {
-    if (inviteJoinAvailable) {
-      return (
-        <main className="tournaments-page">
-          <section className="board-card tournament-empty">
-            <h2>Invitacion privada detectada</h2>
-            <p>
-              No podemos mostrar el detalle todavía, pero si tienes acceso puedes unirte con el
-              código precargado y luego abrir el torneo normalmente.
-            </p>
-            <div className="tournament-join-box tournament-join-box--narrow">
-              <label className="auth-field">
-                <span>Codigo de acceso</span>
-                <input
-                  type="text"
-                  value={joinCode}
-                  onChange={(event) => setJoinCode(event.target.value)}
-                  placeholder="Ingresa el código"
-                  disabled={actionBusy}
-                />
-              </label>
-              <button className="btn primary" type="button" disabled={actionBusy} onClick={handleJoinTournament}>
-                {actionBusy ? 'Uniéndote...' : 'Unirme con este código'}
-              </button>
-              <Link className="btn ghost" to="/torneos">
-                Volver al panel
-              </Link>
-            </div>
-            {pageError ? <p className="status error">{pageError}</p> : null}
-          </section>
-        </main>
-      )
-    }
-
     return (
       <main className="tournaments-page">
         <section className="board-card tournament-empty">
