@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
@@ -64,7 +64,7 @@ describe('TournamentsPage', () => {
     expect(mockApiClient.getTournaments).not.toHaveBeenCalled()
   })
 
-  it('renders official tournaments in their own priority section', async () => {
+  it('renders available official tournaments in their own priority section', async () => {
     mockAuth.accessToken = 'token-123'
     mockAuth.isAuthenticated = true
     mockAuth.user = {
@@ -111,12 +111,164 @@ describe('TournamentsPage', () => {
     renderPage()
 
     await waitFor(() => {
-      expect(screen.getByText('Torneos oficiales')).toBeInTheDocument()
+      expect(screen.getByText('Torneos oficiales disponibles')).toBeInTheDocument()
     })
 
     expect(screen.getAllByText('Oficial').length).toBeGreaterThan(0)
     expect(screen.getByText('Serie oficial semanal')).toBeInTheDocument()
     expect(screen.getByText('Serie abierta')).toBeInTheDocument()
+  })
+
+  it('moves joined official tournaments to the joined section', async () => {
+    mockAuth.accessToken = 'token-123'
+    mockAuth.isAuthenticated = true
+    mockAuth.user = {
+      sub: 'user-9',
+      name: 'Nina',
+    }
+    mockApiClient.getTournaments.mockResolvedValue([
+      {
+        _id: 'oficial-disponible',
+        nombre: 'Oficial disponible',
+        descripcion: 'Todavia sin inscripcion',
+        tipo: 'SERIE',
+        estado: 'PROGRAMADO',
+        esPublico: true,
+        fechaInicio: '2026-03-30T14:00:00.000Z',
+        fechaFin: '2026-03-31T14:00:00.000Z',
+        creadorId: 'admin-1',
+        configuracion: {
+          serieVersion: 2,
+          numeroTableros: 6,
+          esOficial: true,
+        },
+      },
+      {
+        _id: 'oficial-inscrito',
+        nombre: 'Oficial inscrito',
+        descripcion: 'Ya estoy dentro',
+        tipo: 'SERIE',
+        estado: 'ACTIVO',
+        esPublico: true,
+        inscrito: true,
+        fechaInicio: '2026-03-29T14:00:00.000Z',
+        fechaFin: '2026-03-30T14:00:00.000Z',
+        creadorId: 'admin-1',
+        configuracion: {
+          serieVersion: 2,
+          numeroTableros: 6,
+          esOficial: true,
+        },
+      },
+    ])
+
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByText('Torneos oficiales disponibles')).toBeInTheDocument()
+    })
+
+    const officialSection = screen
+      .getByRole('heading', { name: 'Torneos oficiales disponibles' })
+      .closest('section')
+    const joinedSection = screen
+      .getByRole('heading', { name: 'Torneos donde estás inscrito' })
+      .closest('section')
+
+    expect(within(officialSection).getByText('Oficial disponible')).toBeInTheDocument()
+    expect(within(officialSection).queryByText('Oficial inscrito')).not.toBeInTheDocument()
+    expect(within(joinedSection).getByText('Oficial inscrito')).toBeInTheDocument()
+  })
+
+  it('hides finalized tournaments from the main tournament sections', async () => {
+    mockAuth.accessToken = 'token-123'
+    mockAuth.isAuthenticated = true
+    mockAuth.user = {
+      sub: 'user-9',
+      name: 'Nina',
+    }
+    mockApiClient.getTournaments.mockResolvedValue([
+      {
+        _id: 'joined-active',
+        nombre: 'Inscrito vigente',
+        descripcion: 'Sigue disponible',
+        tipo: 'SERIE',
+        estado: 'ACTIVO',
+        esPublico: true,
+        inscrito: true,
+        fechaInicio: '2026-03-29T14:00:00.000Z',
+        fechaFin: '2026-03-30T14:00:00.000Z',
+        creadorId: 'admin-1',
+        configuracion: { serieVersion: 2, numeroTableros: 6 },
+      },
+      {
+        _id: 'joined-finished',
+        nombre: 'Inscrito finalizado',
+        descripcion: 'Debe ir al historial',
+        tipo: 'SERIE',
+        estado: 'FINALIZADO',
+        esPublico: true,
+        inscrito: true,
+        fechaInicio: '2026-03-20T14:00:00.000Z',
+        fechaFin: '2026-03-21T14:00:00.000Z',
+        creadorId: 'admin-1',
+        configuracion: { serieVersion: 2, numeroTableros: 6 },
+      },
+      {
+        _id: 'other-active',
+        nombre: 'Explorar vigente',
+        descripcion: 'Aun disponible',
+        tipo: 'SERIE',
+        estado: 'PROGRAMADO',
+        esPublico: true,
+        fechaInicio: '2026-04-01T14:00:00.000Z',
+        fechaFin: '2026-04-02T14:00:00.000Z',
+        creadorId: 'admin-1',
+        configuracion: { serieVersion: 2, numeroTableros: 6 },
+      },
+      {
+        _id: 'other-finished',
+        nombre: 'Explorar finalizado',
+        descripcion: 'No debe aparecer en explorar',
+        tipo: 'SERIE',
+        estado: 'FINALIZADO',
+        esPublico: true,
+        fechaInicio: '2026-03-18T14:00:00.000Z',
+        fechaFin: '2026-03-19T14:00:00.000Z',
+        creadorId: 'admin-1',
+        configuracion: { serieVersion: 2, numeroTableros: 6 },
+      },
+      {
+        _id: 'own-draft',
+        nombre: 'Borrador propio',
+        descripcion: 'Aun gestionable',
+        tipo: 'SERIE',
+        estado: 'BORRADOR',
+        esPublico: false,
+        fechaInicio: '2026-04-05T14:00:00.000Z',
+        fechaFin: '2026-04-06T14:00:00.000Z',
+        creadorId: 'user-9',
+        configuracion: { serieVersion: 2, numeroTableros: 6 },
+      },
+    ])
+
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByText('Inscrito vigente')).toBeInTheDocument()
+    })
+
+    const joinedSection = screen
+      .getByRole('heading', { name: 'Torneos donde estás inscrito' })
+      .closest('section')
+    const ownSection = screen.getByRole('heading', { name: 'Torneos propios' }).closest('section')
+    const othersSection = screen.getByRole('heading', { name: 'Demás torneos' }).closest('section')
+
+    expect(within(joinedSection).getByText('Inscrito vigente')).toBeInTheDocument()
+    expect(within(joinedSection).queryByText('Inscrito finalizado')).not.toBeInTheDocument()
+    expect(within(othersSection).getByText('Explorar vigente')).toBeInTheDocument()
+    expect(within(othersSection).queryByText('Explorar finalizado')).not.toBeInTheDocument()
+    expect(within(ownSection).getByText('Borrador propio')).toBeInTheDocument()
   })
 
   it('lets authenticated users open a private tournament by access code', async () => {
