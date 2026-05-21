@@ -49,6 +49,21 @@ interface MatchRecord {
   fechaFin: string | null;
 }
 
+interface SudokuSeedRecord {
+  id?: string;
+  _id?: string;
+  seed?: string | number;
+  dificultad?: string;
+  huecos?: string | number;
+}
+
+interface SudokuSeedApiResponse {
+  seed?: string | number;
+  seedId?: string;
+  huecos?: number;
+  dificultad?: string;
+}
+
 interface MovimientoRecord {
   _id?: string;
   matchId: string | number;
@@ -297,6 +312,58 @@ export class MatchService {
 
     this.generatedBoardCache.set(cacheKey, generated);
     return generated;
+  }
+
+  private normalizeSudokuSeedValue(seed: unknown): number | null {
+    if (seed === undefined || seed === null) return null;
+    const parsed = Number(seed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  private async getRandomSudokuSeedFromDb(
+    token: string,
+    difficultyKey: string,
+  ): Promise<number> {
+    const difficultyLabel = this.sudokuService.getDifficultyLabel(difficultyKey);
+    this.ensureContenedor1Enabled();
+
+    try {
+      const response = await firstValueFrom(
+        this.http.get<SudokuSeedApiResponse>(
+          `${this.contenedor1Url}/game-sessions/sudoku-seed`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            params: { dificultad: difficultyLabel },
+            timeout: this.contenedor1RequestTimeoutMs,
+          },
+        ),
+      );
+
+      const seed = this.normalizeSudokuSeedValue(response.data?.seed);
+      if (seed === null) {
+        throw new BadRequestException(
+          `La seed seleccionada para "${difficultyLabel}" es invalida`,
+        );
+      }
+
+      return seed;
+    } catch (err: any) {
+      if (err instanceof BadRequestException) throw err;
+
+      const status = err?.response?.status;
+      const message =
+        err?.response?.data?.message ||
+        err?.message ||
+        `No se pudo obtener seed para "${difficultyLabel}"`;
+
+      if (status === 404) {
+        throw new NotFoundException(message);
+      }
+
+      throw new BadRequestException(
+        `No se pudo obtener seed para "${difficultyLabel}": ${message}`,
+      );
+    }
   }
 
   private async ensureReservedJoinCodesLoaded(token: string) {
@@ -1209,7 +1276,10 @@ export class MatchService {
       await this.verifyParticipante(normalizedTorneoId, normalizedTokenC1);
     }
 
-    const seed = Math.floor(Math.random() * 1000000);
+    const seed = await this.getRandomSudokuSeedFromDb(
+      token,
+      normalizedDifficultyKey,
+    );
     const { solution } = this.getCachedGeneratedBoard(
       seed,
       normalizedDifficultyKey,
