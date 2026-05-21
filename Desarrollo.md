@@ -36,26 +36,58 @@ El desarrollo del proyecto esta organizado alrededor de esta separacion de respo
 
 ## 3. Estructura del repositorio
 
-Explique cómo está organizado el repositorio y cuál es el propósito de cada carpeta o archivo relevante.
+El repositorio esta organizado por grandes dominios funcionales y de soporte: frontend, backend, cliente movil, libreria de juego, documentacion tecnica, diagramas y evidencia de pruebas. Esta organizacion busca reflejar la arquitectura modular del proyecto y facilitar que un equipo nuevo pueda ubicar rapidamente tanto el codigo de cada servicio como la documentacion necesaria para entenderlo, ejecutarlo y extenderlo.
 
 ### 3.1 Árbol general del repositorio
 
-Incluya una vista general de la estructura de directorios.
-
-Ejemplo:
-
 ```text
 /
-├── frontend/
-├── backend/
-├── docs/
-├── scripts/
-├── docker/
-├── README.md
-├── Informe.md
-├── Instalacion.md
-└── Desarrollo.md
+|-- .github/
+|-- Arquitectura/
+|-- Backend/
+|   |-- AuthPersonalTrackingTorneos/
+|   |-- ContenedorAdmin/
+|   |-- PvP/
+|   `-- README.md
+|-- Diagramas/
+|-- Diseno/
+|-- Frontend/
+|   |-- AdminDashboard/
+|   `-- Principal/
+|-- Libreria/
+|-- Movil/
+|   `-- cerebros-app/
+|-- Pruebas/
+|   |-- AuthPersonalTrackingTorneos/
+|   |-- ContenedorAdmin/
+|   `-- PvP/
+|-- .gitignore
+|-- Desarrollo.md
+|-- docker-compose.yml
+|-- Informe.md
+|-- Instalacion.md
+`-- README.md
 ```
+
+### 3.2 Descripción de directorios y archivos relevantes
+
+- **Frontend/Principal/**: contiene la aplicacion web principal del usuario final, incluyendo autenticacion, juego de Sudoku, perfil, torneos, integracion con PvP y consumo de APIs.
+- **Frontend/AdminDashboard/**: contiene el panel web administrativo para monitoreo, datos agregados y actividad en vivo.
+- **Backend/AuthPersonalTrackingTorneos/**: contiene el backend central del proyecto, responsable de autenticacion, perfiles, estadisticas, progreso del usuario y gestion de torneos.
+- **Backend/ContenedorAdmin/**: contiene el backend administrativo que construye snapshots, overview, heartbeats y endpoints operativos para el dashboard.
+- **Backend/PvP/**: contiene el backend especializado en partidas PvP, ranking competitivo, validacion de jugadas y eventos asociados al modo competitivo.
+- **Movil/cerebros-app/**: contiene el cliente movil del proyecto construido con Expo/React Native.
+- **Libreria/**: contiene la libreria relacionada con la logica de Sudoku, usada como apoyo para generacion, resolucion y validacion del juego.
+- **Pruebas/**: contiene informes de pruebas por contenedor, con evidencia consolidada de validacion backend, frontend e integracion.
+- **Arquitectura/**: contiene documentacion de arquitectura y material explicativo de la solucion desde una perspectiva de alto nivel.
+- **Diagramas/**: contiene diagramas del sistema, interaccion, arquitectura, componentes y secuencia usados como apoyo de documentacion tecnica.
+- **Diseno/**: contiene recursos de diseño y material visual asociado a la interfaz o a la concepcion del proyecto.
+- **.github/**: contiene automatizaciones del repositorio, incluyendo workflows de GitHub Actions para despliegue o integracion.
+- **docker-compose.yml**: archivo principal de orquestacion de contenedores; define como se construyen y relacionan frontend, backends, dashboard y simulador.
+- **README.md**: documento general de entrada al proyecto, util para una primera vision funcional del sistema.
+- **Instalacion.md**: guia orientada a la preparacion del entorno y puesta en marcha del proyecto para nuevos equipos o desarrolladores.
+- **Informe.md**: documento principal del proyecto desde la perspectiva academica o de entrega.
+- **Desarrollo.md**: manual tecnico orientado a continuidad, mantenimiento y trabajo futuro sobre el repositorio.
 
 ### 3.2 Descripción de directorios y archivos relevantes
 
