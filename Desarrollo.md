@@ -120,72 +120,152 @@ En terminos practicos, la solucion combina tres criterios de organizacion: separ
 Esta correspondencia entre arquitectura y codigo fuente es importante para la continuidad del proyecto, porque permite que un equipo nuevo no solo entienda que componentes existen, sino tambien exactamente en que zonas del repositorio debe intervenir cuando necesite modificar autenticacion, juego, estadisticas, torneos, PvP, administracion o despliegue.
 
 ## 5. Contenedores
-
-Documente el uso de contenedores dentro del proyecto, si aplica.
+El proyecto utiliza contenedores Docker como mecanismo principal para ejecutar de forma integrada los servicios web y backend. La orquestacion se define en `docker-compose.yml`, lo que permite construir y levantar el frontend principal, los backends especializados, el dashboard administrativo y el simulador PvP con una configuracion reproducible. Esta estrategia reduce diferencias entre ambientes de trabajo y facilita que nuevos integrantes del equipo puedan ejecutar el sistema sin tener que montar manualmente cada servicio por separado.
 
 ### 5.1 Contenedores utilizados
 
-Indique qué contenedores existen y qué función cumple cada uno.
+- **`frontend` / `cerebro-frontend`:** sirve la aplicacion web principal del usuario final. Expone la interfaz de autenticacion, Sudoku, perfil, torneos y acceso al modo PvP.
+- **`cerebro-api`:** ejecuta el backend central `AuthPersonalTrackingTorneos`, responsable de autenticacion, seguimiento del usuario y gestion de torneos.
+- **`backend-pvp` / `cerebro-backend-pvp`:** ejecuta el backend especializado en PvP, ranking competitivo, validacion de jugadas y soporte de partidas uno contra uno.
+- **`backend-admin` / `cerebro-backend-admin`:** ejecuta el backend administrativo que consolida snapshots, datos agregados, heartbeats y endpoints de monitoreo.
+- **`admin-dashboard` / `cerebro-admin-dashboard`:** sirve la interfaz web administrativa consumida por operadores o administradores del sistema.
+- **`pvp-simulador` / `cerebro-pvp-simulador`:** levanta un entorno auxiliar para simulacion o validacion manual de flujos PvP.
 
-Ejemplo:
-
-- contenedor del frontend;
-- contenedor del backend;
-- contenedor de base de datos;
-- contenedor de proxy o servicios auxiliares.
+Actualmente la solucion no define un contenedor propio de base de datos, ya que la autenticacion y persistencia dependen de ROBLE como servicio externo.
 
 ### 5.2 Archivos relacionados con contenedores
 
-Liste y describa los archivos usados para construir y orquestar contenedores.
-
-Ejemplo:
-
-- `Dockerfile`
-- `docker-compose.yml`
-- `docker-compose.override.yml`
+- **`docker-compose.yml`:** archivo principal de orquestacion. Define servicios, dependencias, puertos, variables de entorno y relaciones entre contenedores.
+- **`Frontend/Principal/Dockerfile.frontend`:** Dockerfile usado para construir la imagen del frontend principal que se publica en el puerto `5051`.
+- **`Frontend/Principal/Dockerfile`:** Dockerfile usado por el simulador PvP u otros flujos auxiliares basados en el frontend principal.
+- **`Frontend/AdminDashboard/Dockerfile`:** Dockerfile para construir la imagen del dashboard administrativo.
+- **`Backend/AuthPersonalTrackingTorneos/api/Dockerfile`:** Dockerfile del backend central.
+- **`Backend/PvP/Dockerfile`:** Dockerfile del backend PvP.
+- **`Backend/ContenedorAdmin/Dockerfile`:** Dockerfile del backend administrativo.
+- **Archivos `.env` por servicio:** aunque no construyen contenedores por si solos, son parte esencial de la configuracion del entorno al inyectarse mediante `env_file` en varios servicios.
 
 ### 5.3 Construcción y ejecución de contenedores
 
-Explique cómo construir y levantar los contenedores.
+La forma recomendada de trabajar con contenedores parte de la raiz del repositorio.
 
-Ejemplo:
+Construccion de imagenes:
 
 ```bash
 docker compose build
+```
+
+Levantamiento del entorno:
+
+```bash
 docker compose up -d
 ```
 
+Reconstruccion y recreacion forzada de servicios especificos cuando se modifica su codigo o Dockerfile:
+
+```bash
+docker compose up -d --build --force-recreate frontend backend-admin cerebro-api backend-pvp admin-dashboard
+```
+
+Apagado del entorno:
+
+```bash
+docker compose down
+```
+
+En desarrollo tambien es comun reconstruir un unico servicio, por ejemplo `docker compose up -d --build backend-pvp`, cuando solo se trabaja sobre un backend especifico.
+
 ### 5.4 Redes, puertos y volúmenes
 
-Explique cómo se comunican los contenedores, qué puertos exponen y qué volúmenes utilizan.
+Los contenedores se comunican principalmente a traves de la red por defecto creada por Docker Compose. Esto permite que cada servicio resuelva a los demas por su nombre de servicio, por ejemplo `http://cerebro-api:3000/api` o `http://backend-pvp:3001`, sin necesidad de configuraciones manuales de red adicionales.
+
+Puertos expuestos o publicados mas relevantes:
+
+- **`frontend`:** publica `5051:80`, por lo que la aplicacion principal queda accesible en `http://localhost:5051`.
+- **`admin-dashboard`:** publica `127.0.0.1:5052:80`, por lo que el panel admin queda accesible en `http://127.0.0.1:5052`.
+- **`pvp-simulador`:** publica `3003:3003`.
+- **`backend-admin`:** expone internamente el puerto `3001` mediante `expose`, pensado para consumo entre contenedores.
+- **`cerebro-api` y `backend-pvp`:** no publican puertos al host en este compose; se consumen internamente desde los otros servicios por la red de Compose.
+
+En cuanto a volumenes, el `docker-compose.yml` actual no declara volumenes persistentes personalizados. Esto significa que el stack depende sobre todo de imagenes reconstruibles, variables de entorno y servicios externos, mas que de almacenamiento persistente local dentro de Docker.
 
 ### 5.5 Recomendaciones para modificar contenedores
 
-Documente advertencias o buenas prácticas para modificar imágenes, servicios, redes o volúmenes sin afectar el sistema.
+- Mantener la correspondencia entre el nombre del servicio en `docker-compose.yml`, su `container_name` y las URLs internas usadas por otros servicios.
+- Si se cambia un puerto publicado, revisar referencias en documentacion, proxies frontend, variables `VITE_*` y pruebas manuales o automatizadas dependientes de ese acceso.
+- Si se modifica un `Dockerfile`, reconstruir explicitamente el servicio afectado con `--build` y, cuando sea necesario, recrearlo con `--force-recreate` para evitar seguir usando capas antiguas.
+- Antes de mover o renombrar un servicio, revisar `depends_on`, `env_file` y variables como `CONTENEDOR1_BASE_URL` y `CONTENEDOR2_BASE_URL`, porque varios servicios dependen de esos nombres para comunicarse.
+- Evitar asumir persistencia local en contenedores, ya que el stack actual no define volumenes propios para datos de aplicacion.
+- Mantener separados los cambios de infraestructura de los cambios funcionales cuando sea posible, para facilitar diagnostico si un servicio deja de construir o de comunicarse con los demas.
+- Verificar siempre el impacto sobre ROBLE y sobre variables sensibles, ya que varios contenedores dependen de credenciales externas o archivos `.env` para iniciar correctamente.
+
 
 ## 6. Scripts y automatizaciones
 
-Describa los scripts disponibles en el proyecto y su propósito.
+Los scripts del proyecto se encuentran distribuidos principalmente en los `package.json` de cada subproyecto. No existe una unica capa central de automatizaciones para todo el repositorio; en cambio, cada aplicacion o servicio expone sus propios comandos de desarrollo, build, pruebas y ejecucion. Por esta razon, al trabajar sobre un modulo especifico es importante ejecutar los scripts desde la carpeta correspondiente y no asumir que todos los comandos existen en la raiz del proyecto.
 
 ### 6.1 Scripts principales
 
-Liste los scripts relevantes y explique para qué sirve cada uno.
+Los scripts mas relevantes por subproyecto son los siguientes:
 
-Ejemplo:
+- **`Frontend/Principal`**
+  - `npm run dev`: inicia el frontend principal con Vite en modo desarrollo.
+  - `npm run build`: genera la version de produccion del frontend principal.
+  - `npm run preview`: sirve localmente la build generada por Vite.
+  - `npm run test`: ejecuta pruebas con Vitest en modo interactivo.
+  - `npm run test:run`: ejecuta las pruebas frontend una sola vez.
+- **`Frontend/AdminDashboard`**
+  - `npm test`: ejecuta las pruebas del dashboard administrativo con `node --test`.
+- **`Backend/AuthPersonalTrackingTorneos/api`**
+  - `npm run build`: compila el backend central con NestJS.
+  - `npm run start`: inicia el servicio en modo normal.
+  - `npm run start:dev`: inicia el backend en modo watch para desarrollo.
+  - `npm run start:debug`: inicia el backend con soporte de depuracion.
+  - `npm run start:prod`: ejecuta la salida compilada desde `dist/main`.
+  - `npm run format`: aplica Prettier sobre codigo fuente y pruebas.
+  - `npm run lint`: ejecuta ESLint con `--fix`.
+  - `npm test`: ejecuta pruebas unitarias/backend por componentes.
+  - `npm run test:watch`: ejecuta Jest en modo observacion.
+  - `npm run test:cov`: ejecuta pruebas con cobertura.
+  - `npm run test:debug`: ejecuta Jest con soporte de depuracion.
+  - `npm run test:e2e`: ejecuta pruebas de integracion definidas en `test/jest-e2e.json`.
+- **`Backend/PvP`**
+  - usa esencialmente el mismo conjunto de scripts del backend central: `build`, `start`, `start:dev`, `start:debug`, `start:prod`, `format`, `lint`, `test`, `test:watch`, `test:cov`, `test:debug` y `test:e2e`.
+- **`Backend/ContenedorAdmin`**
+  - `npm run build`: compila el backend administrativo.
+  - `npm run start`: inicia el servicio en modo normal.
+  - `npm run start:dev`: inicia el servicio en modo watch.
+  - `npm run start:prod`: ejecuta la salida compilada.
+  - `npm run lint`: ejecuta ESLint sobre el codigo del contenedor admin.
+  - `npm test`: ejecuta la suite de pruebas del contenedor admin.
+- **`Movil/cerebros-app`**
+  - `npm start`: inicia Expo.
+  - `npm run android`: abre el flujo de desarrollo para Android.
+  - `npm run ios`: abre el flujo de desarrollo para iOS.
+  - `npm run web`: levanta la app movil en modo web.
+  - `npm run lint`: ejecuta el lint del proyecto Expo.
+  - `npm run reset-project`: ejecuta el script de reseteo del proyecto Expo.
 
-- `npm run dev`: inicia el ambiente de desarrollo
-- `npm run build`: genera la versión de producción
-- `npm run test`: ejecuta las pruebas
-- `npm run lint`: ejecuta validaciones de estilo
-- `npm run migrate`: ejecuta migraciones
+A nivel de infraestructura, tambien es comun complementar estos scripts con comandos de Docker Compose desde la raiz del repositorio, especialmente `docker compose build`, `docker compose up -d` y `docker compose down`.
 
 ### 6.2 Ubicación de scripts auxiliares
 
-Indique dónde se encuentran scripts personalizados, por ejemplo en carpetas como `scripts/`, `tools/` o similares.
+Los scripts auxiliares o no estrictamente ligados a un `package.json` se encuentran en ubicaciones puntuales del repositorio:
+
+- **`Backend/PvP/test_pvp.py`**: script auxiliar en Python para validaciones o simulaciones relacionadas con el flujo PvP.
+- **`Movil/cerebros-app/scripts/reset-project.js`**: script usado por Expo para reiniciar o normalizar el proyecto movil.
+- **`.github/workflows/`**: aunque no son scripts de ejecucion local tradicional, contienen automatizaciones relevantes para integracion y despliegue del proyecto.
+
+En este repositorio no existe una carpeta raiz unica como `scripts/` o `tools/` que concentre todas las automatizaciones; por eso es recomendable inspeccionar el `package.json` y las carpetas internas del modulo sobre el que se va a trabajar.
 
 ### 6.3 Consideraciones para su uso
 
-Explique dependencias, permisos, variables requeridas o precauciones para ejecutar scripts.
+- Ejecutar cada script desde la carpeta correcta del subproyecto al que pertenece.
+- Verificar previamente que las dependencias de Node esten instaladas en el modulo correspondiente antes de usar scripts de `npm`.
+- En los backends NestJS, varios scripts requieren archivos `.env` validos para que el servicio pueda levantar correctamente o integrarse con ROBLE.
+- Los scripts de pruebas backend pueden depender de configuracion adicional, mocks o resolucion correcta de imports; por eso conviene correrlos desde el entorno donde ya se hayan instalado dependencias y archivos de configuracion.
+- Los scripts del cliente movil dependen de tener Expo y el entorno de desarrollo movil correctamente instalado.
+- Los comandos de Docker Compose deben ejecutarse desde la raiz del repositorio, ya que dependen de `docker-compose.yml` y de rutas relativas hacia los distintos servicios.
+- Antes de ejecutar scripts que reconstruyan contenedores o integren servicios, conviene revisar si hay cambios locales no comprometidos, especialmente en archivos de entorno o configuracion compartida.
 
 ## 7. Variables de entorno
 
