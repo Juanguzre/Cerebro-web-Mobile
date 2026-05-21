@@ -1,26 +1,26 @@
 ## 1. Introducción
 
-CEREBRO surge en el contexto del crecimiento de las plataformas digitales orientadas al entretenimiento interactivo y al desarrollo de habilidades cognitivas. En este escenario, los juegos de desafío mental, y en particular el Sudoku, representan una oportunidad para construir experiencias que no solo entretengan, sino que también promuevan concentración, constancia, análisis y superación personal. A partir de esta base, el proyecto plantea una plataforma que combine juego, seguimiento del progreso y dinámicas competitivas dentro de un mismo ecosistema tecnológico.
+Cerebro surge en el contexto del crecimiento de las plataformas digitales orientadas al entretenimiento interactivo y al desarrollo de habilidades cognitivas. En este escenario, los juegos de desafío mental, y en particular el Sudoku, representan una oportunidad para construir experiencias que no solo entretengan, sino que también promuevan concentración, constancia, análisis y superación personal. A partir de esta base, el proyecto plantea una plataforma que combine juego, seguimiento del progreso y dinámicas competitivas dentro de un mismo ecosistema tecnológico.
 
 En su situación actual, el proyecto se orienta a la construcción de una primera versión funcional, apoyada en una aplicación web principal, servicios backend especializados, un módulo competitivo PvP, gestión de torneos, seguimiento del usuario y un entorno administrativo para observabilidad y operación. Esta base técnica permite que la solución no se limite a un juego aislado, sino que evolucione hacia una plataforma organizada, modular y desplegable mediante contenedores.
 
-La necesidad que motiva el desarrollo de CEREBRO radica en que muchas soluciones existentes ofrecen experiencias fragmentadas: se enfocan solo en la resolución individual del juego, presentan poca gamificación, carecen de modos competitivos bien estructurados o no cuentan con una arquitectura preparada para crecer. Frente a ello, CEREBRO busca responder con una propuesta integral que articule autenticación, progreso, logros, rankings, torneos y validación competitiva, creando una experiencia más completa, coherente y escalable para el usuario.
+La necesidad que motiva el desarrollo de Cerebro radica en que muchas soluciones existentes ofrecen experiencias fragmentadas: se enfocan solo en la resolución individual del juego, presentan poca gamificación, carecen de modos competitivos bien estructurados o no cuentan con una arquitectura preparada para crecer. Frente a ello, Cerebro busca responder con una propuesta integral que articule autenticación, progreso, logros, rankings, torneos y validación competitiva, creando una experiencia más completa, coherente y escalable para el usuario.
 
 ## 2. Marco conceptual
 
-El marco conceptual de CEREBRO se fundamenta en la idea de una plataforma de desafío mental que trasciende la resolución aislada de partidas; articulando juego, progreso y competencia dentro de un mismo ecosistema digital. En este contexto, el Sudoku se asume como juego base por su capacidad para desarrollar lógica, concentración y reconocimiento de patrones, pero también como un problema técnico que requiere generación de tableros válidos, control de dificultad, verificación de soluciones y reproducibilidad.
+El marco conceptual de Cerebro se fundamenta en la idea de una plataforma de desafío mental que trasciende la resolución aislada de partidas; articulando juego, progreso y competencia dentro de un mismo ecosistema digital. En este contexto, el Sudoku se asume como juego base por su capacidad para desarrollar lógica, concentración y reconocimiento de patrones, pero también como un problema técnico que requiere generación de tableros válidos, control de dificultad, verificación de soluciones y reproducibilidad.
 
 El Sudoku es un juego de lógica que se desarrolla sobre una cuadrícula de 9x9 casillas, subdividida en nueve subcuadrículas de 3x3. El objetivo consiste en completar las casillas vacías con números del 1 al 9, cumpliendo tres reglas fundamentales: cada fila debe contener todos los números sin repetirse, cada columna debe contener todos los números sin repetirse y cada subcuadrícula de 3x3 también debe contener los números del 1 al 9 exactamente una vez. La dificultad del juego no depende de operaciones matemáticas complejas, sino del nivel de razonamiento necesario para deducir los valores faltantes a partir de la información visible en el tablero.
 
-Desde la perspectiva de uso dentro del proyecto, jugar Sudoku implica seleccionar o recibir un tablero inicial, analizar las restricciones de filas, columnas y subcuadrículas, registrar movimientos válidos y completar la solución sin violar las reglas establecidas. En CEREBRO esta mecánica se complementa con validación de movimientos, registro de tiempos, estadísticas, pistas limitadas y almacenamiento del resultado de cada sesión. Por ello, el Sudoku no solo funciona como actividad lúdica, sino como unidad medible de desempeño sobre la cual se construyen experiencia, progresión, competencia y seguimiento del usuario.
+Desde la perspectiva de uso dentro del proyecto, jugar Sudoku implica seleccionar o recibir un tablero inicial, analizar las restricciones de filas, columnas y subcuadrículas, registrar movimientos válidos y completar la solución sin violar las reglas establecidas. En Cerebro esta mecánica se complementa con validación de movimientos, registro de tiempos, estadísticas, pistas limitadas y almacenamiento del resultado de cada sesión. Por ello, el Sudoku no solo funciona como actividad lúdica, sino como unidad medible de desempeño sobre la cual se construyen experiencia, progresión, competencia y seguimiento del usuario.
 
 Sobre esta base se incorpora la gamificación, entendida como el uso de mecánicas como experiencia, niveles, rachas, logros y estadísticas para aumentar la motivación, la retención y la constancia del usuario a partir de métricas objetivas de desempeño. En este enfoque, la progresión del usuario se relaciona con resultados observables, como dificultad resuelta, tiempo empleado, frecuencia de participación y consistencia de rendimiento, de manera que el avance dentro de la plataforma tenga una interpretación coherente y no dependa únicamente del uso repetitivo del sistema.
 
-Desde la dimensión competitiva, el proyecto se apoya en los conceptos de PvP, torneos, rankings, ELO y equidad competitiva. El modo jugador contra jugador exige que ambos participantes resuelvan el mismo tablero bajo condiciones equivalentes, mientras que los torneos requieren reglas, control de estado, clasificación y seguimiento de resultados. En este contexto, el ELO se entiende como un sistema de valoración competitiva que estima la habilidad relativa de un jugador a partir de sus resultados frente a otros jugadores. Su lógica general consiste en ajustar la puntuación de cada participante según el resultado del encuentro y la expectativa previa de victoria: vencer a un oponente con mayor valoración produce una ganancia más significativa, mientras que perder frente a uno con menor valoración penaliza con mayor fuerza. Dentro de CEREBRO, este concepto resulta útil para modelar el progreso competitivo en PvP, sostener rankings más representativos del desempeño y diferenciar entre participación frecuente y rendimiento efectivo en enfrentamientos.
+Desde la dimensión competitiva, el proyecto se apoya en los conceptos de PvP, torneos, rankings, ELO y equidad competitiva. El modo jugador contra jugador exige que ambos participantes resuelvan el mismo tablero bajo condiciones equivalentes, mientras que los torneos requieren reglas, control de estado, clasificación y seguimiento de resultados. En este contexto, el ELO se entiende como un sistema de valoración competitiva que estima la habilidad relativa de un jugador a partir de sus resultados frente a otros jugadores. Su lógica general consiste en ajustar la puntuación de cada participante según el resultado del encuentro y la expectativa previa de victoria: vencer a un oponente con mayor valoración produce una ganancia más significativa, mientras que perder frente a uno con menor valoración penaliza con mayor fuerza. Dentro de Cerebro, este concepto resulta útil para modelar el progreso competitivo en PvP, sostener rankings más representativos del desempeño y diferenciar entre participación frecuente y rendimiento efectivo en enfrentamientos.
 
 Para sostener la integridad de estos modos, una decisión técnica central es la validación server-side, mediante la cual el backend actúa como fuente de verdad para confirmar jugadas, resultados y cierres de partida, reduciendo inconsistencias y previniendo manipulaciones desde el cliente. Este enfoque convierte la competencia en una experiencia confiable, auditable y coherente con los objetivos del sistema, especialmente cuando se requiere comparar usuarios sobre un mismo tablero, consolidar rankings y registrar resultados oficiales en PvP o torneos.
 
-A nivel de solución tecnológica, CEREBRO se comprende desde una arquitectura modular basada en contenedores, donde frontend, backend central, backend PvP y backend administrativo se separan por responsabilidades para favorecer mantenibilidad, desacoplamiento y escalabilidad. La comunicación entre componentes se apoya en APIs REST con contratos formales, mientras que la persistencia y autenticación dependen de ROBLE como servicio externo compartido. Complementariamente, el proyecto incorpora observabilidad mediante métricas, heartbeats y snapshots administrativos, y utiliza técnicas como el uso de semillas para reproducir tableros y algoritmos especializados para asegurar validez y unicidad en Sudoku. En conjunto, estos conceptos permiten comprender el problema, justificar la solución propuesta y dar sentido a las principales decisiones técnicas del proyecto.
+A nivel de solución tecnológica, Cerebro se comprende desde una arquitectura modular basada en contenedores, donde frontend, backend central, backend PvP y backend administrativo se separan por responsabilidades para favorecer mantenibilidad, desacoplamiento y escalabilidad. La comunicación entre componentes se apoya en APIs REST con contratos formales, mientras que la persistencia y autenticación dependen de ROBLE como servicio externo compartido. Complementariamente, el proyecto incorpora observabilidad mediante métricas, heartbeats y snapshots administrativos, y utiliza técnicas como el uso de semillas para reproducir tableros y algoritmos especializados para asegurar validez y unicidad en Sudoku. En conjunto, estos conceptos permiten comprender el problema, justificar la solución propuesta y dar sentido a las principales decisiones técnicas del proyecto.
 
 ## 3. Planteamiento del problema
 
@@ -62,7 +62,7 @@ Fuera del alcance inmediato del proyecto quedarán, por ahora, la incorporación
 
 ### 4.1 Objetivo General
 
-Desarrollar una primera versión funcional de la plataforma CEREBRO, centrada inicialmente en Sudoku, que integre juego individual, seguimiento del progreso, gamificación, modos competitivos y una arquitectura modular capaz de sostener la evolución futura del sistema.
+Desarrollar una primera versión funcional de la plataforma Cerebro, centrada inicialmente en Sudoku, que integre juego individual, seguimiento del progreso, gamificación, modos competitivos y una arquitectura modular capaz de sostener la evolución futura del sistema.
 
 ### 4.2 Objetivos Específicos
 
@@ -167,7 +167,7 @@ Destacan por su dinámica competitiva inmediata. Son de interés:
 
 El análisis de plataformas consolidadas evidencia que la combinación de progresión estructurada, competencia organizada y experiencia intuitiva constituye un factor determinante en la retención y el compromiso de los usuarios.
 
-CEREBRO se posiciona como un aporte relevante al integrar de manera coherente:
+Cerebro se posiciona como un aporte relevante al integrar de manera coherente:
 
 - Gamificación basada en métricas objetivas de desempeño.
 - Competencia estructurada mediante PvP y torneos.
@@ -175,13 +175,13 @@ CEREBRO se posiciona como un aporte relevante al integrar de manera coherente:
 - Experiencia consistente entre entornos web y móvil.
 - Arquitectura tecnológica moderna basada en contenedores.
 
-A diferencia de las plataformas analizadas, que suelen especializarse en uno de estos componentes, CEREBRO propone una integración integral de progresión, competencia y solidez arquitectónica dentro del ámbito de los juegos de desafío mental, configurándose como una contribución innovadora en este contexto.
+A diferencia de las plataformas analizadas, que suelen especializarse en uno de estos componentes, Cerebro propone una integración integral de progresión, competencia y solidez arquitectónica dentro del ámbito de los juegos de desafío mental, configurándose como una contribución innovadora en este contexto.
 
 ## 6. Requerimientos
 
 ### 6.1 Funcionales
 
-Definirán las funciones y comportamientos que deberá ofrecer CEREBRO.
+Definirán las funciones y comportamientos que deberá ofrecer Cerebro.
 
 - El sistema deberá permitir el registro, inicio de sesión, verificación de correo y recuperación de contraseña.
 - El sistema deberá ofrecer gestión de perfil de usuario, incluyendo alias, avatar y preferencias básicas.
@@ -212,7 +212,7 @@ Definirán las condiciones de calidad, restricciones técnicas y atributos que d
 
 ## 7. Diseño y arquitectura
 
-Esta sección describe cómo se estructura la solución de CEREBRO a nivel conceptual y técnico, justificando las decisiones que tienen mayor impacto sobre el desarrollo, la mantenibilidad y la escalabilidad del sistema.
+Esta sección describe cómo se estructura la solución de Cerebro a nivel conceptual y técnico, justificando las decisiones que tienen mayor impacto sobre el desarrollo, la mantenibilidad y la escalabilidad del sistema.
 
 ### 7.1 Evaluación de alternativas
 
@@ -250,7 +250,7 @@ En el módulo de torneos, la evaluación se centró en la necesidad de coordinar
 
 #### 7.2.1 Descripción general de la arquitectura
 
-CEREBRO se organiza bajo una arquitectura cliente-servidor, modular y desplegada mediante contenedores. La solución combina una aplicación principal para el usuario final, varios servicios backend especializados y un entorno administrativo orientado a observabilidad y operación. Este enfoque permite separar responsabilidades entre autenticación, juego, seguimiento del usuario, competencia PvP, torneos y administración, evitando concentrar toda la lógica en un único componente.
+Cerebro se organiza bajo una arquitectura cliente-servidor, modular y desplegada mediante contenedores. La solución combina una aplicación principal para el usuario final, varios servicios backend especializados y un entorno administrativo orientado a observabilidad y operación. Este enfoque permite separar responsabilidades entre autenticación, juego, seguimiento del usuario, competencia PvP, torneos y administración, evitando concentrar toda la lógica en un único componente.
 
 De manera general, la solución se apoya en un frontend que centraliza la experiencia del usuario, un backend principal que resuelve autenticación, progreso y torneos, un backend PvP encargado de la lógica competitiva uno contra uno, un backend administrativo para métricas y monitoreo, y ROBLE como proveedor compartido de autenticación y persistencia. Esta organización guarda coherencia con la alternativa seleccionada previamente, ya que responde a criterios de desacoplamiento, mantenibilidad, despliegue reproducible e integridad competitiva.
 
@@ -262,7 +262,7 @@ Los componentes principales del sistema son el frontend principal, el backend ce
 
 Cada uno de estos componentes se relaciona de forma directa con los requerimientos del sistema. El frontend y el backend central soportan autenticación, perfil, progresión y torneos; el backend PvP y la librería de Sudoku sostienen la equidad competitiva y la validación del juego; el backend y dashboard administrativos responden a la necesidad de observabilidad y operación; y ROBLE permite centralizar usuarios, tokens y datos persistentes. En conjunto, esta distribución asegura que los requerimientos funcionales y no funcionales se atiendan mediante componentes con responsabilidades claramente delimitadas.
 
-![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/DiagramaDeArquitecturaCEREBRO.png)
+![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/DiagramaDeArquitecturaCerebro.png)
 
 ##### 7.2.2.2 Interacción entre módulos
 
@@ -270,7 +270,7 @@ La comunicación entre los componentes se realiza principalmente mediante APIs R
 
 Los flujos de datos muestran una dependencia controlada entre módulos: los clientes envían solicitudes a servicios especializados, estos aplican reglas de negocio y luego consultan o actualizan información en ROBLE. Existen dependencias funcionales entre autenticación, progreso, torneos y PvP, pero se mantienen mediante interfaces claras, lo que reduce el acoplamiento y favorece la evolución independiente de cada servicio. Esta interacción refleja una arquitectura modular con colaboración entre dominios, en lugar de un diseño fuertemente acoplado o centralizado.
 
-![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/DiagramaDeInteraccionEntreModulosCEREBRO.png)
+![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/DiagramaDeInteraccionEntreModulosCerebro.png)
 
 ##### 7.2.2.3 Comportamiento
 
@@ -282,7 +282,7 @@ No se identifican pasos claramente innecesarios en los flujos principales, aunqu
 
 ## 8. Implementación
 
-Esta sección documenta lo construido en CEREBRO, mostrando el apartado funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existen en el repositorio y las integraciones activas entre módulos y servicios externos.
+Esta sección documenta lo construido en Cerebro, mostrando el apartado funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existen en el repositorio y las integraciones activas entre módulos y servicios externos.
 
 ### 8.1 Stack tecnológico
 
@@ -456,7 +456,7 @@ En `ContenedorAdmin`, las pruebas por componentes se enfocaron en `AuthService`,
 
 En `PvP`, la validacion por componentes se concentro en las piezas mas criticas y menos acopladas externamente. Se incluyeron pruebas para `RankingService`, comprobando recuperacion del ranking mas reciente, creacion por defecto, actualizacion historica de ELO, calculo de top 20 y ranking del usuario actual. Tambien se probaron `PvpController`, `RobleService` y `AppController`, verificando extraccion del `userId` desde JWT, delegacion de endpoints como creacion de match, union por codigo, registro de jugadas, consulta de partida y abandono. El resultado fue de `4 suites` y `11 pruebas`, sin fallos.
 
-Tomadas en conjunto, las pruebas por componentes evidencian que la logica interna de los modulos principales fue validada antes de evaluar la colaboracion entre servicios. Esto es especialmente relevante en CEREBRO, donde varios flujos dependen de reglas de negocio encadenadas, como inicializacion de perfil, progresion del usuario, manejo de torneos, control administrativo y calculo competitivo de ranking.
+Tomadas en conjunto, las pruebas por componentes evidencian que la logica interna de los modulos principales fue validada antes de evaluar la colaboracion entre servicios. Esto es especialmente relevante en Cerebro, donde varios flujos dependen de reglas de negocio encadenadas, como inicializacion de perfil, progresion del usuario, manejo de torneos, control administrativo y calculo competitivo de ranking.
 
 ### 10.2 Pruebas de integración
 
@@ -468,7 +468,7 @@ En `ContenedorAdmin`, la integracion verifico el comportamiento HTTP de `POST /a
 
 En `PvP`, la integracion se concentro en la superficie HTTP del modulo competitivo. Se validaron `POST /api/pvp/match`, `POST /api/pvp/match/join-by-code`, `POST /api/pvp/match/:id/join`, `POST /api/pvp/match/:id/move`, `GET /api/pvp/match/:id`, `POST /api/pvp/match/:id/forfeit`, `GET /api/pvp/ranking` y `GET /api/pvp/ranking/me`, ademas de la ruta base del contenedor. Los casos comprobaron rechazo de payloads invalidos, uso correcto del usuario autenticado suministrado por el guard, delegacion consistente al servicio de partidas y consulta autenticada del ranking. El resultado fue de `2 suites` y `12 pruebas`, sin fallos.
 
-En suma, las pruebas de integracion muestran que la arquitectura modular planteada en el proyecto no solo esta separada a nivel de codigo, sino que tambien mantiene contratos operativos verificables entre capas. Esta evidencia es importante porque CEREBRO depende de autenticacion compartida, validacion server-side, coordinacion entre dominios y flujos HTTP coherentes para sostener la experiencia del usuario, la competencia PvP, la gestion de torneos y la observabilidad administrativa.
+En suma, las pruebas de integracion muestran que la arquitectura modular planteada en el proyecto no solo esta separada a nivel de codigo, sino que tambien mantiene contratos operativos verificables entre capas. Esta evidencia es importante porque Cerebro depende de autenticacion compartida, validacion server-side, coordinacion entre dominios y flujos HTTP coherentes para sostener la experiencia del usuario, la competencia PvP, la gestion de torneos y la observabilidad administrativa.
 
 ### 10.3 Pruebas de usabilidad
 
@@ -482,7 +482,7 @@ Desde el punto de vista cualitativo, esta validacion aporta evidencia de que la 
 
 ## 11. Resultados y discusión
 
-Los resultados obtenidos muestran que CEREBRO logro consolidarse como una version funcional de plataforma de desafio mental centrada en Sudoku, con alcance real sobre autenticacion, juego individual, seguimiento del usuario, competencia PvP, torneos y observabilidad administrativa. Este resultado no se limita a la existencia de codigo implementado, sino que se apoya en un sistema efectivamente desplegable, compuesto por frontend principal, backend central, backend PvP, backend administrativo y dashboard operativo, todos organizados bajo una arquitectura modular basada en contenedores. En ese sentido, el objetivo general del proyecto se cumple de manera satisfactoria, ya que la solucion desarrollada no corresponde a un prototipo aislado del juego, sino a un ecosistema integrado con capacidad de evolucion.
+Los resultados obtenidos muestran que Cerebro logro consolidarse como una version funcional de plataforma de desafio mental centrada en Sudoku, con alcance real sobre autenticacion, juego individual, seguimiento del usuario, competencia PvP, torneos y observabilidad administrativa. Este resultado no se limita a la existencia de codigo implementado, sino que se apoya en un sistema efectivamente desplegable, compuesto por frontend principal, backend central, backend PvP, backend administrativo y dashboard operativo, todos organizados bajo una arquitectura modular basada en contenedores. En ese sentido, el objetivo general del proyecto se cumple de manera satisfactoria, ya que la solucion desarrollada no corresponde a un prototipo aislado del juego, sino a un ecosistema integrado con capacidad de evolucion.
 
 Frente a los objetivos especificos, los resultados permiten afirmar que se alcanzo una implementacion coherente de los modulos planteados. El objetivo relacionado con arquitectura se materializo en la separacion entre frontend, backend central, backend PvP y servicios administrativos, con integraciones REST, soporte de despliegue con Docker Compose y automatizacion de despliegue hacia OpenLab. El objetivo de autenticacion y gestion de usuarios se refleja en los flujos implementados de registro, inicio de sesion, verificacion de correo, recuperacion de contrasena y bootstrap del perfil. El objetivo del modulo base de Sudoku se cumple mediante generacion de tableros, validacion de movimientos, uso de pistas y registro de sesiones. El objetivo de seguimiento del usuario se observa en la existencia de estadisticas, experiencia, niveles, rachas, logros e historial. El objetivo competitivo se expresa en el backend PvP, la gestion de torneos y los rankings. Finalmente, el objetivo asociado a pruebas tambien se cumple, ya que el proyecto termino con evidencia automatizada y con validacion en uso real, en lugar de quedarse en comprobaciones manuales informales.
 
@@ -494,7 +494,7 @@ Las decisiones de diseño adoptadas durante el desarrollo resultan, en general, 
 
 Sin embargo, los resultados tambien deben discutirse a la luz de las limitaciones del proyecto. La solucion depende fuertemente de la disponibilidad, configuracion y restricciones de ROBLE, lo que impacta autenticacion, persistencia y ciertos flujos de integracion. Algunas decisiones debieron ajustarse precisamente por estas restricciones, como la eliminacion de supuestos de lectura publica cuando no existia soporte real para ello. Ademas, aunque la validacion automatizada es amplia, no cubre todavia todas las rutas posibles ni todos los escenarios extremos de concurrencia, especialmente en logica competitiva, sincronizacion entre servicios o rendimiento bajo carga sostenida. En usabilidad, aunque se realizo prueba en contexto real y se atendio retroalimentacion de usuarios, aun existen oportunidades de mejora en onboarding, accesibilidad, claridad visual y refinamiento de ciertos flujos.
 
-En conjunto, la discusion permite concluir que el proyecto cumple con exito su proposito como version funcional y validada de una plataforma integral de Sudoku con gamificacion y competencia. Su mayor aporte no esta solo en implementar un juego digital, sino en articular alrededor de este una solucion modular que integra autenticacion, progresion, torneos, PvP y administracion. Al mismo tiempo, los resultados muestran con claridad que CEREBRO todavia se encuentra en una etapa de consolidacion: ya supera el nivel de prototipo academico minimo, pero aun conserva espacio para fortalecerse en robustez operativa, cobertura de pruebas, experiencia de usuario y desacoplamiento frente a dependencias externas. Precisamente esa tension entre logro funcional actual y potencial de evolucion futura constituye uno de los hallazgos mas significativos del desarrollo realizado.
+En conjunto, la discusion permite concluir que el proyecto cumple con exito su proposito como version funcional y validada de una plataforma integral de Sudoku con gamificacion y competencia. Su mayor aporte no esta solo en implementar un juego digital, sino en articular alrededor de este una solucion modular que integra autenticacion, progresion, torneos, PvP y administracion. Al mismo tiempo, los resultados muestran con claridad que Cerebro todavia se encuentra en una etapa de consolidacion: ya supera el nivel de prototipo academico minimo, pero aun conserva espacio para fortalecerse en robustez operativa, cobertura de pruebas, experiencia de usuario y desacoplamiento frente a dependencias externas. Precisamente esa tension entre logro funcional actual y potencial de evolucion futura constituye uno de los hallazgos mas significativos del desarrollo realizado.
 
 ## 12. Referencias
 
