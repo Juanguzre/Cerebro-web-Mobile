@@ -90,6 +90,7 @@ El repositorio esta organizado por grandes dominios funcionales y de soporte: fr
 - **Desarrollo.md**: manual tecnico orientado a continuidad, mantenimiento y trabajo futuro sobre el repositorio.
 
 ## 4. Organización de la solución a nivel de código
+
 La arquitectura del sistema se traduce en el codigo mediante una organizacion principalmente orientada por servicios y dominios funcionales. En lugar de concentrar toda la logica en una sola aplicacion, el repositorio separa frontend, backends especializados, cliente movil, libreria de juego y documentacion tecnica. Dentro de cada servicio, la estructura sigue convenciones propias de la tecnologia usada, pero en general mantiene una distribucion clara entre presentacion, logica de negocio, integracion con servicios externos y utilidades compartidas.
 
 ### 4.1 Organización por módulos o capas
@@ -120,6 +121,7 @@ En terminos practicos, la solucion combina tres criterios de organizacion: separ
 Esta correspondencia entre arquitectura y codigo fuente es importante para la continuidad del proyecto, porque permite que un equipo nuevo no solo entienda que componentes existen, sino tambien exactamente en que zonas del repositorio debe intervenir cuando necesite modificar autenticacion, juego, estadisticas, torneos, PvP, administracion o despliegue.
 
 ## 5. Contenedores
+
 El proyecto utiliza contenedores Docker como mecanismo principal para ejecutar de forma integrada los servicios web y backend. La orquestacion se define en `docker-compose.yml`, lo que permite construir y levantar el frontend principal, los backends especializados, el dashboard administrativo y el simulador PvP con una configuracion reproducible. Esta estrategia reduce diferencias entre ambientes de trabajo y facilita que nuevos integrantes del equipo puedan ejecutar el sistema sin tener que montar manualmente cada servicio por separado.
 
 ### 5.1 Contenedores utilizados
@@ -198,7 +200,6 @@ En cuanto a volumenes, el `docker-compose.yml` actual no declara volumenes persi
 - Mantener separados los cambios de infraestructura de los cambios funcionales cuando sea posible, para facilitar diagnostico si un servicio deja de construir o de comunicarse con los demas.
 - Verificar siempre el impacto sobre ROBLE y sobre variables sensibles, ya que varios contenedores dependen de credenciales externas o archivos `.env` para iniciar correctamente.
 
-
 ## 6. Scripts y automatizaciones
 
 Los scripts del proyecto se encuentran distribuidos principalmente en los `package.json` de cada subproyecto. No existe una unica capa central de automatizaciones para todo el repositorio; en cambio, cada aplicacion o servicio expone sus propios comandos de desarrollo, build, pruebas y ejecucion. Por esta razon, al trabajar sobre un modulo especifico es importante ejecutar los scripts desde la carpeta correspondiente y no asumir que todos los comandos existen en la raiz del proyecto.
@@ -268,6 +269,7 @@ En este repositorio no existe una carpeta raiz unica como `scripts/` o `tools/` 
 - Antes de ejecutar scripts que reconstruyan contenedores o integren servicios, conviene revisar si hay cambios locales no comprometidos, especialmente en archivos de entorno o configuracion compartida.
 
 ## 7. Variables de entorno
+
 Las variables de entorno son un elemento central del proyecto porque controlan integraciones externas, puertos, URLs internas entre contenedores, origenes permitidos y credenciales administrativas. La mayor parte de los servicios no puede operar correctamente sin una configuracion minima de entorno, especialmente los backends que dependen de ROBLE y de la comunicacion entre contenedores.
 
 ### 7.1 Variables requeridas
@@ -319,9 +321,9 @@ Algunas variables pueden tener valores por defecto en codigo o en `docker-compos
 
 Las variables cambian segun el entorno de ejecucion, especialmente en estos aspectos:
 
-- **Desarrollo local:** suelen apuntar a `localhost`, a puertos publicados por Docker o a servicios levantados manualmente. Ejemplos: `FRONTEND_ORIGIN` con orígenes locales, `CONTENEDOR1_BASE_URL=http://localhost:3002` en algunos escenarios, o `VITE_AUTH_API_BASE_URL=/api` cuando se usa proxy.
+- **Desarrollo local:** suelen apuntar a `localhost`, a puertos publicados por Docker o a servicios levantados manualmente. Ejemplos: `FRONTEND_ORIGIN` con origenes locales, `CONTENEDOR1_BASE_URL=http://localhost:3002` en algunos escenarios, o `VITE_AUTH_API_BASE_URL=/api` cuando se usa proxy.
 - **Entorno Docker local integrado:** varias variables dejan de apuntar a `localhost` y pasan a resolverse por nombre de servicio dentro de la red de Compose, como `http://cerebro-api:3000/api` o `http://backend-pvp:3001`.
-- **Despliegue/OpenLab o produccion:** cambian los dominios publicos, los orígenes permitidos, las credenciales administrativas y, potencialmente, las bases de datos ROBLE asociadas a cada servicio.
+- **Despliegue/OpenLab o produccion:** cambian los dominios publicos, los origenes permitidos, las credenciales administrativas y, potencialmente, las bases de datos ROBLE asociadas a cada servicio.
 - **Pruebas:** algunas variables pueden ser sustituidas por mocks, valores de timeout mas bajos o archivos `.env` especificos del servicio, dependiendo de si la prueba es unitaria, de integracion o de contenedores.
 
 En terminos practicos, las variables mas sensibles al ambiente son las URLs de integracion, credenciales administrativas, nombre de base de datos ROBLE, puertos, origenes CORS y configuraciones de tiempo de espera.
@@ -344,75 +346,104 @@ La recomendacion para nuevos equipos es partir de los `.env` existentes o de `.e
 
 - Tratar como sensibles todas las credenciales administrativas y de servicio, especialmente `ADMIN_API_TOKEN`, `ADMIN_REFRESH_TOKEN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CONTENEDOR1_SERVICE_EMAIL` y `CONTENEDOR1_SERVICE_PASSWORD`.
 - Considerar tambien sensibles los nombres de base de datos y endpoints de integracion cuando esten asociados a entornos reales de ROBLE.
-- No subir al repositorio valores reales de tokens, contrase�as o credenciales de administracion; para compartir configuracion base, preferir archivos tipo `.env.example`.
+- No subir al repositorio valores reales de tokens, contrase�as o credenciales de administracion; para compartir configuracion base, preferir archivos tipo `.env.example`.
 - Mantener separados los valores de desarrollo, pruebas y despliegue productivo, evitando reutilizar secretos de produccion en ambientes locales.
 - Si se modifica una variable sensible en un contenedor o servicio, revisar el impacto en `docker-compose.yml`, en los `.env` relacionados y en cualquier automatizacion de despliegue o GitHub Actions.
 - Documentar el nombre y el proposito de la variable en el repositorio, pero gestionar sus valores reales por canales seguros externos al control de versiones.
 
 ## 8. Flujo de trabajo de desarrollo
 
-Describa el proceso recomendado para trabajar sobre el proyecto.
+El flujo de trabajo recomendado busca reducir friccion al incorporar cambios en un proyecto con varios servicios y dependencias externas. Dado que la solucion esta dividida entre frontend, backends especializados, cliente movil y contenedores, la forma de trabajar mas segura consiste en preparar primero el entorno, delimitar el modulo que se va a modificar, validar localmente el impacto del cambio y solo despues integrar los ajustes al repositorio principal.
 
 ### 8.1 Preparación del entorno
 
-Explique los pasos iniciales para empezar a desarrollar.
+Para empezar a desarrollar se recomienda seguir, en orden, estos pasos:
 
-Ejemplo:
-
-- clonar el repositorio;
-- instalar dependencias;
-- configurar variables de entorno;
-- levantar servicios requeridos.
+- Clonar el repositorio en la maquina de trabajo.
+- Revisar `README.md`, `Instalacion.md` y este `Desarrollo.md` para entender arquitectura, requisitos y forma de ejecucion.
+- Instalar las dependencias del modulo sobre el que se va a trabajar; por ejemplo, `npm install` dentro de `Frontend/Principal`, `Backend/AuthPersonalTrackingTorneos/api`, `Backend/PvP`, `Backend/ContenedorAdmin` o `Movil/cerebros-app`, segun corresponda.
+- Configurar los archivos `.env` necesarios para los servicios involucrados, verificando especialmente variables ROBLE, URLs internas y credenciales administrativas.
+- Decidir si el trabajo se realizara sin contenedores o con el entorno integrado por Docker Compose. Para cambios transversales entre frontend y varios backends, suele ser mas practico usar contenedores.
+- Levantar los servicios requeridos. En entorno integrado, esto normalmente implica `docker compose up -d`; en desarrollo por modulo, puede bastar con iniciar solo el servicio afectado con su script `start:dev`, `dev` o equivalente.
+- Verificar que el servicio o la interfaz queden accesibles antes de comenzar a modificar codigo.
 
 ### 8.2 Desarrollo de nuevas funcionalidades
 
-Explique cómo se recomienda implementar cambios o nuevas funcionalidades.
+La recomendacion general es trabajar cada cambio a partir de un alcance claro y de un modulo bien identificado. Dado que el proyecto tiene varios backends y clientes, conviene evitar cambios simultaneos sin una razon tecnica clara.
 
-Puede incluir:
+- Crear una rama de trabajo para la funcionalidad, ajuste o correccion que se vaya a implementar.
+- Identificar primero el dominio afectado: autenticacion, personal tracking, torneos, PvP, administracion, frontend principal o cliente movil.
+- Realizar los cambios manteniendo la organizacion existente del codigo: modulos por dominio en los backends, capas de interfaz y servicios en el frontend, y separacion de responsabilidades entre servicios.
+- Si el cambio afecta contratos HTTP, actualizar tambien DTOs, validaciones, clientes API y cualquier prueba relacionada.
+- Si el cambio modifica un flujo visible para el usuario, revisar el impacto tanto en frontend como en backend y no asumir que un cambio en una sola capa es suficiente.
+- Siempre que sea posible, acompañar la funcionalidad con pruebas nuevas o con actualizacion de pruebas existentes, especialmente en los modulos que ya tienen cobertura automatizada.
+- Si el cambio impacta contenedores, variables de entorno o integraciones entre servicios, documentar el ajuste de inmediato para no dejar conocimiento oculto en el codigo.
 
-- creación de ramas;
-- estructura sugerida de cambios;
-- actualización de pruebas;
-- validaciones previas a integrar.
+En este proyecto es especialmente importante distinguir entre cambios locales de UI y cambios de contrato entre servicios, porque varios errores suelen aparecer no por la implementacion aislada, sino por desalineacion entre frontend, backends y entorno.
 
 ### 8.3 Ejecución de pruebas y validaciones
 
-Indique cómo ejecutar pruebas, linting, build u otras verificaciones antes de integrar cambios.
+Antes de integrar cambios se recomienda ejecutar validaciones acordes al modulo afectado. No siempre es necesario correr todo el stack de pruebas, pero si debe validarse al menos el area impactada.
+
+- En `Frontend/Principal`: ejecutar `npm run test:run` y, cuando el cambio lo justifique, `npm run build`.
+- En `Frontend/AdminDashboard`: ejecutar `npm test`.
+- En `Backend/AuthPersonalTrackingTorneos/api`: ejecutar `npm test`, `npm run test:e2e` cuando aplique, y `npm run build`.
+- En `Backend/PvP`: ejecutar `npm test`, `npm run test:e2e` cuando aplique, y `npm run build`.
+- En `Backend/ContenedorAdmin`: ejecutar `npm test` y `npm run build`.
+- En `Movil/cerebros-app`: ejecutar al menos `npm run lint` y probar el flujo correspondiente en Expo si el cambio afecta la app movil.
+- Si el cambio impacta infraestructura o integracion entre servicios, reconstruir y levantar contenedores con `docker compose build` y `docker compose up -d` o con un rebuild dirigido al servicio afectado.
+
+Adicionalmente, para cambios sensibles en autenticacion, torneos, PvP o administracion, conviene realizar una validacion manual minima del flujo completo, ya que parte del comportamiento depende de integraciones con ROBLE y de comunicacion entre contenedores.
 
 ### 8.4 Integración de cambios
 
-Explique cómo se incorporan cambios al repositorio principal.
+La incorporacion de cambios al repositorio principal debe hacerse de forma controlada. La practica recomendada es integrar cambios pequenos, con alcance claro y acompanados por validacion minima demostrable.
 
-Puede incluir:
+- Mantener el trabajo en ramas separadas mientras el cambio esta en desarrollo.
+- Antes de integrar, revisar que el codigo compile, que las pruebas del modulo afectado pasen y que no se hayan introducido cambios accidentales en archivos de entorno o configuracion compartida.
+- Preparar commits con mensajes claros que reflejen la funcionalidad o correccion realizada.
+- Cuando el equipo utilice revisiones, someter el cambio a revision tecnica antes de fusionarlo.
+- Tener presente que el flujo de despliegue automatizado definido en `.github/workflows/main.yml` se activa por `push` a la rama `release`; por ello, no conviene promover a esa rama cambios no verificados localmente o en entorno integrado.
+- Si el cambio requiere despliegue, verificar ademas que no rompe construccion de contenedores ni dependencias entre servicios antes de incorporarlo a `release`.
 
-- estrategia de ramas;
-- pull requests;
-- revisiones;
-- criterios mínimos para integrar.
+En resumen, el criterio minimo para integrar cambios deberia incluir: comprension clara del modulo afectado, validacion local del comportamiento esperado, pruebas o builds relevantes en estado satisfactorio y documentacion actualizada cuando el cambio altere infraestructura, variables, scripts o flujos del sistema.
 
 ## 9. Dependencias y servicios externos
 
-Documente las dependencias técnicas y servicios de terceros utilizados por el proyecto.
+La solucion depende de varios servicios externos y de integraciones tecnicas que condicionan autenticacion, persistencia, despliegue y parte del comportamiento competitivo. Para continuidad del desarrollo es importante entender que no todo el sistema vive dentro del repositorio: varios flujos clave requieren endpoints, credenciales y configuraciones que provienen de infraestructura externa o de servicios de terceros.
 
 ### 9.1 Servicios externos integrados
 
-Liste servicios externos relevantes.
+- **ROBLE Auth:** servicio externo utilizado para autenticacion, login, refresh, verificacion de token y, en algunos flujos, consulta de usuarios.
+- **ROBLE Database:** servicio externo utilizado para lectura, insercion y actualizacion de informacion persistente de los distintos modulos.
+- **OpenLab / servidor de despliegue:** entorno donde se publica la aplicacion y hacia el cual se orienta el workflow automatizado de despliegue en la rama `release`.
+- **GitHub Actions:** servicio de automatizacion usado para ejecutar el flujo de despliegue definido en `.github/workflows/main.yml`.
+- **Socket.IO/WebSockets:** aunque la implementacion vive en el propio backend PvP, el flujo de tiempo real depende de conectividad de red estable entre cliente y servicio websocket.
+- **Expo ecosystem:** en el cliente movil, el flujo de desarrollo depende de las herramientas y servicios asociados a Expo para ejecutar la app en web o dispositivos.
 
-Ejemplo:
-
-- autenticación;
-- almacenamiento;
-- envío de correos;
-- analítica;
-- APIs de terceros.
+Entre estas dependencias, ROBLE es la mas critica, porque concentra autenticacion y persistencia para varios contenedores del sistema.
 
 ### 9.2 Requisitos de acceso
 
-Indique qué accesos, cuentas, credenciales o configuraciones necesita un equipo nuevo para trabajar con estas integraciones.
+Un equipo nuevo necesita como minimo los siguientes accesos o configuraciones para trabajar de manera completa sobre el proyecto:
+
+- Credenciales o configuracion valida para los endpoints de ROBLE (`ROBLE_AUTH_BASE`, `ROBLE_DB_BASE`, `ROBLE_DBNAME` y variables relacionadas).
+- Archivos `.env` correctamente configurados para `Backend/AuthPersonalTrackingTorneos/api`, `Backend/PvP`, `Backend/ContenedorAdmin` y `Frontend/Principal`.
+- Credenciales administrativas o tokens de servicio cuando se requiera operar el backend admin o la sincronizacion entre servicios, por ejemplo `ADMIN_API_TOKEN`, `ADMIN_REFRESH_TOKEN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CONTENEDOR1_SERVICE_EMAIL` y `CONTENEDOR1_SERVICE_PASSWORD`.
+- Acceso al servidor o a los secretos configurados en GitHub Actions si el equipo tambien va a intervenir el despliegue hacia OpenLab.
+- En caso de trabajar sobre la app movil, un entorno Expo funcional y, segun la prueba, acceso a emuladores, dispositivo fisico o navegador.
+
+En la practica, sin configuracion valida de ROBLE el equipo puede avanzar en parte del desarrollo local, pero no podra validar completamente flujos de autenticacion, persistencia real, torneos o interacciones administrativas dependientes de datos oficiales.
 
 ### 9.3 Consideraciones de desarrollo y pruebas
 
-Explique si existen entornos sandbox, mocks, datos de prueba o limitaciones de uso.
+- Se debe tener en cuenta que la base de datos de el modulo de PVP es diferente a la del modulo central, por lo que las consultas, credenciales y configuraciones de entorno deben ser revisadas cuidadosamente para cada servicio.
+- No todos los flujos del sistema tienen un sandbox externo independiente; varias pruebas dependen del entorno ROBLE real o de configuraciones equivalentes.
+- Existen pruebas automatizadas que mockean servicios y permiten validar bastante logica sin depender siempre del entorno externo, especialmente en backends y frontend.
+- Para integraciones reales, conviene asumir que pueden aparecer limitaciones asociadas a credenciales faltantes, permisos insuficientes, nombres de base de datos incorrectos o endpoints no disponibles.
+- El proyecto ya ha requerido ajustes por restricciones reales del entorno externo, por ejemplo al eliminar supuestos de lectura publica cuando ROBLE no ofrecía ese soporte.
+- En cambios sobre PvP, torneos o administracion, es recomendable complementar la prueba automatizada con una validacion manual del flujo integrado, porque parte del comportamiento solo se observa cuando varios servicios interactuan entre si.
+- Si no se cuenta con acceso completo al entorno externo, una estrategia razonable es desarrollar con mocks, pruebas unitarias, e2e controladas y reconstruccion local de contenedores, dejando las verificaciones dependientes de ROBLE para una etapa posterior de integracion.
 
 ## 10. Convenciones del proyecto
 
