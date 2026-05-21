@@ -56,7 +56,7 @@ El repositorio esta organizado por grandes dominios funcionales y de soporte: fr
 |   `-- Principal/
 |-- Libreria/
 |-- Movil/
-|   `-- cerebros-app/
+|   `-- Cerebros-app/
 |-- Pruebas/
 |   |-- AuthPersonalTrackingTorneos/
 |   |-- ContenedorAdmin/
@@ -76,7 +76,7 @@ El repositorio esta organizado por grandes dominios funcionales y de soporte: fr
 - **Backend/AuthPersonalTrackingTorneos/**: contiene el backend central del proyecto, responsable de autenticacion, perfiles, estadisticas, progreso del usuario y gestion de torneos.
 - **Backend/ContenedorAdmin/**: contiene el backend administrativo que construye snapshots, overview, heartbeats y endpoints operativos para el dashboard.
 - **Backend/PvP/**: contiene el backend especializado en partidas PvP, ranking competitivo, validacion de jugadas y eventos asociados al modo competitivo.
-- **Movil/cerebros-app/**: contiene el cliente movil del proyecto construido con Expo/React Native.
+- **Movil/Cerebros-app/**: contiene el cliente movil del proyecto construido con Expo/React Native.
 - **Libreria/**: contiene la libreria relacionada con la logica de Sudoku, usada como apoyo para generacion, resolucion y validacion del juego.
 - **Pruebas/**: contiene informes de pruebas por contenedor, con evidencia consolidada de validacion backend, frontend e integracion.
 - **Arquitectura/**: contiene documentacion de arquitectura y material explicativo de la solucion desde una perspectiva de alto nivel.
@@ -101,7 +101,7 @@ El proyecto no esta organizado como una unica base de codigo por capas globales,
 - **Backend AuthPersonalTrackingTorneos:** en `Backend/AuthPersonalTrackingTorneos/api/src` la organizacion es modular por dominio. Existen modulos como `auth`, `personal-tracking`, `torneos`, `roble` y `common`. Cada modulo concentra controladores, servicios, DTOs, guards, utilidades y pruebas relacionadas con su propio contexto funcional.
 - **Backend PvP:** en `Backend/PvP/src` la estructura tambien es modular por dominio. Los modulos principales son `match`, `ranking`, `auth`, `roble`, `sudoku`, `webhook` y `common`. Esto permite aislar la logica competitiva, el ranking, la validacion de jugadas, la integracion con ROBLE y las utilidades transversales.
 - **Backend ContenedorAdmin:** en `Backend/ContenedorAdmin/src` la organizacion se centra en los modulos `admin`, `auth`, `live`, `health` y `common`. Aqui predomina la construccion de endpoints operativos, autenticacion administrativa, consolidacion de snapshots y soporte de observabilidad.
-- **Cliente movil:** en `Movil/cerebros-app` la organizacion responde a patrones de Expo/React Native, manteniendo separacion entre vistas, componentes e integraciones, aunque su nivel de madurez y cobertura puede diferir del frontend principal.
+- **Cliente movil:** en `Movil/Cerebros-app` la organizacion responde a patrones de Expo/React Native, manteniendo separacion entre vistas, componentes e integraciones, aunque su nivel de madurez y cobertura puede diferir del frontend principal.
 - **Libreria de Sudoku:** funciona como componente especializado y reutilizable, separado del codigo de los clientes y servicios para evitar duplicar logica de generacion, resolucion y validacion del juego.
 
 En terminos practicos, la solucion combina tres criterios de organizacion: separacion por servicio, modularidad por dominio dentro de cada backend y separacion por responsabilidades dentro de las aplicaciones cliente. Este enfoque facilita mantenimiento, pruebas, despliegue independiente y evolucion incremental.
@@ -126,12 +126,12 @@ El proyecto utiliza contenedores Docker como mecanismo principal para ejecutar d
 
 ### 5.1 Contenedores utilizados
 
-- **`frontend` / `cerebro-frontend`:** sirve la aplicacion web principal del usuario final. Expone la interfaz de autenticacion, Sudoku, perfil, torneos y acceso al modo PvP.
-- **`cerebro-api`:** ejecuta el backend central `AuthPersonalTrackingTorneos`, responsable de autenticacion, seguimiento del usuario y gestion de torneos.
-- **`backend-pvp` / `cerebro-backend-pvp`:** ejecuta el backend especializado en PvP, ranking competitivo, validacion de jugadas y soporte de partidas uno contra uno.
-- **`backend-admin` / `cerebro-backend-admin`:** ejecuta el backend administrativo que consolida snapshots, datos agregados, heartbeats y endpoints de monitoreo.
-- **`admin-dashboard` / `cerebro-admin-dashboard`:** sirve la interfaz web administrativa consumida por operadores o administradores del sistema.
-- **`pvp-simulador` / `cerebro-pvp-simulador`:** levanta un entorno auxiliar para simulacion o validacion manual de flujos PvP.
+- **`frontend` / `Cerebro-frontend`:** sirve la aplicacion web principal del usuario final. Expone la interfaz de autenticacion, Sudoku, perfil, torneos y acceso al modo PvP.
+- **`Cerebro-api`:** ejecuta el backend central `AuthPersonalTrackingTorneos`, responsable de autenticacion, seguimiento del usuario y gestion de torneos.
+- **`backend-pvp` / `Cerebro-backend-pvp`:** ejecuta el backend especializado en PvP, ranking competitivo, validacion de jugadas y soporte de partidas uno contra uno.
+- **`backend-admin` / `Cerebro-backend-admin`:** ejecuta el backend administrativo que consolida snapshots, datos agregados, heartbeats y endpoints de monitoreo.
+- **`admin-dashboard` / `Cerebro-admin-dashboard`:** sirve la interfaz web administrativa consumida por operadores o administradores del sistema.
+- **`pvp-simulador` / `Cerebro-pvp-simulador`:** levanta un entorno auxiliar para simulacion o validacion manual de flujos PvP.
 
 Actualmente la solucion no define un contenedor propio de base de datos, ya que la autenticacion y persistencia dependen de ROBLE como servicio externo.
 
@@ -165,7 +165,7 @@ docker compose up -d
 Reconstruccion y recreacion forzada de servicios especificos cuando se modifica su codigo o Dockerfile:
 
 ```bash
-docker compose up -d --build --force-recreate frontend backend-admin cerebro-api backend-pvp admin-dashboard
+docker compose up -d --build --force-recreate frontend backend-admin Cerebro-api backend-pvp admin-dashboard
 ```
 
 Apagado del entorno:
@@ -178,7 +178,7 @@ En desarrollo tambien es comun reconstruir un unico servicio, por ejemplo `docke
 
 ### 5.4 Redes, puertos y volúmenes
 
-Los contenedores se comunican principalmente a traves de la red por defecto creada por Docker Compose. Esto permite que cada servicio resuelva a los demas por su nombre de servicio, por ejemplo `http://cerebro-api:3000/api` o `http://backend-pvp:3001`, sin necesidad de configuraciones manuales de red adicionales.
+Los contenedores se comunican principalmente a traves de la red por defecto creada por Docker Compose. Esto permite que cada servicio resuelva a los demas por su nombre de servicio, por ejemplo `http://Cerebro-api:3000/api` o `http://backend-pvp:3001`, sin necesidad de configuraciones manuales de red adicionales.
 
 Puertos expuestos o publicados mas relevantes:
 
@@ -186,7 +186,7 @@ Puertos expuestos o publicados mas relevantes:
 - **`admin-dashboard`:** publica `127.0.0.1:5052:80`, por lo que el panel admin queda accesible en `http://127.0.0.1:5052`.
 - **`pvp-simulador`:** publica `3003:3003`.
 - **`backend-admin`:** expone internamente el puerto `3001` mediante `expose`, pensado para consumo entre contenedores.
-- **`cerebro-api` y `backend-pvp`:** no publican puertos al host en este compose; se consumen internamente desde los otros servicios por la red de Compose.
+- **`Cerebro-api` y `backend-pvp`:** no publican puertos al host en este compose; se consumen internamente desde los otros servicios por la red de Compose.
 
 En cuanto a volumenes, el `docker-compose.yml` actual no declara volumenes persistentes personalizados. Esto significa que el stack depende sobre todo de imagenes reconstruibles, variables de entorno y servicios externos, mas que de almacenamiento persistente local dentro de Docker.
 
@@ -238,7 +238,7 @@ Los scripts mas relevantes por subproyecto son los siguientes:
   - `npm run start:prod`: ejecuta la salida compilada.
   - `npm run lint`: ejecuta ESLint sobre el codigo del contenedor admin.
   - `npm test`: ejecuta la suite de pruebas del contenedor admin.
-- **`Movil/cerebros-app`**
+- **`Movil/Cerebros-app`**
   - `npm start`: inicia Expo.
   - `npm run android`: abre el flujo de desarrollo para Android.
   - `npm run ios`: abre el flujo de desarrollo para iOS.
@@ -253,7 +253,7 @@ A nivel de infraestructura, tambien es comun complementar estos scripts con coma
 Los scripts auxiliares o no estrictamente ligados a un `package.json` se encuentran en ubicaciones puntuales del repositorio:
 
 - **`Backend/PvP/test_pvp.py`**: script auxiliar en Python para validaciones o simulaciones relacionadas con el flujo PvP.
-- **`Movil/cerebros-app/scripts/reset-project.js`**: script usado por Expo para reiniciar o normalizar el proyecto movil.
+- **`Movil/Cerebros-app/scripts/reset-project.js`**: script usado por Expo para reiniciar o normalizar el proyecto movil.
 - **`.github/workflows/`**: aunque no son scripts de ejecucion local tradicional, contienen automatizaciones relevantes para integracion y despliegue del proyecto.
 
 En este repositorio no existe una carpeta raiz unica como `scripts/` o `tools/` que concentre todas las automatizaciones; por eso es recomendable inspeccionar el `package.json` y las carpetas internas del modulo sobre el que se va a trabajar.
@@ -312,7 +312,7 @@ Las variables mas importantes o requeridas por servicio son las siguientes:
   - `VITE_PVP_WEBSOCKET_URL`: URL del websocket de PvP.
   - `VITE_APP_BASE_PATH`: base path de la aplicacion en Vite.
 - **Cliente movil**
-  - `EXPO_PUBLIC_CEREBRO_BASE_URL`: base URL general del ecosistema CEREBRO.
+  - `EXPO_PUBLIC_Cerebro_BASE_URL`: base URL general del ecosistema Cerebro.
   - `EXPO_PUBLIC_AUTH_API_BASE_URL`: base URL del backend de autenticacion/central consumido por la app movil.
 
 Algunas variables pueden tener valores por defecto en codigo o en `docker-compose.yml`, pero aun asi deben ser revisadas al cambiar de entorno.
@@ -322,7 +322,7 @@ Algunas variables pueden tener valores por defecto en codigo o en `docker-compos
 Las variables cambian segun el entorno de ejecucion, especialmente en estos aspectos:
 
 - **Desarrollo local:** suelen apuntar a `localhost`, a puertos publicados por Docker o a servicios levantados manualmente. Ejemplos: `FRONTEND_ORIGIN` con origenes locales, `CONTENEDOR1_BASE_URL=http://localhost:3002` en algunos escenarios, o `VITE_AUTH_API_BASE_URL=/api` cuando se usa proxy.
-- **Entorno Docker local integrado:** varias variables dejan de apuntar a `localhost` y pasan a resolverse por nombre de servicio dentro de la red de Compose, como `http://cerebro-api:3000/api` o `http://backend-pvp:3001`.
+- **Entorno Docker local integrado:** varias variables dejan de apuntar a `localhost` y pasan a resolverse por nombre de servicio dentro de la red de Compose, como `http://Cerebro-api:3000/api` o `http://backend-pvp:3001`.
 - **Despliegue/OpenLab o produccion:** cambian los dominios publicos, los origenes permitidos, las credenciales administrativas y, potencialmente, las bases de datos ROBLE asociadas a cada servicio.
 - **Pruebas:** algunas variables pueden ser sustituidas por mocks, valores de timeout mas bajos o archivos `.env` especificos del servicio, dependiendo de si la prueba es unitaria, de integracion o de contenedores.
 
@@ -361,7 +361,7 @@ Para empezar a desarrollar se recomienda seguir, en orden, estos pasos:
 
 - Clonar el repositorio en la maquina de trabajo.
 - Revisar `README.md`, `Instalacion.md` y este `Desarrollo.md` para entender arquitectura, requisitos y forma de ejecucion.
-- Instalar las dependencias del modulo sobre el que se va a trabajar; por ejemplo, `npm install` dentro de `Frontend/Principal`, `Backend/AuthPersonalTrackingTorneos/api`, `Backend/PvP`, `Backend/ContenedorAdmin` o `Movil/cerebros-app`, segun corresponda.
+- Instalar las dependencias del modulo sobre el que se va a trabajar; por ejemplo, `npm install` dentro de `Frontend/Principal`, `Backend/AuthPersonalTrackingTorneos/api`, `Backend/PvP`, `Backend/ContenedorAdmin` o `Movil/Cerebros-app`, segun corresponda.
 - Configurar los archivos `.env` necesarios para los servicios involucrados, verificando especialmente variables ROBLE, URLs internas y credenciales administrativas.
 - Decidir si el trabajo se realizara sin contenedores o con el entorno integrado por Docker Compose. Para cambios transversales entre frontend y varios backends, suele ser mas practico usar contenedores.
 - Levantar los servicios requeridos. En entorno integrado, esto normalmente implica `docker compose up -d`; en desarrollo por modulo, puede bastar con iniciar solo el servicio afectado con su script `start:dev`, `dev` o equivalente.
@@ -390,7 +390,7 @@ Antes de integrar cambios se recomienda ejecutar validaciones acordes al modulo 
 - En `Backend/AuthPersonalTrackingTorneos/api`: ejecutar `npm test`, `npm run test:e2e` cuando aplique, y `npm run build`.
 - En `Backend/PvP`: ejecutar `npm test`, `npm run test:e2e` cuando aplique, y `npm run build`.
 - En `Backend/ContenedorAdmin`: ejecutar `npm test` y `npm run build`.
-- En `Movil/cerebros-app`: ejecutar al menos `npm run lint` y probar el flujo correspondiente en Expo si el cambio afecta la app movil.
+- En `Movil/Cerebros-app`: ejecutar al menos `npm run lint` y probar el flujo correspondiente en Expo si el cambio afecta la app movil.
 - Si el cambio impacta infraestructura o integracion entre servicios, reconstruir y levantar contenedores con `docker compose build` y `docker compose up -d` o con un rebuild dirigido al servicio afectado.
 
 Adicionalmente, para cambios sensibles en autenticacion, torneos, PvP o administracion, conviene realizar una validacion manual minima del flujo completo, ya que parte del comportamiento depende de integraciones con ROBLE y de comunicacion entre contenedores.
@@ -447,8 +447,7 @@ En la practica, sin configuracion valida de ROBLE el equipo puede avanzar en par
 
 ## 10. Convenciones del proyecto
 
-Las convenciones del proyecto buscan mantener consistencia entre varios servicios, clientes y documentos que evolucionan en paralelo. Dado que CEREBRO no es una unica aplicacion sino un conjunto de modulos relacionados, seguir convenciones comunes reduce errores de integracion, facilita la lectura del codigo y hace mas simple que nuevos equipos entiendan la solucion sin depender demasiado del contexto oral del equipo anterior.
-
+Las convenciones del proyecto buscan mantener consistencia entre varios servicios, clientes y documentos que evolucionan en paralelo. Dado que Cerebro no es una unica aplicacion sino un conjunto de modulos relacionados, seguir convenciones comunes reduce errores de integracion, facilita la lectura del codigo y hace mas simple que nuevos equipos entiendan la solucion sin depender demasiado del contexto oral del equipo anterior.
 
 ### 10.1 Convenciones de código
 
@@ -479,7 +478,6 @@ Las convenciones del proyecto buscan mantener consistencia entre varios servicio
 - **Consistencia en nombres y rutas:** al mencionar carpetas, servicios, scripts o archivos, debe usarse el mismo nombre que aparece en el repositorio para evitar ambiguedades.
 - **Enfoque en continuidad:** la documentacion tecnica debe escribirse pensando en que otro equipo pueda usarla para instalar, ejecutar, mantener y extender el sistema sin rehacer el analisis desde cero.
 - **Complemento con evidencia cuando aplique:** en temas de validacion, pruebas o decisiones relevantes, conviene enlazar o referenciar carpetas como `Pruebas/`, diagramas o archivos de configuracion que respalden lo documentado.
-
 
 ## 11. Problemas frecuentes y recomendaciones
 
