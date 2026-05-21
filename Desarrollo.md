@@ -89,36 +89,35 @@ El repositorio esta organizado por grandes dominios funcionales y de soporte: fr
 - **Informe.md**: documento principal del proyecto desde la perspectiva academica o de entrega.
 - **Desarrollo.md**: manual tecnico orientado a continuidad, mantenimiento y trabajo futuro sobre el repositorio.
 
-### 3.2 Descripción de directorios y archivos relevantes
-
-Documente las carpetas y archivos principales del repositorio.
-
-Ejemplo:
-
-- **frontend/**: contiene la aplicación cliente
-- **backend/**: contiene la lógica de negocio y la API
-- **scripts/**: contiene scripts auxiliares de desarrollo, pruebas o despliegue
-- **docker/**: contiene archivos relacionados con contenedores
-- **docs/**: contiene documentación técnica adicional
-
 ## 4. Organización de la solución a nivel de código
-
-Explique cómo se traduce la arquitectura del sistema en la estructura real del código.
+La arquitectura del sistema se traduce en el codigo mediante una organizacion principalmente orientada por servicios y dominios funcionales. En lugar de concentrar toda la logica en una sola aplicacion, el repositorio separa frontend, backends especializados, cliente movil, libreria de juego y documentacion tecnica. Dentro de cada servicio, la estructura sigue convenciones propias de la tecnologia usada, pero en general mantiene una distribucion clara entre presentacion, logica de negocio, integracion con servicios externos y utilidades compartidas.
 
 ### 4.1 Organización por módulos o capas
 
-Describa si el proyecto está organizado por capas, módulos, dominios, servicios u otro criterio.
+El proyecto no esta organizado como una unica base de codigo por capas globales, sino como una composicion de servicios y aplicaciones que internamente combinan organizacion por dominios y por responsabilidades tecnicas.
 
-Ejemplo:
+- **Frontend principal:** en `Frontend/Principal/src` la organizacion gira alrededor de capas de interfaz y consumo de servicios. Se distinguen `pages` para pantallas principales, `components` para piezas reutilizables de UI, `routes` para navegacion, `context` para estado global compartido, `hooks` para logica reutilizable del lado cliente, `services` para integracion HTTP, `lib` para utilidades de apoyo y `styles` para estilos globales o compartidos.
+- **Backend AuthPersonalTrackingTorneos:** en `Backend/AuthPersonalTrackingTorneos/api/src` la organizacion es modular por dominio. Existen modulos como `auth`, `personal-tracking`, `torneos`, `roble` y `common`. Cada modulo concentra controladores, servicios, DTOs, guards, utilidades y pruebas relacionadas con su propio contexto funcional.
+- **Backend PvP:** en `Backend/PvP/src` la estructura tambien es modular por dominio. Los modulos principales son `match`, `ranking`, `auth`, `roble`, `sudoku`, `webhook` y `common`. Esto permite aislar la logica competitiva, el ranking, la validacion de jugadas, la integracion con ROBLE y las utilidades transversales.
+- **Backend ContenedorAdmin:** en `Backend/ContenedorAdmin/src` la organizacion se centra en los modulos `admin`, `auth`, `live`, `health` y `common`. Aqui predomina la construccion de endpoints operativos, autenticacion administrativa, consolidacion de snapshots y soporte de observabilidad.
+- **Cliente movil:** en `Movil/cerebros-app` la organizacion responde a patrones de Expo/React Native, manteniendo separacion entre vistas, componentes e integraciones, aunque su nivel de madurez y cobertura puede diferir del frontend principal.
+- **Libreria de Sudoku:** funciona como componente especializado y reutilizable, separado del codigo de los clientes y servicios para evitar duplicar logica de generacion, resolucion y validacion del juego.
 
-- capa de presentación;
-- capa de lógica de negocio;
-- capa de persistencia;
-- integración con servicios externos.
+En terminos practicos, la solucion combina tres criterios de organizacion: separacion por servicio, modularidad por dominio dentro de cada backend y separacion por responsabilidades dentro de las aplicaciones cliente. Este enfoque facilita mantenimiento, pruebas, despliegue independiente y evolucion incremental.
 
 ### 4.2 Relación entre componentes del sistema y código fuente
 
-Explique en qué parte del repositorio se encuentra implementado cada componente principal del sistema.
+- **Interfaz web principal del usuario:** implementada principalmente en `Frontend/Principal/src`, con especial presencia en `pages`, `components`, `routes`, `context`, `hooks` y `services`.
+- **Autenticacion y gestion de usuarios:** implementadas en `Backend/AuthPersonalTrackingTorneos/api/src/auth`, con apoyo del frontend principal en las vistas y servicios de autenticacion.
+- **Seguimiento del usuario y progresion:** implementados en `Backend/AuthPersonalTrackingTorneos/api/src/personal-tracking`, mientras su consumo y visualizacion viven principalmente en `Frontend/Principal/src/pages`, `context` y `services`.
+- **Torneos:** implementados en `Backend/AuthPersonalTrackingTorneos/api/src/torneos` y consumidos desde el frontend principal en paginas, formularios y servicios asociados a torneos.
+- **PvP competitivo:** implementado en `Backend/PvP/src/match` y `Backend/PvP/src/ranking`, con soporte de `sudoku`, `webhook` y `common`; en el frontend principal se integra mediante paginas, hooks y servicios orientados al flujo PvP.
+- **Observabilidad y administracion:** implementadas en `Backend/ContenedorAdmin/src/admin`, `live`, `auth` y `health`, mientras la interfaz operativa correspondiente se encuentra en `Frontend/AdminDashboard`.
+- **Persistencia y autenticacion externa:** encapsuladas a traves de los modulos `roble` de los distintos backends, que abstraen la comunicacion con ROBLE y evitan distribuir directamente esa logica por todo el codigo.
+- **Logica de Sudoku reutilizable:** centralizada en `Libreria/` y complementada, en el caso del backend PvP, por el modulo `Backend/PvP/src/sudoku` para necesidades del dominio competitivo.
+- **Pruebas automatizadas:** distribuidas dentro de los propios servicios mediante archivos `*.spec.ts` y `test/*.e2e-spec.ts`, y complementadas por informes consolidados en `Pruebas/`.
+
+Esta correspondencia entre arquitectura y codigo fuente es importante para la continuidad del proyecto, porque permite que un equipo nuevo no solo entienda que componentes existen, sino tambien exactamente en que zonas del repositorio debe intervenir cuando necesite modificar autenticacion, juego, estadisticas, torneos, PvP, administracion o despliegue.
 
 ## 5. Contenedores
 
