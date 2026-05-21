@@ -268,45 +268,86 @@ En este repositorio no existe una carpeta raiz unica como `scripts/` o `tools/` 
 - Antes de ejecutar scripts que reconstruyan contenedores o integren servicios, conviene revisar si hay cambios locales no comprometidos, especialmente en archivos de entorno o configuracion compartida.
 
 ## 7. Variables de entorno
-
-Documente las variables de entorno necesarias para el funcionamiento del sistema.
+Las variables de entorno son un elemento central del proyecto porque controlan integraciones externas, puertos, URLs internas entre contenedores, origenes permitidos y credenciales administrativas. La mayor parte de los servicios no puede operar correctamente sin una configuracion minima de entorno, especialmente los backends que dependen de ROBLE y de la comunicacion entre contenedores.
 
 ### 7.1 Variables requeridas
 
-Liste las variables obligatorias para ejecutar el proyecto.
+Las variables mas importantes o requeridas por servicio son las siguientes:
 
-Ejemplo:
+- **Backend AuthPersonalTrackingTorneos**
+  - `ROBLE_AUTH_BASE`: base URL del servicio de autenticacion de ROBLE.
+  - `ROBLE_DB_BASE`: base URL del servicio de base de datos de ROBLE.
+  - `ROBLE_DBNAME`: nombre de la base de datos usada por el backend central.
+  - `ROBLE_AUTH_USERS_PATHS`: ruta o plantilla para listado de usuarios desde ROBLE.
+  - `PORT`: puerto del servicio.
+  - `FRONTEND_ORIGIN`: origenes permitidos para CORS.
+  - `CONTENEDOR2_BASE_URL`: URL interna del backend PvP para integraciones relacionadas con competencia.
+  - `ROBLE_ALLOW_SELF_SIGNED`: habilita o deshabilita certificados self-signed cuando aplica.
+- **Backend PvP**
+  - `ROBLE_AUTH_BASE`: base URL de autenticacion ROBLE.
+  - `ROBLE_DB_BASE`: base URL de base de datos ROBLE.
+  - `ROBLE_DBNAME`: nombre de la base de datos del modulo PvP.
+  - `PORT`: puerto del backend PvP.
+  - `CONTENEDOR1_BASE_URL`: URL del backend central para validaciones e integraciones de torneo.
+  - `CONTENEDOR1_REQUEST_TIMEOUT_MS`: timeout para llamadas al backend central.
+  - `ROBLE_REQUEST_TIMEOUT_MS`: timeout para llamadas a ROBLE.
+  - `CONTENEDOR1_SERVICE_EMAIL` y `CONTENEDOR1_SERVICE_PASSWORD`: credenciales de servicio para sincronizacion PvP hacia el backend central cuando se usan.
+- **Backend ContenedorAdmin**
+  - `PORT`: puerto del backend administrativo.
+  - `CONTENEDOR1_BASE_URL`: URL del backend central.
+  - `CONTENEDOR2_BASE_URL`: URL del backend PvP.
+  - `ROBLE_AUTH_BASE`: base URL de autenticacion ROBLE.
+  - `ROBLE_DB_BASE`: base URL de base de datos ROBLE.
+  - `ROBLE_DBNAME`: base de datos objetivo para ciertas consultas administrativas.
+  - `ADMIN_API_TOKEN`, `ADMIN_REFRESH_TOKEN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`: mecanismos posibles de autenticacion administrativa.
+  - `ADMIN_CACHE_TTL_MS`: tiempo de cache para snapshots o datos agregados.
+  - `ADMIN_LIVE_TTL_MS`, `ADMIN_LIVE_CLEANUP_INTERVAL_MS`, `ADMIN_LIVE_MAX_EVENTS`: variables de comportamiento del modulo live.
+  - `ROBLE_ALLOW_SELF_SIGNED`: configuracion opcional para certificados self-signed.
+- **Frontend Principal**
+  - `VITE_AUTH_API_BASE_URL`: base URL del backend central.
+  - `VITE_PVP_API_BASE_URL`: base URL del backend PvP.
+  - `VITE_PVP_WEBHOOK_RECEIVER_URL`: endpoint receptor de webhooks o integracion relacionada.
+  - `VITE_PVP_WEBSOCKET_URL`: URL del websocket de PvP.
+  - `VITE_APP_BASE_PATH`: base path de la aplicacion en Vite.
+- **Cliente movil**
+  - `EXPO_PUBLIC_CEREBRO_BASE_URL`: base URL general del ecosistema CEREBRO.
+  - `EXPO_PUBLIC_AUTH_API_BASE_URL`: base URL del backend de autenticacion/central consumido por la app movil.
 
-- `PORT`
-- `DATABASE_URL`
-- `JWT_SECRET`
-- `API_KEY`
-- `FRONTEND_URL`
+Algunas variables pueden tener valores por defecto en codigo o en `docker-compose.yml`, pero aun asi deben ser revisadas al cambiar de entorno.
 
 ### 7.2 Variables por ambiente
 
-Indique qué variables cambian según el ambiente.
+Las variables cambian segun el entorno de ejecucion, especialmente en estos aspectos:
 
-Ejemplo:
+- **Desarrollo local:** suelen apuntar a `localhost`, a puertos publicados por Docker o a servicios levantados manualmente. Ejemplos: `FRONTEND_ORIGIN` con orígenes locales, `CONTENEDOR1_BASE_URL=http://localhost:3002` en algunos escenarios, o `VITE_AUTH_API_BASE_URL=/api` cuando se usa proxy.
+- **Entorno Docker local integrado:** varias variables dejan de apuntar a `localhost` y pasan a resolverse por nombre de servicio dentro de la red de Compose, como `http://cerebro-api:3000/api` o `http://backend-pvp:3001`.
+- **Despliegue/OpenLab o produccion:** cambian los dominios publicos, los orígenes permitidos, las credenciales administrativas y, potencialmente, las bases de datos ROBLE asociadas a cada servicio.
+- **Pruebas:** algunas variables pueden ser sustituidas por mocks, valores de timeout mas bajos o archivos `.env` especificos del servicio, dependiendo de si la prueba es unitaria, de integracion o de contenedores.
 
-- desarrollo;
-- pruebas;
-- producción.
+En terminos practicos, las variables mas sensibles al ambiente son las URLs de integracion, credenciales administrativas, nombre de base de datos ROBLE, puertos, origenes CORS y configuraciones de tiempo de espera.
 
 ### 7.3 Archivos de configuración
 
-Explique qué archivos de entorno se usan y cómo deben configurarse.
+Los archivos de entorno localizados actualmente en el repositorio son:
 
-Ejemplo:
+- **`Backend/AuthPersonalTrackingTorneos/api/.env`**: configuracion principal del backend central.
+- **`Backend/PvP/.env`**: configuracion principal del backend PvP.
+- **`Backend/ContenedorAdmin/.env.example`**: plantilla de referencia para variables del backend administrativo.
+- **`Backend/ContenedorAdmin/.env`**: configuracion local del backend administrativo, cuando existe en el entorno de desarrollo.
+- **`Frontend/Principal/.env`**: configuracion del frontend principal con variables `VITE_*`.
 
-- `.env`
-- `.env.development`
-- `.env.production`
-- `.env.example`
+Ademas de estos archivos, `docker-compose.yml` inyecta variables mediante `env_file` y mediante bloques `environment`, por lo que la configuracion efectiva de un contenedor puede resultar de la combinacion de ambos mecanismos.
+
+La recomendacion para nuevos equipos es partir de los `.env` existentes o de `.env.example` cuando aplique, revisar cada valor segun el entorno objetivo y evitar asumir que los valores de desarrollo local coinciden con los del despliegue integrado o productivo.
 
 ### 7.4 Manejo seguro de secretos
 
-Indique qué variables son sensibles, cómo deben gestionarse y cuáles no deben subirse al repositorio.
+- Tratar como sensibles todas las credenciales administrativas y de servicio, especialmente `ADMIN_API_TOKEN`, `ADMIN_REFRESH_TOKEN`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CONTENEDOR1_SERVICE_EMAIL` y `CONTENEDOR1_SERVICE_PASSWORD`.
+- Considerar tambien sensibles los nombres de base de datos y endpoints de integracion cuando esten asociados a entornos reales de ROBLE.
+- No subir al repositorio valores reales de tokens, contrase�as o credenciales de administracion; para compartir configuracion base, preferir archivos tipo `.env.example`.
+- Mantener separados los valores de desarrollo, pruebas y despliegue productivo, evitando reutilizar secretos de produccion en ambientes locales.
+- Si se modifica una variable sensible en un contenedor o servicio, revisar el impacto en `docker-compose.yml`, en los `.env` relacionados y en cualquier automatizacion de despliegue o GitHub Actions.
+- Documentar el nombre y el proposito de la variable en el repositorio, pero gestionar sus valores reales por canales seguros externos al control de versiones.
 
 ## 8. Flujo de trabajo de desarrollo
 
