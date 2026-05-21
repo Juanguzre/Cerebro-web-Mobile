@@ -1,5 +1,3 @@
-
-
 ## 1. Introducción
 
 CEREBRO surge en el contexto del crecimiento de las plataformas digitales orientadas al entretenimiento interactivo y al desarrollo de habilidades cognitivas. En este escenario, los juegos de desafío mental, y en particular el Sudoku, representan una oportunidad para construir experiencias que no solo entretengan, sino que también promuevan concentración, constancia, análisis y superación personal. A partir de esta base, el proyecto plantea una plataforma que combine juego, seguimiento del progreso y dinámicas competitivas dentro de un mismo ecosistema tecnológico.
@@ -52,7 +50,6 @@ El alcance del proyecto comprenderá el diseño e implementación de una platafo
 
 Fuera del alcance inmediato del proyecto quedarán, por ahora, la incorporación de un catálogo amplio de juegos adicionales, esquemas avanzados de monetización, analítica predictiva, infraestructura distribuida de alta complejidad y cualquier funcionalidad que no sea prioritaria para consolidar la plataforma base.
 
-
 ## 4. Objetivos
 
 ### 4.1 Objetivo General
@@ -69,6 +66,7 @@ Desarrollar una primera versión funcional de la plataforma CEREBRO, centrada in
 - Implementar un módulo de pruebas que permita validar componentes, integraciones, flujos completos y condiciones operativas críticas del sistema.
 
 ---
+
 ## 5. Estado del arte / soluciones relacionadas
 
 ### 5.1 Gamificación
@@ -171,7 +169,6 @@ CEREBRO se posiciona como un aporte relevante al integrar de manera coherente:
 
 A diferencia de las plataformas analizadas, que suelen especializarse en uno de estos componentes, CEREBRO propone una integración integral de progresión, competencia y solidez arquitectónica dentro del ámbito de los juegos de desafío mental, configurándose como una contribución innovadora en este contexto.
 
-
 ## 6. Requerimientos
 
 ### 6.1 Funcionales
@@ -205,7 +202,6 @@ Definirán las condiciones de calidad, restricciones técnicas y atributos que d
 - El sistema deberá incluir mecanismos de observabilidad, como métricas, monitoreo de actividad y estado de servicios.
 - El producto deberá desarrollarse con enfoque incremental, priorizando funcionalidades esenciales antes de ampliar alcance.
 
-
 ## 7. Diseño y arquitectura
 
 Esta sección describe cómo se estructura la solución de CEREBRO a nivel conceptual y técnico, justificando las decisiones que tienen mayor impacto sobre el desarrollo, la mantenibilidad y la escalabilidad del sistema.
@@ -216,12 +212,22 @@ La evaluación de alternativas se concentró en decisiones estructurales que afe
 
 En el módulo de Sudoku se analizaron alternativas basadas en tableros prefabricados y en generación dinámica. Se adoptó la generación dinámica apoyada en una librería especializada con resolución y verificación de unicidad, porque evita depender de catálogos estáticos y permite controlar con mayor rigor la validez del tablero. Dentro de esta decisión, el uso de semillas se definió como mecanismo central para reproducir exactamente una partida, compartir el mismo reto entre jugadores y auditar resultados posteriores. Esta elección tiene un impacto directo sobre la equidad de PvP y torneos, ya que garantiza que la comparación entre jugadores se realice sobre una misma instancia de juego y no sobre tableros equivalentes solo de manera aproximada.
 
+| Alternativa en Sudoku | Ventajas | Desventajas | Evaluación frente a los criterios | Decisión |
+| --- | --- | --- | --- | --- |
+| Tableros prefabricados | Implementación inicial más simple, menor costo de cómputo al momento de jugar | Catálogo finito, menor flexibilidad, más difícil garantizar variedad y trazabilidad fina entre partidas | Favorece simplicidad operativa, pero limita evolución, auditabilidad y control de equidad | No adoptada |
+| Generación dinámica con validación de unicidad | Permite variedad controlada, verificación técnica del tablero, mejor ajuste de dificultad y uso de semillas reproducibles | Mayor complejidad de implementación y validación | Responde mejor a equidad, trazabilidad, mantenibilidad y crecimiento del sistema | Adoptada |
+
 También se evaluó cómo representar la dificultad, el puntaje y la progresión del jugador. Frente a un enfoque centrado únicamente en completar partidas, se adoptó un esquema que relaciona dificultad del tablero, desempeño del usuario, estadísticas, experiencia, niveles y logros. Esta decisión permite que la progresión no dependa solo de la frecuencia de uso, sino también de métricas consistentes con el reto resuelto, haciendo que la gamificación tenga una base medible y coherente con la experiencia competitiva. De esta manera, el sistema puede registrar resultados, comparar rendimiento y sostener rankings y recompensas sobre información homogénea.
 
 En la arquitectura del módulo PvP se compararon alternativas de validación client-side y server-side, así como esquemas de comunicación puramente basados en polling o completamente orientados a sockets. La solución adoptada centraliza en backend la validación de jugadas, el estado oficial del match, la finalización y el abandono, porque en un entorno competitivo la lógica del cliente no puede considerarse fuente confiable. Para la sincronización se adoptó un enfoque híbrido: polling para consultar el estado visible de la partida y webhooks para notificar eventos relevantes entre servicios. Esta combinación reduce complejidad operativa frente a una infraestructura completamente en tiempo real, pero conserva trazabilidad, desacoplamiento y capacidad de integración con otros módulos.
 
 En el módulo de torneos, la evaluación se centró en la necesidad de coordinar inscripción, control de estados, sesiones oficiales de juego y generación de ranking. Frente a una solución donde el torneo fuera solo un contenedor visual de partidas, se adoptó un módulo con reglas explícitas de acceso, participación y cierre, integrado con autenticación, Sudoku y ranking. Esta decisión permite que el torneo funcione como una estructura competitiva real, con control sobre quién participa, cuándo se habilita una sesión oficial, cómo se registran los resultados y de qué manera se actualiza la clasificación. En conjunto, estas decisiones muestran que la evaluación de alternativas no se limitó a elegir tecnologías de interfaz o soporte, sino a justificar los mecanismos que sostienen la reproducibilidad del juego, la progresión del usuario y la integridad competitiva del sistema.
 
+| Decisión competitiva | Alternativa 1 | Alternativa 2 | Criterio más afectado | Alternativa adoptada y justificación |
+| --- | --- | --- | --- | --- |
+| Validación de jugadas PvP | Client-side | Server-side | Integridad competitiva | Server-side, porque el backend debe ser la fuente de verdad para evitar inconsistencias y manipulación desde el cliente |
+| Sincronización de partidas PvP | Polling puro | Sockets en tiempo real absoluto | Complejidad operativa y trazabilidad | Enfoque híbrido, combinando polling para estado visible y webhooks entre servicios, ya que equilibra simplicidad, desacoplamiento y coordinación |
+| Modelo de torneo | Contenedor visual de partidas | Módulo con reglas explícitas de acceso, estados y ranking | Trazabilidad y mantenibilidad | Módulo con reglas explícitas, porque permite controlar inscripción, sesiones oficiales, resultados y clasificación de forma coherente |
 
 ### 7.2 Arquitectura
 
@@ -230,6 +236,7 @@ En el módulo de torneos, la evaluación se centró en la necesidad de coordinar
 CEREBRO se organiza bajo una arquitectura cliente-servidor, modular y desplegada mediante contenedores. La solución combina una aplicación principal para el usuario final, varios servicios backend especializados y un entorno administrativo orientado a observabilidad y operación. Este enfoque permite separar responsabilidades entre autenticación, juego, seguimiento del usuario, competencia PvP, torneos y administración, evitando concentrar toda la lógica en un único componente.
 
 De manera general, la solución se apoya en un frontend que centraliza la experiencia del usuario, un backend principal que resuelve autenticación, progreso y torneos, un backend PvP encargado de la lógica competitiva uno contra uno, un backend administrativo para métricas y monitoreo, y ROBLE como proveedor compartido de autenticación y persistencia. Esta organización guarda coherencia con la alternativa seleccionada previamente, ya que responde a criterios de desacoplamiento, mantenibilidad, despliegue reproducible e integridad competitiva.
+
 #### 7.2.2 Componentes del sistema e interacción
 
 ##### 7.2.2.1 Descripción de componentes
@@ -260,7 +267,6 @@ No se identifican pasos claramente innecesarios en los flujos principales, aunqu
 
 Esta sección documenta lo construido en CEREBRO, mostrando el apartado funcional y técnico real del proyecto. Se describen las tecnologías utilizadas, los componentes que existen en el repositorio y las integraciones activas entre módulos y servicios externos.
 
-
 ### 8.1 Stack tecnológico
 
 El stack implementado combina tecnologías de frontend, backend, despliegue y soporte operativo que responden a las necesidades actuales del proyecto.
@@ -281,7 +287,7 @@ En conjunto, este stack muestra una implementación alineada con el objetivo del
 
 El proyecto se encuentra organizado en varios componentes que ya tienen una responsabilidad técnica definida.
 
-#### 8.2.1 Aplicación principal
+#### 8.2.1 Interfaz de usuario
 
 La aplicación principal corresponde al frontend para usuario final. Desde esta interfaz se encuentran implementados los flujos de:
 
@@ -402,7 +408,6 @@ Esta integración se encuentra operativa en backend y también tiene soporte en 
 El frontend principal envía heartbeats al backend administrativo para reportar actividad de usuario, modo de juego, ruta actual y contexto de sesión. A partir de estos heartbeats, el backend admin construye snapshots en vivo que luego son consumidos por el dashboard.
 
 Esta integración muestra que el proyecto no solo implementa funcionalidad de negocio, sino también mecanismos operativos de monitoreo.
-
 
 ## 9. Despliegue y operación
 
