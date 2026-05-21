@@ -6,30 +6,33 @@ Este documento tiene como objetivo servir de guía técnica para comprender, man
 
 ## 2. Descripción general del proyecto desde la perspectiva de desarrollo
 
-Describa brevemente el proyecto desde el punto de vista técnico, indicando qué tipo de solución es, cuáles son sus componentes principales y cómo se organiza su desarrollo.
+Cerebro es una plataforma web modular orientada a juegos de desafio mental, centrada inicialmente en Sudoku, que integra autenticacion, juego individual, seguimiento del progreso del usuario, competencia PvP, torneos y observabilidad administrativa. Desde la perspectiva de desarrollo, no se trata de una aplicacion monolitica, sino de una solucion distribuida en varios componentes que colaboran entre si: un frontend principal para la experiencia del jugador, un backend central para autenticacion, personal tracking y torneos, un backend especializado en PvP, un backend administrativo para metricas y monitoreo, y un dashboard administrativo como interfaz operativa. Ademas, el proyecto depende de ROBLE como servicio externo para autenticacion y persistencia.
+
+El desarrollo del proyecto esta organizado alrededor de esta separacion de responsabilidades. Cada servicio mantiene un dominio funcional relativamente claro, lo que facilita trabajar de forma incremental sobre autenticacion, perfil, juego, competencia o administracion sin concentrar toda la logica en un unico punto. La comunicacion entre componentes se realiza principalmente mediante APIs REST, con apoyo adicional de sockets y webhooks en los flujos competitivos y mecanismos de observabilidad en los flujos administrativos. Esta organizacion tambien se refleja en el repositorio y en la orquestacion con contenedores, permitiendo levantar el entorno completo de manera reproducible y mantener una base adecuada para futuras extensiones, refactors o cambios de equipo.
 
 ### 2.1 Tecnologías principales
 
-Liste los lenguajes, frameworks, librerías, servicios e infraestructura usados en el desarrollo.
-
-Ejemplo:
-
-- **Frontend:** [tecnología]
-- **Backend:** [tecnología]
-- **Base de datos:** [tecnología]
-- **Contenedores:** [tecnología]
-- **Infraestructura adicional:** [tecnología]
+- **Lenguaje principal:** TypeScript, utilizado en los backends NestJS y en el frontend principal; JavaScript en el dashboard administrativo; HTML y CSS para interfaces web; y apoyo puntual de Python en scripts auxiliares de prueba.
+- **Frontend principal:** React 18 con Vite en `Frontend/Principal`, utilizado para la interfaz del jugador, autenticacion, perfil, juego de Sudoku, torneos y flujo PvP.
+- **Frontend administrativo:** HTML, CSS y JavaScript en `Frontend/AdminDashboard`, orientado a visualizacion operativa, autenticacion admin y monitoreo del sistema.
+- **Backend:** NestJS sobre Node.js en `Backend/AuthPersonalTrackingTorneos/api`, `Backend/PvP` y `Backend/ContenedorAdmin`, con organizacion modular por controladores, servicios, DTOs y guards.
+- **Tiempo real y comunicacion:** Socket.IO/WebSockets para eventos competitivos de PvP, ademas de APIs REST para la mayor parte de la integracion entre cliente y servicios.
+- **Persistencia y autenticacion externa:** ROBLE como proveedor de autenticacion, validacion de tokens y operaciones de base de datos mediante sus endpoints de `auth` y `database`.
+- **Documentacion y pruebas:** Swagger para documentar APIs; Jest y Supertest para pruebas backend unitarias e integracion; Vitest y React Testing Library para frontend; y scripts auxiliares de validacion para escenarios PvP.
+- **Contenedores e infraestructura local:** Docker, Dockerfiles por servicio y `docker-compose.yml` para orquestar frontend, backends, dashboard administrativo y simulador PvP.
+- **Cliente movil:** Expo/React Native en `Movil/Cerebros-app`, como canal complementario para la plataforma.
 
 ### 2.2 Componentes principales
 
-Describa los principales componentes implementados y su función dentro del sistema.
-
-Ejemplo:
-
-- **Cliente web:** [descripción]
-- **Servidor/API:** [descripción]
-- **Base de datos:** [descripción]
-- **Servicios externos:** [descripción]
+- **Frontend principal:** aplicacion web del usuario final. Centraliza autenticacion, juego individual de Sudoku, perfil, estadisticas, torneos y acceso al modo PvP.
+- **Backend AuthPersonalTrackingTorneos:** servicio central del dominio funcional. Gestiona autenticacion, bootstrap del perfil, experiencia, niveles, rachas, logros, estadisticas, sesiones y administracion de torneos.
+- **Backend PvP:** servicio especializado en competencia uno contra uno. Implementa creacion de partidas, union por codigo, validacion de jugadas, abandono, cierre de match, ranking competitivo y sincronizacion de historial PvP.
+- **Backend administrativo:** servicio de soporte operativo y observabilidad. Consolida snapshots, overview, datos de usuarios, actividad en vivo, heartbeats y consultas agregadas para administracion.
+- **Dashboard administrativo:** interfaz web para administradores. Permite iniciar sesion, consultar metricas, revisar actividad en vivo y acceder a vistas de operacion del sistema.
+- **Cliente movil:** aplicacion en Expo/React Native que extiende la plataforma a entorno movil y comparte logica de integracion con los servicios backend.
+- **Libreria de Sudoku:** componente especializado en generacion, resolucion, verificacion de unicidad, evaluacion de dificultad y soporte de utilidades del juego.
+- **ROBLE:** servicio externo del que dependen autenticacion, verificacion de tokens y persistencia de datos para los distintos modulos del sistema.
+- **Orquestacion con contenedores:** capa transversal que integra los servicios anteriores para desarrollo y despliegue reproducible mediante Docker Compose.
 
 ## 3. Estructura del repositorio
 
