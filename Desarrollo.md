@@ -447,33 +447,39 @@ En la practica, sin configuracion valida de ROBLE el equipo puede avanzar en par
 
 ## 10. Convenciones del proyecto
 
-Describa las convenciones usadas para mantener consistencia en el desarrollo.
+Las convenciones del proyecto buscan mantener consistencia entre varios servicios, clientes y documentos que evolucionan en paralelo. Dado que CEREBRO no es una unica aplicacion sino un conjunto de modulos relacionados, seguir convenciones comunes reduce errores de integracion, facilita la lectura del codigo y hace mas simple que nuevos equipos entiendan la solucion sin depender demasiado del contexto oral del equipo anterior.
+
 
 ### 10.1 Convenciones de código
 
-Explique criterios de estilo, formato y organización.
-
-Ejemplo:
-
-- nomenclatura de archivos;
-- convenciones de nombres;
-- estructura de módulos;
-- uso de linters y formateadores.
+- **Organizacion por dominio:** en los backends NestJS se prioriza una estructura modular por dominio funcional, por ejemplo `auth`, `torneos`, `personal-tracking`, `match`, `ranking`, `admin` o `live`, en lugar de concentrar toda la logica por capas globales.
+- **Separacion de responsabilidades:** controladores, servicios, DTOs, guards, utilidades y pruebas deben mantenerse en las ubicaciones que corresponden a su responsabilidad tecnica dentro de cada modulo.
+- **Nombres descriptivos:** archivos, clases, servicios y controladores usan nombres explicitos ligados a su funcion, como `profiles.service.ts`, `pvp.controller.ts` o `admin.service.ts`.
+- **Consistencia con la tecnologia base:** en frontend se sigue una separacion entre `pages`, `components`, `hooks`, `context`, `services` y `lib`; en backend se sigue la convencion habitual de NestJS con modulos y providers.
+- **TypeScript como base principal:** los cambios nuevos en servicios principales deben respetar el uso predominante de TypeScript y aprovechar DTOs, tipos e interfaces cuando aplique.
+- **Formato y estilo:** en los backends existen scripts de `format` con Prettier y scripts de `lint` con ESLint; cuando un modulo ya tiene estas herramientas, los cambios deben mantenerse compatibles con ellas.
+- **Pruebas junto al codigo:** las pruebas unitarias se mantienen cercanas al modulo que validan mediante archivos `*.spec.ts`, mientras las e2e viven en carpetas `test/` cuando corresponde.
+- **Cambios acotados por modulo:** se recomienda no mezclar en un mismo cambio ajustes funcionales no relacionados entre frontend, PvP, admin y backend central, salvo cuando el contrato entre servicios realmente lo requiera.
 
 ### 10.2 Convenciones de repositorio
 
-Documente prácticas relacionadas con el trabajo colaborativo.
-
-Ejemplo:
-
-- nombres de ramas;
-- mensajes de commit;
-- manejo de issues;
-- versionado.
+- **Ramas de trabajo separadas:** el desarrollo debe realizarse en ramas independientes por funcionalidad, correccion o refactor, evitando trabajar directamente sobre la rama de despliegue.
+- **Rama `release` como referencia sensible:** el workflow automatizado de despliegue se activa sobre `release`, por lo que esa rama debe tratarse con mayor cuidado que una rama de trabajo comun.
+- **Commits claros y acotados:** los mensajes de commit deben reflejar el cambio realizado de forma comprensible y evitar mezclar en un solo commit modificaciones inconexas.
+- **Agrupacion por contexto:** cuando sea posible, los cambios deben agruparse por subproyecto o por flujo funcional para que su revision sea mas sencilla.
+- **Respeto por archivos de entorno y configuracion:** no deben subirse cambios accidentales a credenciales, tokens o valores sensibles; si un ajuste de infraestructura es intencional, debe quedar claramente identificado.
+- **Integracion con validacion minima:** antes de fusionar cambios, se espera al menos build o pruebas relevantes en el modulo afectado y una comprobacion razonable del flujo modificado.
+- **Documentacion acompañante:** si un cambio altera arquitectura, scripts, variables, contenedores o forma de despliegue, el repositorio debe actualizar tambien la documentacion correspondiente.
 
 ### 10.3 Convenciones de documentación
 
-Indique cómo debe mantenerse actualizada la documentación del proyecto.
+- **Documentos raiz con propositos claros:** `README.md` sirve como puerta de entrada general, `Instalacion.md` cubre preparacion y despliegue, `Desarrollo.md` documenta continuidad tecnica e `Informe.md` concentra la documentacion principal del proyecto.
+- **Actualizacion paralela al cambio tecnico:** cuando un cambio modifica comportamiento operativo, dependencias, variables, contenedores o flujos principales, la documentacion asociada debe actualizarse en la misma iteracion de trabajo.
+- **Descripcion basada en el estado real del repo:** la documentacion debe reflejar archivos, servicios y comandos que existan realmente, evitando dejar plantillas o ejemplos genericos como texto final.
+- **Consistencia en nombres y rutas:** al mencionar carpetas, servicios, scripts o archivos, debe usarse el mismo nombre que aparece en el repositorio para evitar ambiguedades.
+- **Enfoque en continuidad:** la documentacion tecnica debe escribirse pensando en que otro equipo pueda usarla para instalar, ejecutar, mantener y extender el sistema sin rehacer el analisis desde cero.
+- **Complemento con evidencia cuando aplique:** en temas de validacion, pruebas o decisiones relevantes, conviene enlazar o referenciar carpetas como `Pruebas/`, diagramas o archivos de configuracion que respalden lo documentado.
+
 
 ## 11. Problemas frecuentes y recomendaciones
 
