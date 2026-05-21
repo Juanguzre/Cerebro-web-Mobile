@@ -21,6 +21,21 @@ import {
 import { apiClient } from '../services/apiClient.js'
 import '../styles/tournaments.css'
 
+const MAIN_SECTION_TOURNAMENT_STATES = new Set(['PROGRAMADO', 'ACTIVO', 'PAUSADO'])
+const OWN_SECTION_TOURNAMENT_STATES = new Set(['BORRADOR', ...MAIN_SECTION_TOURNAMENT_STATES])
+
+function getTournamentStateValue(tournament) {
+  return String(tournament?.estado || '').trim().toUpperCase()
+}
+
+function isMainSectionTournament(tournament) {
+  return MAIN_SECTION_TOURNAMENT_STATES.has(getTournamentStateValue(tournament))
+}
+
+function isOwnSectionTournament(tournament) {
+  return OWN_SECTION_TOURNAMENT_STATES.has(getTournamentStateValue(tournament))
+}
+
 function sortTournaments(rows, user) {
   return [...(rows || [])].sort((left, right) => {
     const leftOfficial = isOfficialTournament(left) ? 1 : 0
@@ -157,7 +172,7 @@ function TournamentsPage() {
   const filteredTournaments = tournaments.filter((row) => {
     const name = String(row?.nombre || '').toLowerCase()
     const description = String(row?.descripcion || '').toLowerCase()
-    const state = String(row?.estado || '').trim().toUpperCase()
+    const state = getTournamentStateValue(row)
     const type = String(row?.tipo || '').trim().toUpperCase()
     const visibility = row?.esPublico === false ? 'PRIVADO' : 'PUBLICO'
     const matchesSearch =
@@ -171,18 +186,37 @@ function TournamentsPage() {
     return matchesSearch && matchesState && matchesType && matchesVisibility
   })
 
-  const officialTournaments = filteredTournaments.filter((row) => isOfficialTournament(row))
-  const regularTournaments = filteredTournaments.filter((row) => !isOfficialTournament(row))
+  const activeTournaments = filteredTournaments.filter((row) => isMainSectionTournament(row))
 
   const ownTournaments = isAuthenticated
-    ? regularTournaments.filter((row) => canManageTournament(row, user))
+    ? filteredTournaments.filter(
+        (row) => canManageTournament(row, user) && isOwnSectionTournament(row),
+      )
     : []
   const joinedTournaments = isAuthenticated
-    ? regularTournaments.filter((row) => row?.inscrito === true && !canManageTournament(row, user))
+    ? activeTournaments.filter((row) => row?.inscrito === true && !canManageTournament(row, user))
+    : []
+  const officialTournaments = isAuthenticated
+    ? activeTournaments.filter(
+        (row) =>
+          isOfficialTournament(row) &&
+          row?.inscrito !== true &&
+          !canManageTournament(row, user),
+      )
     : []
   const otherTournaments = isAuthenticated
-    ? regularTournaments.filter((row) => !canManageTournament(row, user) && row?.inscrito !== true)
+    ? activeTournaments.filter(
+        (row) =>
+          !isOfficialTournament(row) &&
+          row?.inscrito !== true &&
+          !canManageTournament(row, user),
+      )
     : []
+  const sectionTournamentCount = new Set(
+    [...officialTournaments, ...joinedTournaments, ...ownTournaments, ...otherTournaments]
+      .map((row) => String(row?._id || '').trim())
+      .filter(Boolean),
+  ).size
 
   function renderTournamentCard(tournament, sectionKey) {
     const isOwner = canManageTournament(tournament, user)
@@ -458,7 +492,7 @@ function TournamentsPage() {
               <p className="section-kicker">Filtros</p>
               <h2>Ajusta lo que quieres ver</h2>
             </div>
-            <span className="chip">{filteredTournaments.length} visibles</span>
+            <span className="chip">{sectionTournamentCount} visibles</span>
           </div>
 
           <div className="tournament-filters">
@@ -534,11 +568,11 @@ function TournamentsPage() {
           {officialTournaments.length
             ? renderTournamentSection({
                 sectionKey: 'official',
-                title: 'Torneos oficiales',
+                title: 'Torneos oficiales disponibles',
                 kicker: 'Prioridad',
                 rows: officialTournaments,
                 emptyTitle: 'Aún no hay torneos oficiales visibles',
-                emptyText: 'Cuando administración publique uno, aparecerá primero aquí.',
+                emptyText: 'Cuando administración publique uno disponible, aparecerá primero aquí.',
                 panelClassName: 'tournament-column-panel--wide',
               })
             : null}
