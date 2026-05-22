@@ -51,6 +51,7 @@ describe('frontend integration tests - tournament form', () => {
         bracketMode: 'ELIMINACION_SIMPLE',
         bracketSize: 8,
         difficultyKey: 'experto',
+        maxErrores: 4,
       },
     })
   })

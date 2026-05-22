@@ -44,6 +44,7 @@ describe('PvpController', () => {
       tokenC1: 'token-c1',
       difficultyKey: 'medio',
       displayName: 'Alice',
+      maxErrores: 4,
     };
     matchService.createMatch.mockResolvedValue({ _id: 'match-1' } as never);
 
@@ -56,6 +57,7 @@ describe('PvpController', () => {
       'token-c1',
       'medio',
       'Alice',
+      4,
     );
     expect(result).toEqual({ _id: 'match-1' });
   });

@@ -9,8 +9,11 @@ import { apiClient } from '../services/apiClient.js'
 const pvpFeatures = [
   'El host crea una sala y recibe un código corto.',
   'El invitado se une escribiendo ese código desde esta misma pantalla.',
-  'Ambos resuelven el mismo sudoku y gana quien termine primero.',
+  'Ambos resuelven el mismo sudoku; gana quien termine primero sin superar el límite de errores.',
 ]
+
+const DEFAULT_PVP_MAX_ERRORES = '4'
+const PVP_MAX_ERRORES_UPPER_BOUND = 99
 
 function SimulationPage() {
   const navigate = useNavigate()
@@ -19,6 +22,7 @@ function SimulationPage() {
   const [joining, setJoining] = useState(false)
   const [status, setStatus] = useState('')
   const [difficultyKey, setDifficultyKey] = useState(difficultyLevels[2].key)
+  const [maxErrores, setMaxErrores] = useState(DEFAULT_PVP_MAX_ERRORES)
   const [joinCode, setJoinCode] = useState('')
   const difficultyOptions = difficultyLevels.map((level) => ({
     value: level.key,
@@ -51,8 +55,18 @@ function SimulationPage() {
     setStatus(`Creando match PvP en dificultad ${difficulty.label}...`)
 
     try {
+      const normalizedMaxErrores = Math.trunc(Number(maxErrores))
+      if (
+        !Number.isFinite(normalizedMaxErrores) ||
+        normalizedMaxErrores < 0 ||
+        normalizedMaxErrores > PVP_MAX_ERRORES_UPPER_BOUND
+      ) {
+        setStatus('Define un límite de errores entre 0 y 99.')
+        return
+      }
+
       const created = await apiClient.createPvpMatch(
-        { difficultyKey, displayName },
+        { difficultyKey, displayName, maxErrores: normalizedMaxErrores },
         session.c2AccessToken,
       )
       navigate(`/pvp/${created._id}`, { replace: true })
@@ -99,7 +113,7 @@ function SimulationPage() {
           <div className="simulation-copy">
             <h1 className="simulation-title">Reta a otro jugador</h1>
             <p className="simulation-description">
-              Ambos resuelven el mismo sudoku. Gana quien termine primero con mejor precisión.
+              Ambos resuelven el mismo sudoku. Gana quien termine primero sin pasarse del límite de errores.
             </p>
           </div>
 
@@ -127,6 +141,22 @@ function SimulationPage() {
                   En single player esta dificultad permite {hintLimit} pista(s). En PvP las pistas siguen deshabilitadas para ambos jugadores.
                 </span>
               </div>
+
+              <label className="simulation-field" htmlFor="pvp-max-errores">
+                <span>Errores máximos</span>
+                <input
+                  id="pvp-max-errores"
+                  className="simulation-code-input simulation-number-input"
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max={PVP_MAX_ERRORES_UPPER_BOUND}
+                  step="1"
+                  value={maxErrores}
+                  disabled={creating || joining}
+                  onChange={(event) => setMaxErrores(event.target.value)}
+                />
+              </label>
 
               <button
                 className="btn primary simulation-cta"

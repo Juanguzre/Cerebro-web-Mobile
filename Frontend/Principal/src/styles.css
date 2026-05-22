@@ -562,6 +562,12 @@ main,
   text-align: center;
 }
 
+.simulation-number-input {
+  font-size: 1.1rem;
+  letter-spacing: 0;
+  text-align: left;
+}
+
 .simulation-code-input::placeholder {
   color: color-mix(in srgb, var(--muted) 78%, transparent);
   letter-spacing: 0.18em;

@@ -44,6 +44,7 @@ export class PvpController {
       dto.tokenC1,
       dto.difficultyKey,
       dto.displayName,
+      dto.maxErrores,
     );
   }
 

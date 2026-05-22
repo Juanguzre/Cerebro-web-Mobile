@@ -112,6 +112,7 @@ describe('PvPController + RankingController (e2e)', () => {
       .send({
         difficultyKey: 'medio',
         displayName: 'Alice',
+        maxErrores: 4,
       })
       .expect(201);
 
@@ -122,6 +123,7 @@ describe('PvPController + RankingController (e2e)', () => {
       undefined,
       'medio',
       'Alice',
+      4,
     );
     expect(response.body).toEqual({
       _id: 'match-1',
