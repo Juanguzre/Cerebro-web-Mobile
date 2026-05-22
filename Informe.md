@@ -56,7 +56,7 @@ El alcance del proyecto comprenderá el diseño e implementación de una platafo
 - backend administrativo y dashboard para métricas, observabilidad y operación
 - despliegue reproducible mediante contenedores e integración entre servicios
 
-Fuera del alcance inmediato del proyecto quedarán, por ahora, la incorporación de un catálogo amplio de juegos adicionales, esquemas avanzados de monetización, analítica predictiva, infraestructura distribuida de alta complejidad y cualquier funcionalidad que no sea prioritaria para consolidar la plataforma base.
+Fuera del alcance inmediato del proyecto quedarán, por ahora, la incorporación de un catálogo amplio de juegos adicionales, esquemas avanzados de monetización, analítica predictiva, infraestructura distribuida de alta complejidad.
 
 ## 4. Objetivos
 
@@ -66,12 +66,11 @@ Desarrollar una primera versión funcional de la plataforma Cerebro, centrada in
 
 ### 4.2 Objetivos Específicos
 
-- Implementar un módulo de arquitectura basada en contenedores que separe frontend, backend principal, backend PvP y servicios administrativos, facilitando despliegue, mantenimiento y escalabilidad.
-- Implementar un módulo de autenticación y gestión de usuarios que permita registro, inicio de sesión, verificación de correo, recuperación de contraseña y administración básica del perfil.
-- Implementar un módulo base de Sudoku que asegure generación de tableros, validación de movimientos, uso de pistas y registro del resultado de cada partida.
+- Diseñar e implementar una arquitectura basada en contenedores que separe frontend, backend principal, backend PvP y servicios administrativos, facilitando despliegue, mantenimiento y escalabilidad.
+- Implementar un módulo base de Sudoku que asegure generación de tableros, validación de movimientos, uso de pistas y registro del resultado de cada partida para multiples niveles de dificultad.
 - Implementar un módulo de seguimiento del usuario que permita medir estadísticas, experiencia, niveles, rachas y logros asociados al desempeño dentro de la plataforma.
 - Implementar un módulo competitivo que incluya partidas PvP, creación e inscripción a torneos y generación de rankings a partir de resultados validados por el backend.
-- Implementar un módulo de pruebas que permita validar componentes, integraciones, flujos completos y condiciones operativas críticas del sistema.
+- Diseñar e Implementar un plan de pruebas que permita validar componentes, integraciones, flujos completos y condiciones operativas críticas del sistema.
 
 ---
 
