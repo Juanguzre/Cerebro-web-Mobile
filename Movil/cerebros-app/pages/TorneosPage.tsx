@@ -1,26 +1,53 @@
-import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useHeaderHeight } from "@react-navigation/elements";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  Text as NativeText,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { Button, Dialog, Portal, Text, TextInput } from "react-native-paper";
+import { SceneRendererProps, TabBar, TabView } from "react-native-tab-view";
 
+import { TournamentCollectionPage } from "@/components/tournaments/TournamentCollectionPage";
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { appRoutes } from "@/routes";
 import { apiClient } from "@/services";
 
+type TournamentsTabKey = "owned" | "explore";
+
+type TournamentRoute = {
+  key: TournamentsTabKey;
+  title: string;
+};
+
+const tournamentRoutes: TournamentRoute[] = [
+  { key: "owned", title: "Mis torneos" },
+  { key: "explore", title: "Explorar" },
+];
+
+function TournamentsTabScene({ route }: { route: TournamentRoute }) {
+  return <TournamentCollectionPage kind={route.key} />;
+}
+
 export default function TorneosPage() {
   const router = useRouter();
   const theme = useAppTheme();
   const headerHeight = useHeaderHeight();
+  const layout = useWindowDimensions();
   const { isAuthenticated, session } = useAuth();
+  const [tabIndex, setTabIndex] = useState(0);
+  const [fabOpen, setFabOpen] = useState(false);
   const [joinDialogVisible, setJoinDialogVisible] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [joiningPrivateTournament, setJoiningPrivateTournament] =
     useState(false);
-  const secondaryCardBackground = theme.dark ? "#31363f" : "#ffffff";
   const accessToken = String(
     session?.c1AccessToken || session?.accessToken || "",
   ).trim();
@@ -37,7 +64,12 @@ export default function TorneosPage() {
     );
   }
 
+  function closeFab() {
+    setFabOpen(false);
+  }
+
   function handleOpenPrivateJoinDialog() {
+    closeFab();
     setJoinCode("");
     setJoinDialogVisible(true);
   }
@@ -116,6 +148,80 @@ export default function TorneosPage() {
     }
   }
 
+  function renderScene({ route }: { route: TournamentRoute }) {
+    return <TournamentsTabScene route={route} />;
+  }
+
+  function renderTabBar(
+    props: SceneRendererProps & {
+      navigationState: {
+        index: number;
+        routes: TournamentRoute[];
+      };
+    },
+  ) {
+    return (
+      <TabBar
+        {...props}
+        activeColor={theme.colors.onSurface}
+        inactiveColor={theme.colors.onSurfaceVariant}
+        style={[
+          styles.tabsBar,
+          {
+            backgroundColor: theme.colors.background,
+            borderBottomColor: theme.colors.outline + "88",
+          },
+        ]}
+        indicatorStyle={[
+          styles.tabsIndicator,
+          { backgroundColor: theme.colors.primary },
+        ]}
+        pressColor={theme.colors.primary + "14"}
+        renderLabel={({ route, focused }) => (
+          <NativeText
+            style={[
+              styles.tabLabel,
+              {
+                color: focused
+                  ? theme.colors.onSurface
+                  : theme.colors.onSurfaceVariant,
+              },
+            ]}
+          >
+            {route.title}
+          </NativeText>
+        )}
+      />
+    );
+  }
+
+  const fabActions = [
+    {
+      key: "create",
+      label: "Organiza",
+      icon: "trophy-plus-outline" as const,
+      onPress: () => {
+        closeFab();
+        router.push(appRoutes.tournamentCreate);
+      },
+    },
+    {
+      key: "join",
+      label: "Unete",
+      icon: "account-plus-outline" as const,
+      onPress: handleOpenPrivateJoinDialog,
+    },
+    {
+      key: "stats",
+      label: "Stats de torneos",
+      icon: "chart-box-outline" as const,
+      onPress: () => {
+        closeFab();
+        router.push(appRoutes.tournamentStats);
+      },
+    },
+  ];
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
       <View
@@ -123,142 +229,89 @@ export default function TorneosPage() {
           styles.content,
           {
             paddingTop: headerHeight + 12,
-            paddingBottom: headerHeight + 12,
           },
         ]}
       >
-        <Pressable
-          onPress={() => router.push(appRoutes.tournamentCreate)}
-          style={[
-            styles.card,
-            {
-              backgroundColor: theme.colors.primary,
-              borderRadius: theme.roundness,
-            },
-          ]}
-        >
-          <View style={styles.copyBlock}>
-            <Text style={styles.primaryCardTitle}>Organiza</Text>
-            <Text style={styles.primaryCardDescription}>
-              Crea y organiza torneos
-            </Text>
-          </View>
-          <MaterialCommunityIcons name="plus" size={36} color="#ffffff" />
-        </Pressable>
-
-        <Pressable
-          onPress={handleOpenPrivateJoinDialog}
-          style={[
-            styles.card,
-            {
-              backgroundColor: secondaryCardBackground,
-              borderRadius: theme.roundness,
-            },
-          ]}
-        >
-          <View style={styles.copyBlock}>
-            <Text
-              style={[styles.primaryCardTitle, { color: theme.colors.primary }]}
-            >
-              Únete
-            </Text>
-            <Text
-              style={[
-                styles.primaryCardDescription,
-                { color: theme.colors.primary },
-              ]}
-            >
-              Entra con un código de acceso aquí.
-            </Text>
-          </View>
-          <MaterialCommunityIcons
-            name="chevron-right"
-            size={36}
-            color={theme.colors.primary}
-          />
-        </Pressable>
-
-        <View style={styles.shortcutsRow}>
-          <Pressable
-            onPress={() => router.push(appRoutes.tournamentJoined)}
-            style={[
-              styles.shortcutButton,
-              {
-                backgroundColor: secondaryCardBackground,
-                borderRadius: theme.roundness,
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="edit-document"
-              size={28}
-              color={theme.colors.primary}
-            />
-            <Text
-              style={[styles.shortcutLabel, { color: theme.colors.primary }]}
-            >
-              Torneos Inscritos
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push(appRoutes.tournamentOwned)}
-            style={[
-              styles.shortcutButton,
-              {
-                backgroundColor: secondaryCardBackground,
-                borderRadius: theme.roundness,
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="emoji-events"
-              size={28}
-              color={theme.colors.primary}
-            />
-            <Text
-              style={[styles.shortcutLabel, { color: theme.colors.primary }]}
-            >
-              Mis Torneos
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push(appRoutes.tournamentExplore)}
-            style={[
-              styles.shortcutButton,
-              {
-                backgroundColor: secondaryCardBackground,
-                borderRadius: theme.roundness,
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="explore"
-              size={28}
-              color={theme.colors.primary}
-            />
-            <Text
-              style={[styles.shortcutLabel, { color: theme.colors.primary }]}
-            >
-              Explorar
-            </Text>
-          </Pressable>
-        </View>
-
-        <Button
-          mode="contained"
-          icon="arrow-right"
-          onPress={() => router.push(appRoutes.tournamentStats)}
-          labelStyle={styles.tournamentStatsButtonLabel}
-          contentStyle={styles.tournamentStatsButtonContent}
-          style={styles.tournamentStatsButton}
-        >
-          Stats de torneos
-        </Button>
+        <TabView
+          lazy
+          navigationState={{ index: tabIndex, routes: tournamentRoutes }}
+          renderScene={renderScene}
+          renderTabBar={renderTabBar}
+          onIndexChange={setTabIndex}
+          initialLayout={{ width: layout.width }}
+          style={styles.tabView}
+        />
       </View>
 
       <Portal>
+        {fabOpen ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar menu de acciones"
+            onPress={closeFab}
+            style={styles.fabBackdrop}
+          />
+        ) : null}
+
+        <View pointerEvents="box-none" style={styles.fabLayer}>
+          {fabOpen ? (
+            <View style={styles.fabMenu}>
+              {fabActions.map((action) => (
+                <Pressable
+                  key={action.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={action.label}
+                  onPress={action.onPress}
+                  style={[
+                    styles.fabAction,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outline + "55",
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.fabActionIcon,
+                      { backgroundColor: theme.colors.primary + "18" },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      name={action.icon}
+                      size={18}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.fabActionLabel,
+                      { color: theme.colors.onSurface },
+                    ]}
+                  >
+                    {action.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={fabOpen ? "Cerrar acciones" : "Abrir acciones"}
+            onPress={() => setFabOpen((current) => !current)}
+            style={[
+              styles.fabButton,
+              { backgroundColor: theme.colors.primary },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={fabOpen ? "close" : "plus"}
+              size={32}
+              color="#ffffff"
+            />
+          </Pressable>
+        </View>
+
         <Dialog
           visible={joinDialogVisible}
           onDismiss={handleClosePrivateJoinDialog}
@@ -324,36 +377,24 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 24,
-    gap: 18,
   },
-  introText: {
-    fontSize: 16,
-    lineHeight: 24,
-    textAlign: "center",
-  },
-  card: {
-    minHeight: 140,
-    width: "100%",
-    paddingHorizontal: 20,
-    paddingVertical: 22,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 16,
-    elevation: 4,
-    shadowColor: "#000000",
-    shadowOffset: {
-      width: 0,
-      height: 6,
-    },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-  },
-  copyBlock: {
+  tabView: {
     flex: 1,
-    gap: 10,
+  },
+  tabsBar: {
+    elevation: 0,
+    shadowOpacity: 0,
+    borderBottomWidth: 1,
+  },
+  tabsIndicator: {
+    height: 3,
+    borderRadius: 999,
+  },
+  tabLabel: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: "800",
+    textTransform: "none",
   },
   joinDialog: {
     borderRadius: 24,
@@ -371,60 +412,65 @@ const styles = StyleSheet.create({
   joinDialogInputOutline: {
     borderRadius: 18,
   },
-  shortcutsRow: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "stretch",
-    gap: 10,
+  fabBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(11, 17, 28, 0.28)",
   },
-  shortcutButton: {
-    flex: 1,
-    minHeight: 112,
-    paddingHorizontal: 10,
-    paddingVertical: 16,
+  fabLayer: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "flex-end",
+    justifyContent: "flex-end",
+    paddingRight: 24,
+    paddingBottom: 96,
+  },
+  fabMenu: {
+    alignItems: "flex-end",
+    gap: 12,
+    marginBottom: 16,
+  },
+  fabAction: {
+    minWidth: 196,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    elevation: 2,
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 22,
+    borderWidth: 1,
+    elevation: 5,
     shadowColor: "#000000",
     shadowOffset: {
       width: 0,
-      height: 3,
+      height: 6,
     },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
   },
-  shortcutLabel: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "700",
-    textAlign: "center",
+  fabActionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  tournamentStatsButton: {
-    borderRadius: 28,
-  },
-  tournamentStatsButtonLabel: {
-    fontWeight: "700",
-    textTransform: "none",
-  },
-  tournamentStatsButtonContent: {
-    minHeight: 54,
-    flexDirection: "row-reverse",
-  },
-  primaryCardTitle: {
-    color: "#ffffff",
-    fontSize: 24,
-    lineHeight: 32,
+  fabActionLabel: {
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: "800",
   },
-  primaryCardDescription: {
-    color: "#ffffff",
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: "500",
-  },
-  description: {
-    fontSize: 16,
-    lineHeight: 24,
+  fabButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 8,
+    shadowColor: "#000000",
+    shadowOffset: {
+      width: 0,
+      height: 8,
+    },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
   },
 });
