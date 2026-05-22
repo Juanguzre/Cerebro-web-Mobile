@@ -1010,12 +1010,11 @@ export function useLocalSudokuGame() {
 
       if (num !== solution[row]?.[col]) {
         markCellError(row, col, true);
-        setErrorCount((current) => {
-          const nextErrors = previousValue !== num ? current + 1 : current;
-          latestMetricsRef.current = { ...latestMetricsRef.current, errorCount: nextErrors };
-          setStatus(`Numero incorrecto. Errores: ${nextErrors}.`);
-          return nextErrors;
-        });
+        const currentErrors = latestMetricsRef.current.errorCount;
+        const nextErrors = previousValue !== num ? currentErrors + 1 : currentErrors;
+        latestMetricsRef.current = { ...latestMetricsRef.current, errorCount: nextErrors };
+        setErrorCount(nextErrors);
+        setStatus(`Numero incorrecto. Errores: ${nextErrors}.`);
         return nextBoard;
       }
 
