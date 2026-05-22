@@ -1,4 +1,5 @@
 import { useHeaderHeight } from "@react-navigation/elements";
+import { useIsFocused } from "@react-navigation/native";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -298,6 +299,7 @@ function getPreferredProfileDisplayName(
 
 export default function ProfilePage() {
   const router = useRouter();
+  const isFocused = useIsFocused();
   const { accessToken, isAuthenticated, isLoading, logout, user } = useAuth();
   const theme = useAppTheme();
   const headerHeight = useHeaderHeight();
@@ -365,7 +367,7 @@ export default function ProfilePage() {
     let cancelled = false;
 
     async function loadProfile() {
-      if (!isAuthenticated || !accessToken) return;
+      if (!isFocused || !isAuthenticated || !accessToken) return;
 
       try {
         setProfileLoading(true);
@@ -530,13 +532,13 @@ export default function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, currentUserId, isAuthenticated, sessionDisplayName, user]);
+  }, [accessToken, currentUserId, isAuthenticated, isFocused, sessionDisplayName, user]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadRemoteAchievements() {
-      if (!isAuthenticated || !accessToken) {
+      if (!isFocused || !isAuthenticated || !accessToken) {
         return;
       }
 
@@ -587,7 +589,7 @@ export default function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isAuthenticated]);
+  }, [accessToken, isAuthenticated, isFocused]);
 
   if (isLoading) {
     return (

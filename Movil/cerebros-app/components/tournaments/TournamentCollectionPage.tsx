@@ -1,11 +1,28 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
-import { ActivityIndicator, Button, Text } from "react-native-paper";
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
+import {
+  ActivityIndicator,
+  Button,
+  Dialog,
+  Portal,
+  Text,
+  TextInput,
+} from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
+import { appRoutes } from "@/routes";
 import { apiClient, type SessionUser } from "@/services";
 
 type TournamentCollectionKind = "joined" | "owned" | "explore";
@@ -16,8 +33,6 @@ type TournamentCollectionPageProps = {
 };
 
 type SectionCopy = {
-  kicker: string;
-  title: string;
   emptyTitle: string;
   emptyText: string;
 };
@@ -27,22 +42,16 @@ const TOURNAMENT_UTC_OFFSET = "-05:00";
 
 const SECTION_COPY: Record<TournamentCollectionKind, SectionCopy> = {
   joined: {
-    kicker: "Inscripciones",
-    title: "Torneos donde estas inscrito",
     emptyTitle: "Aun no tienes inscripciones",
     emptyText:
       "Cuando te unas a un torneo activo o programado, aparecera aqui.",
   },
   owned: {
-    kicker: "Gestion",
-    title: "Torneos propios",
     emptyTitle: "No tienes torneos visibles",
     emptyText:
       "Crea uno nuevo o programa uno para que aparezca en tu panel.",
   },
   explore: {
-    kicker: "Explorar",
-    title: "Demas torneos",
     emptyTitle: "No hay mas torneos con este filtro",
     emptyText:
       "Prueba quitando filtros o espera nuevos torneos activos o programados.",
@@ -293,56 +302,73 @@ function buildTournamentInviteMessage(tournament: TournamentRecord) {
 export function TournamentCollectionPage({
   kind,
 }: TournamentCollectionPageProps) {
+  const router = useRouter();
   const theme = useAppTheme();
   const { isAuthenticated, accessToken, user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [tournaments, setTournaments] = useState<TournamentRecord[]>([]);
+  const [joinDialogVisible, setJoinDialogVisible] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
+  const [joiningPrivateTournament, setJoiningPrivateTournament] =
+    useState(false);
   const sectionCopy = SECTION_COPY[kind];
+  const normalizedJoinCode = String(joinCode || "").trim().toUpperCase();
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadTournaments = useCallback(async (options: { silent?: boolean; shouldApply?: () => boolean } = {}) => {
+    const canApply = options.shouldApply ?? (() => true);
 
-    async function loadTournaments() {
-      if (!isAuthenticated || !accessToken) {
-        if (!cancelled) {
-          setTournaments([]);
-          setLoading(false);
-        }
-        return;
-      }
-
-      setLoading(true);
-      setErrorMessage("");
-
-      try {
-        const payload = await apiClient.getTournaments(accessToken);
-        if (cancelled) return;
-
-        const rows = Array.isArray(payload)
-          ? (payload as TournamentRecord[])
-          : [];
-        setTournaments(sortTournaments(rows, user));
-      } catch (error) {
-        if (cancelled) return;
-        setErrorMessage(
-          error instanceof Error && error.message.trim()
-            ? error.message
-            : "No se pudieron cargar los torneos.",
-        );
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+    if (!isAuthenticated || !accessToken) {
+      if (!canApply()) return;
+      setTournaments([]);
+      setLoading(false);
+      setRefreshing(false);
+      return;
     }
 
-    void loadTournaments();
+    if (!options.silent) {
+      setLoading(true);
+    }
+    setErrorMessage("");
+
+    try {
+      const payload = await apiClient.getTournaments(accessToken);
+      if (!canApply()) return;
+
+      const rows = Array.isArray(payload)
+        ? (payload as TournamentRecord[])
+        : [];
+      setTournaments(sortTournaments(rows, user));
+    } catch (error) {
+      if (!canApply()) return;
+
+      setErrorMessage(
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : "No se pudieron cargar los torneos.",
+      );
+    } finally {
+      if (!canApply()) return;
+
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [accessToken, isAuthenticated, user]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadInitialTournaments() {
+      await loadTournaments({ shouldApply: () => active });
+    }
+
+    void loadInitialTournaments();
 
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [isAuthenticated, accessToken, user]);
+  }, [loadTournaments]);
 
   if (!isAuthenticated) {
     return (
@@ -377,13 +403,137 @@ export function TournamentCollectionPage({
     Alert.alert("Copiado", successMessage);
   }
 
+  function handleOpenPrivateJoinDialog() {
+    setJoinCode("");
+    setJoinDialogVisible(true);
+  }
+
+  function handleRefresh() {
+    setRefreshing(true);
+    void loadTournaments({ silent: true });
+  }
+
+  function handleClosePrivateJoinDialog() {
+    if (joiningPrivateTournament) return;
+
+    setJoinDialogVisible(false);
+    setJoinCode("");
+  }
+
+  async function handleJoinPrivateTournament() {
+    if (!accessToken) {
+      Alert.alert(
+        "Sesion requerida",
+        "No hay una sesion activa para unirte a un torneo.",
+      );
+      return;
+    }
+
+    if (!normalizedJoinCode) {
+      Alert.alert(
+        "Codigo requerido",
+        "Escribe un codigo de acceso para continuar.",
+      );
+      return;
+    }
+
+    try {
+      setJoiningPrivateTournament(true);
+
+      const tournament = await apiClient.resolveTournamentByAccessCode(
+        { codigoAcceso: normalizedJoinCode },
+        accessToken,
+      );
+      const tournamentId = String(
+        (tournament as Record<string, unknown>)?._id || "",
+      ).trim();
+
+      if (!tournamentId) {
+        throw new Error(
+          "No encontramos un torneo privado disponible con ese codigo.",
+        );
+      }
+
+      await apiClient.joinTournament(
+        tournamentId,
+        { codigoAcceso: normalizedJoinCode },
+        accessToken,
+      );
+
+      const tournamentName = String(
+        (tournament as Record<string, unknown>)?.nombre || "",
+      ).trim();
+
+      setJoinDialogVisible(false);
+      setJoinCode("");
+
+      Alert.alert(
+        "Torneo encontrado",
+        tournamentName
+          ? `Te uniste correctamente a ${tournamentName}.`
+          : "Te uniste correctamente al torneo.",
+      );
+    } catch (error) {
+      Alert.alert(
+        "No se pudo abrir el torneo privado",
+        error instanceof Error && error.message.trim()
+          ? error.message
+          : "No encontramos un torneo privado disponible con ese codigo.",
+      );
+    } finally {
+      setJoiningPrivateTournament(false);
+    }
+  }
+
   function renderTournamentCard(tournament: TournamentRecord, index: number) {
-    const configSummary = getTournamentConfigSummary(tournament);
-    const isOwner = canManageTournament(tournament, user);
-    const accessCode = toText(tournament.codigoAcceso);
     const cardKey =
       toText(tournament._id) ||
       `${toText(tournament.nombre) || "torneo"}-${index}`;
+
+    if (kind === "owned") {
+      return (
+        <Pressable
+          key={cardKey}
+          accessibilityRole="button"
+          accessibilityLabel={`Ver informacion de ${toText(tournament.nombre) || "torneo"}`}
+          style={({ pressed }) => [
+            styles.ownedTournamentRow,
+            { borderBottomColor: theme.colors.outline + "55" },
+            pressed && styles.ownedTournamentRowPressed,
+          ]}
+        >
+          <View style={styles.ownedTournamentCopy}>
+            <Text
+              style={[
+                styles.ownedTournamentTitle,
+                { color: theme.colors.onSurface },
+              ]}
+              numberOfLines={1}
+            >
+              {toText(tournament.nombre) || "Torneo sin nombre"}
+            </Text>
+            <Text
+              style={[
+                styles.ownedTournamentDescription,
+                { color: theme.colors.onSurfaceVariant },
+              ]}
+              numberOfLines={2}
+            >
+              {getTournamentDescription(tournament)}
+            </Text>
+          </View>
+          <MaterialCommunityIcons
+            name="chevron-right"
+            size={30}
+            color={theme.colors.onSurfaceVariant}
+          />
+        </Pressable>
+      );
+    }
+
+    const configSummary = getTournamentConfigSummary(tournament);
+    const isOwner = canManageTournament(tournament, user);
+    const accessCode = toText(tournament.codigoAcceso);
 
     return (
       <View
@@ -599,26 +749,67 @@ export function TournamentCollectionPage({
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+            progressBackgroundColor={theme.colors.surface}
+          />
+        }
       >
-        <View style={styles.panel}>
-          <View style={styles.panelHeader}>
-            <View style={styles.panelHeaderCopy}>
-              <Text
-                style={[styles.panelEyebrow, { color: theme.colors.primary }]}
-              >
-                {sectionCopy.kicker}
-              </Text>
-              <Text style={[styles.panelTitle, { color: theme.colors.onSurface }]}>
-                {sectionCopy.title}
+        {kind === "explore" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Crear y organizar torneos"
+            onPress={() => router.push(appRoutes.tournamentCreate)}
+            style={({ pressed }) => [
+              styles.organizeCard,
+              { opacity: pressed ? 0.88 : 1 },
+            ]}
+          >
+            <View style={styles.organizeCopy}>
+              <Text style={styles.organizeTitle}>Organiza</Text>
+              <Text style={styles.organizeSubtitle}>
+                Crea y organiza torneos
               </Text>
             </View>
-            <Text
-              style={[styles.panelCount, { color: theme.colors.primary }]}
-            >
-              {visibleRows.length}
-            </Text>
-          </View>
-
+            <MaterialCommunityIcons name="plus" size={42} color="#ffffff" />
+          </Pressable>
+        ) : null}
+        {kind === "owned" ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Entrar con codigo de acceso"
+            onPress={handleOpenPrivateJoinDialog}
+            style={({ pressed }) => [
+              styles.joinCard,
+              { backgroundColor: theme.colors.surfaceVariant },
+              { opacity: pressed ? 0.88 : 1 },
+            ]}
+          >
+            <View style={styles.joinCardCopy}>
+              <Text style={[styles.joinCardTitle, { color: theme.colors.primary }]}>
+                Unete
+              </Text>
+              <Text
+                style={[
+                  styles.joinCardSubtitle,
+                  { color: theme.colors.primary },
+                ]}
+              >
+                Entra con un codigo de acceso aqui.
+              </Text>
+            </View>
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={42}
+              color={theme.colors.primary}
+            />
+          </Pressable>
+        ) : null}
+        <View style={styles.panel}>
           {loading ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator size="large" color={theme.colors.primary} />
@@ -664,6 +855,62 @@ export function TournamentCollectionPage({
           )}
         </View>
       </ScrollView>
+
+      <Portal>
+        <Dialog
+          visible={joinDialogVisible}
+          onDismiss={handleClosePrivateJoinDialog}
+          style={[styles.joinDialog, { backgroundColor: theme.colors.surface }]}
+        >
+          <Dialog.Title>Entrar con codigo</Dialog.Title>
+          <Dialog.Content style={styles.joinDialogContent}>
+            <Text
+              style={[
+                styles.joinDialogDescription,
+                { color: theme.colors.onSurfaceVariant },
+              ]}
+            >
+              Escribe el codigo de acceso del torneo privado para unirte.
+            </Text>
+
+            <TextInput
+              mode="outlined"
+              label="Codigo de acceso"
+              value={normalizedJoinCode}
+              onChangeText={(value) => setJoinCode(value.toUpperCase())}
+              placeholder="Ej. ABC123"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={12}
+              editable={!joiningPrivateTournament}
+              returnKeyType="done"
+              style={styles.joinDialogInput}
+              outlineStyle={styles.joinDialogInputOutline}
+              onSubmitEditing={() => {
+                void handleJoinPrivateTournament();
+              }}
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button
+              onPress={handleClosePrivateJoinDialog}
+              disabled={joiningPrivateTournament}
+            >
+              Cancelar
+            </Button>
+            <Button
+              mode="contained"
+              onPress={() => {
+                void handleJoinPrivateTournament();
+              }}
+              loading={joiningPrivateTournament}
+              disabled={joiningPrivateTournament}
+            >
+              Unirse
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </View>
   );
 }
@@ -676,36 +923,78 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingBottom: 140,
   },
+  organizeCard: {
+    minHeight: 154,
+    borderRadius: 28,
+    backgroundColor: "#76abae",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 18,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    marginBottom: 16,
+  },
+  organizeCopy: {
+    flex: 1,
+    gap: 12,
+  },
+  organizeTitle: {
+    color: "#ffffff",
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: "800",
+  },
+  organizeSubtitle: {
+    color: "#ffffff",
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: "500",
+  },
+  joinCard: {
+    minHeight: 154,
+    borderRadius: 28,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 18,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    marginBottom: 16,
+  },
+  joinCardCopy: {
+    flex: 1,
+    gap: 12,
+  },
+  joinCardTitle: {
+    fontSize: 26,
+    lineHeight: 32,
+    fontWeight: "800",
+  },
+  joinCardSubtitle: {
+    fontSize: 17,
+    lineHeight: 24,
+    fontWeight: "500",
+  },
+  joinDialog: {
+    borderRadius: 24,
+  },
+  joinDialogContent: {
+    gap: 14,
+  },
+  joinDialogDescription: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  joinDialogInput: {
+    backgroundColor: "transparent",
+  },
+  joinDialogInputOutline: {
+    borderRadius: 18,
+  },
   panel: {
     paddingVertical: 8,
     gap: 18,
-  },
-  panelHeader: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 16,
-  },
-  panelHeaderCopy: {
-    flex: 1,
-    gap: 6,
-  },
-  panelEyebrow: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: "800",
-    letterSpacing: 1.6,
-    textTransform: "uppercase",
-  },
-  panelTitle: {
-    fontSize: 22,
-    lineHeight: 30,
-    fontWeight: "800",
-  },
-  panelCount: {
-    fontSize: 22,
-    lineHeight: 30,
-    fontWeight: "800",
   },
   loadingBox: {
     minHeight: 240,
@@ -732,6 +1021,30 @@ const styles = StyleSheet.create({
   },
   cardList: {
     gap: 14,
+  },
+  ownedTournamentRow: {
+    minHeight: 92,
+    borderBottomWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingVertical: 16,
+  },
+  ownedTournamentRowPressed: {
+    opacity: 0.76,
+  },
+  ownedTournamentCopy: {
+    flex: 1,
+    gap: 6,
+  },
+  ownedTournamentTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+  },
+  ownedTournamentDescription: {
+    fontSize: 15,
+    lineHeight: 22,
   },
   tournamentCard: {
     paddingVertical: 14,

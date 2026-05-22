@@ -44,6 +44,7 @@ export function HomeSudokuSection() {
     noteMode,
     highlightEnabled,
     progress,
+    correctCounts,
     canUndo,
     completionRewards,
     showResumePrompt,
@@ -201,8 +202,8 @@ export function HomeSudokuSection() {
         onHint={applyHint}
         onToggleNoteMode={() => setNoteMode((current) => !current)}
         onToggleHighlight={() => setHighlightEnabled((current) => !current)}
-        getNumberHidden={() => false}
-        getNumberDisabled={() => false}
+        getNumberHidden={(num) => correctCounts[num] >= 9}
+        getNumberDisabled={(num) => correctCounts[num] >= 9}
       />
 
       <View style={styles.progressWrap}>

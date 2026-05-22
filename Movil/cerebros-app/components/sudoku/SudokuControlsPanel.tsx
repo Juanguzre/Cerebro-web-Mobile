@@ -190,7 +190,8 @@ export function SudokuControlsPanel({
               <Text
                 style={[
                   styles.numberButtonLabel,
-                  { color: hidden ? theme.colors.onSurfaceDisabled : palette.text },
+                  { color: palette.text },
+                  hidden && styles.numberButtonLabelHidden,
                 ]}
               >
                 {num}
@@ -243,6 +244,9 @@ const styles = StyleSheet.create({
   numberButtonLabel: {
     fontSize: 24,
     fontWeight: '700',
+  },
+  numberButtonLabelHidden: {
+    opacity: 0,
   },
   actionsRow: {
     width: '100%',
