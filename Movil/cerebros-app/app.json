@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "version": "1.0.0",
     "android": {
-      "versionCode": 1 // Increment this for each release on the Play Store
+      "versionCode": 5 // Increment this for each release on the Play Store
     },
     "ios": {
       "supportsTablet": true,

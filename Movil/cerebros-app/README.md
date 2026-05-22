@@ -20,6 +20,13 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 
 On Android folder, run:
 
+Update the code version in `android/app/build.gradle`:
+
+```gradle
+versionCode 4
+versionName "1.0.0"
+```
+
 To generate a release APK:
 
 ```bash
@@ -42,6 +49,15 @@ android/app/build/outputs/bundle/release/app-release.aab
 
 ## iOS Release
 
+Update the code version in `ios/Cerebro/Info.plist`:
+
+```xml
+<key>CFBundleVersion</key>
+<string>4</string>
+```
+
 ```bash
+npx pod-install
+
 npx expo run:ios
 ```
