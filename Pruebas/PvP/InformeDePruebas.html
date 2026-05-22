@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Informe de pruebas - PvP</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f7fb;
+        --paper: #ffffff;
+        --ink: #1f2a37;
+        --muted: #5b6675;
+        --accent: #2f6fb3;
+        --border: #d9e0ea;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Tahoma, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+      }
+      main {
+        max-width: 980px;
+        margin: 32px auto;
+        padding: 40px 48px;
+        background: var(--paper);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        box-shadow: 0 20px 50px rgba(20, 35, 60, 0.08);
+      }
+      h1,
+      h2,
+      h3 {
+        color: var(--accent);
+        margin-top: 0;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.5rem;
+      }
+      h2 {
+        margin-top: 2rem;
+        font-size: 1.45rem;
+      }
+      h3 {
+        margin-top: 1.5rem;
+        font-size: 1.15rem;
+      }
+      ul {
+        padding-left: 1.25rem;
+      }
+      .meta {
+        color: var(--muted);
+        margin-bottom: 1.5rem;
+      }
+      code {
+        background: #eef3f8;
+        padding: 0.12rem 0.35rem;
+        border-radius: 6px;
+        font-family: Consolas, monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Informe De Estrategia Y Evidencia De Pruebas</h1>
+      <p class="meta">
+        Contenedor evaluado: <code>Backend/PvP</code><br />
+        Modulos incluidos: <code>Auth</code>, <code>PvP Match</code>,
+        <code>Ranking PvP</code>, <code>Roble</code><br />
+        Fecha de ejecucion: 21 de mayo de 2026
+      </p>
+
+      <h2>1. Estrategia De Verificacion</h2>
+      <p>
+        Para <code>PvP</code> se aplicaron dos capas de prueba: backend por componentes y
+        backend de integracion. El contenedor expone endpoints HTTP protegidos por
+        autenticacion, reglas de validacion por DTO y logica asociada a partidas, movimientos,
+        abandono y ranking competitivo.
+      </p>
+      <ul>
+        <li>Servicios con logica deterministica, como <code>RankingService</code>.</li>
+        <li>Controladores dependientes del usuario autenticado, como <code>PvpController</code> y <code>RankingController</code>.</li>
+        <li>Wiring minimo del contenedor, como <code>AppController</code> y <code>RobleService</code>.</li>
+        <li>Validacion HTTP real con <code>ValidationPipe</code> y rutas protegidas.</li>
+      </ul>
+
+      <h2>2. Evidencias Por Modulo Y Capa</h2>
+      <h3>2.1 PvP Backend Por Componentes</h3>
+      <ul>
+        <li><code>RankingService</code>: ranking mas reciente, defaults, ELO, top 20 y ranking propio.</li>
+        <li><code>PvpController</code>: create, join, join-by-code, move, get y forfeit.</li>
+        <li><code>RobleService</code>: inicializacion correcta con dependencias mockeadas.</li>
+        <li><code>AppController</code>: respuesta base del contenedor.</li>
+      </ul>
+      <p>
+        <code>npm test -- --runInBand</code>: <code>4 suites</code>,
+        <code>11 pruebas</code>, <code>0 fallos</code>.
+      </p>
+
+      <h3>2.2 PvP Backend De Integracion</h3>
+      <ul>
+        <li>Validacion HTTP de <code>POST /api/pvp/match</code>.</li>
+        <li>Rechazo de payloads invalidos en creacion, union por codigo y movimientos.</li>
+        <li>Delegacion correcta de join-by-code, join, move, get y forfeit.</li>
+        <li>Consulta autenticada de <code>GET /api/pvp/ranking</code> y <code>/me</code>.</li>
+        <li>Verificacion de la ruta base del contenedor en <code>GET /</code>.</li>
+      </ul>
+      <p>
+        <code>npm run test:e2e -- --runInBand</code>: <code>2 suites</code>,
+        <code>12 pruebas</code>, <code>0 fallos</code>.
+      </p>
+
+      <h2>3. Resultados Consolidados</h2>
+      <ul>
+        <li>
+          Backend por componentes: <code>npm test -- --runInBand</code>,
+          <code>4 suites</code>, <code>11 pruebas</code>, <code>0 fallos</code>.
+        </li>
+        <li>
+          Backend integracion: <code>npm run test:e2e -- --runInBand</code>,
+          <code>2 suites</code>, <code>12 pruebas</code>, <code>0 fallos</code>.
+        </li>
+        <li>Compilacion backend: <code>npm run build</code>, resultado <code>OK</code>.</li>
+      </ul>
+
+      <h2>4. Pruebas Implementadas</h2>
+      <ul>
+        <li><code>Backend/PvP/src/app.controller.spec.ts</code></li>
+        <li><code>Backend/PvP/src/roble/roble.service.spec.ts</code></li>
+        <li><code>Backend/PvP/src/ranking/ranking.service.spec.ts</code></li>
+        <li><code>Backend/PvP/src/match/pvp.controller.spec.ts</code></li>
+        <li><code>Backend/PvP/test/app.e2e-spec.ts</code></li>
+        <li><code>Backend/PvP/test/pvp.e2e-spec.ts</code></li>
+        <li><code>Backend/PvP/test/jest-e2e.json</code></li>
+      </ul>
+
+      <h2>5. Observaciones Tecnicas</h2>
+      <p>
+        El contenedor tenia cobertura automatizada muy limitada al inicio. Se completo el mocking
+        de dependencias en <code>RobleService</code>, se incorporaron pruebas unitarias para
+        <code>RankingService</code> y <code>PvpController</code>, y se agrego una suite e2e
+        especifica para <code>PvP</code> y <code>Ranking</code>.
+      </p>
+      <p>
+        Tambien se ajusto <code>jest-e2e.json</code> para resolver imports absolutos
+        <code>src/...</code>, lo que permitio ejecutar de forma estable la suite de integracion
+        del contenedor.
+      </p>
+
+      <h2>6. Conclusion</h2>
+      <p>
+        Con base en la evidencia obtenida, el contenedor <code>PvP</code> queda cubierto en
+        backend por componentes y por integracion para sus flujos competitivos principales. La
+        suite valida autenticacion sobre rutas protegidas, validacion de DTOs, delegacion de
+        endpoints de partidas y consulta de ranking, ademas del calculo historico de ELO.
+      </p>
+    </main>
+  </body>
+</html>

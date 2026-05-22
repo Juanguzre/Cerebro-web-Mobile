@@ -57,6 +57,7 @@ function buildInitialFormState(initialTournament) {
     bracketMode: common.bracketMode || defaults.bracketMode,
     bracketSize: common.bracketSize || defaults.bracketSize,
     difficultyKey: common.difficultyKey || defaults.difficultyKey,
+    maxErrores: common.maxErrores || defaults.maxErrores,
     configExtras: extras,
     originalFechaInicioRaw: String(initialTournament.fechaInicio || ''),
     originalFechaFinRaw: String(initialTournament.fechaFin || ''),
@@ -125,6 +126,7 @@ function TournamentForm({
     if (tournamentType === 'PVP') {
       const bracketSize = Number(formData.bracketSize)
       const difficultyKey = String(formData.difficultyKey || '').trim()
+      const maxErrores = Number(formData.maxErrores)
 
       if (![4, 8, 16].includes(bracketSize)) {
         setErrorMessage('Debes seleccionar un bracket valido de 4, 8 o 16 jugadores.')
@@ -133,6 +135,11 @@ function TournamentForm({
 
       if (!difficultyKey) {
         setErrorMessage('Debes seleccionar una dificultad PvP.')
+        return
+      }
+
+      if (!Number.isFinite(maxErrores) || maxErrores < 0 || maxErrores > 99) {
+        setErrorMessage('Debes definir un numero maximo de errores entre 0 y 99.')
         return
       }
     } else {
@@ -197,6 +204,7 @@ function TournamentForm({
           bracketMode: formData.bracketMode,
           bracketSize: formData.bracketSize,
           difficultyKey: formData.difficultyKey,
+          maxErrores: formData.maxErrores,
         },
         formData.configExtras,
       ),
@@ -393,6 +401,21 @@ function TournamentForm({
               <span>Formato de llave</span>
               <div className="tournament-static-field">Eliminacion simple</div>
             </div>
+
+            <label className="auth-field">
+              <span>Errores maximos</span>
+              <input
+                type="number"
+                name="maxErrores"
+                min="0"
+                max="99"
+                step="1"
+                value={formData.maxErrores}
+                onChange={handleInputChange}
+                disabled={busy}
+                required
+              />
+            </label>
 
             <div className="auth-field tournament-form-field-full">
               <span>Reglas fijas</span>

@@ -27,11 +27,15 @@ import { PvpEventsGateway } from './pvp-events.gateway';
 const LEGACY_ROW_JOIN = -1;
 const LEGACY_ROW_FORFEIT = -2;
 const LEGACY_ROW_FINISHED = -3;
+const MATCH_CONFIG_ROW = -4;
+const MATCH_CONFIG_COL_MAX_ERRORES = 1;
 const STANDALONE_MATCH_PREFIX = 'standalone:';
 const DEFAULT_PVP_DIFFICULTY_KEY = 'medio';
 const PVP_JOIN_CODE_LENGTH = 5;
 const PVP_JOIN_CODE_MIN = 10 ** (PVP_JOIN_CODE_LENGTH - 1);
 const PVP_JOIN_CODE_MAX = 10 ** PVP_JOIN_CODE_LENGTH - 1;
+const PVP_MAX_ERRORES_UPPER_BOUND = 99;
+const PVP_ENDED_REASON_MISTAKE_LIMIT = 'mistake_limit';
 
 interface MatchRecord {
   _id?: string;
@@ -47,6 +51,24 @@ interface MatchRecord {
   fechaCreacion: string;
   fechaInicio: string | null;
   fechaFin: string | null;
+  maxErrores?: number | string | null;
+  maxErrors?: number | string | null;
+  erroresMaximos?: number | string | null;
+}
+
+interface SudokuSeedRecord {
+  id?: string;
+  _id?: string;
+  seed?: string | number;
+  dificultad?: string;
+  huecos?: string | number;
+}
+
+interface SudokuSeedApiResponse {
+  seed?: string | number;
+  seedId?: string;
+  huecos?: number;
+  dificultad?: string;
 }
 
 interface MovimientoRecord {
@@ -82,6 +104,7 @@ interface MatchState {
   estado: 'WAITING' | 'ACTIVE' | 'FINISHED' | 'FORFEIT';
   seed: number;
   solution: number[][];
+  maxErrores: number | null;
   puntaje1: number;
   puntaje2: number;
   ganadorId: string | null;
@@ -110,6 +133,7 @@ interface LegacyInferredState {
   ganadorId: string | null;
   fechaInicio: string | null;
   fechaFin: string | null;
+  maxErrores: number | null;
 }
 
 interface StandaloneMatchScope {
@@ -185,6 +209,17 @@ export class MatchService {
     if (typeof value !== 'string') return null;
     const normalized = value.trim();
     return normalized ? normalized : null;
+  }
+
+  private normalizeMaxErrores(value: unknown): number | null {
+    if (value === undefined || value === null || value === '') return null;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return null;
+    const normalized = Math.trunc(parsed);
+    if (normalized < 0 || normalized > PVP_MAX_ERRORES_UPPER_BOUND) {
+      return null;
+    }
+    return normalized;
   }
 
   private normalizeJoinCode(value: unknown): string | null {
@@ -297,6 +332,58 @@ export class MatchService {
 
     this.generatedBoardCache.set(cacheKey, generated);
     return generated;
+  }
+
+  private normalizeSudokuSeedValue(seed: unknown): number | null {
+    if (seed === undefined || seed === null) return null;
+    const parsed = Number(seed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  private async getRandomSudokuSeedFromDb(
+    token: string,
+    difficultyKey: string,
+  ): Promise<number> {
+    const difficultyLabel = this.sudokuService.getDifficultyLabel(difficultyKey);
+    this.ensureContenedor1Enabled();
+
+    try {
+      const response = await firstValueFrom(
+        this.http.get<SudokuSeedApiResponse>(
+          `${this.contenedor1Url}/game-sessions/sudoku-seed`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            params: { dificultad: difficultyLabel },
+            timeout: this.contenedor1RequestTimeoutMs,
+          },
+        ),
+      );
+
+      const seed = this.normalizeSudokuSeedValue(response.data?.seed);
+      if (seed === null) {
+        throw new BadRequestException(
+          `La seed seleccionada para "${difficultyLabel}" es invalida`,
+        );
+      }
+
+      return seed;
+    } catch (err: any) {
+      if (err instanceof BadRequestException) throw err;
+
+      const status = err?.response?.status;
+      const message =
+        err?.response?.data?.message ||
+        err?.message ||
+        `No se pudo obtener seed para "${difficultyLabel}"`;
+
+      if (status === 404) {
+        throw new NotFoundException(message);
+      }
+
+      throw new BadRequestException(
+        `No se pudo obtener seed para "${difficultyLabel}": ${message}`,
+      );
+    }
   }
 
   private async ensureReservedJoinCodesLoaded(token: string) {
@@ -514,6 +601,7 @@ export class MatchService {
     matchId: string,
     ganadorId: string,
     token: string,
+    timestamp = new Date().toISOString(),
   ) {
     await this.roble.insert<MovimientoRecord>(token, 'MovimientosPvP', [
       {
@@ -522,6 +610,27 @@ export class MatchService {
         row: LEGACY_ROW_FINISHED,
         col: 0,
         value: 0,
+        esCorrecta: true,
+        timestamp,
+      },
+    ]);
+  }
+
+  private async insertMatchConfigEvent(
+    matchId: string,
+    usuarioId: string,
+    token: string,
+    maxErrores: number | null,
+  ) {
+    if (maxErrores === null) return;
+
+    await this.roble.insert<MovimientoRecord>(token, 'MovimientosPvP', [
+      {
+        matchId,
+        usuarioId,
+        row: MATCH_CONFIG_ROW,
+        col: MATCH_CONFIG_COL_MAX_ERRORES,
+        value: maxErrores,
         esCorrecta: true,
         timestamp: new Date().toISOString(),
       },
@@ -559,6 +668,27 @@ export class MatchService {
     };
   }
 
+  private getMistakeLimitLoser(state: MatchState): PlayerProgress | null {
+    if (state.maxErrores === null || !state.player2) return null;
+    const players = [state.player1, state.player2];
+    return (
+      players.find(
+        (player) =>
+          player.mistakes > state.maxErrores! &&
+          (!state.ganadorId || player.playerId !== state.ganadorId),
+      ) ?? null
+    );
+  }
+
+  private resolveEndedReason(state: MatchState): string | null {
+    if (state.estado === 'FORFEIT') return 'forfeit';
+    if (state.estado !== 'FINISHED') return null;
+    if (this.getMistakeLimitLoser(state)) {
+      return PVP_ENDED_REASON_MISTAKE_LIMIT;
+    }
+    return 'completed';
+  }
+
   private sanitizeMatchForUser(
     state: MatchState,
     usuarioId: string,
@@ -587,6 +717,7 @@ export class MatchService {
       inviteToken: safe.inviteToken,
       joinCode: safe.inviteToken,
       difficultyKey: safe.difficultyKey,
+      maxErrores: safe.maxErrores,
       jugador1Id: safe.jugador1Id,
       jugador2Id: safe.jugador2Id,
       estado: safe.estado,
@@ -596,6 +727,7 @@ export class MatchService {
       ganadorId: safe.ganadorId,
       myDisplayName,
       winnerDisplayName,
+      endedReason: this.resolveEndedReason(state),
       fechaCreacion: safe.fechaCreacion,
       fechaInicio: safe.fechaInicio,
       fechaFin: safe.fechaFin,
@@ -809,11 +941,7 @@ export class MatchService {
       durationMs: this.calculateDurationMs(state.fechaInicio, state.fechaFin),
       endedReason:
         options?.endedReason ??
-        (state.estado === 'FINISHED'
-          ? 'completed'
-          : state.estado === 'FORFEIT'
-            ? 'forfeit'
-            : null),
+        this.resolveEndedReason(state),
       forfeitedByUserId: options?.forfeitedByUserId ?? null,
       players,
     };
@@ -911,6 +1039,68 @@ export class MatchService {
     };
   }
 
+  private async finalizeMatchByMistakeLimit(
+    matchId: string,
+    state: MatchState,
+    loserId: string,
+    token: string,
+    finishedAt: string,
+    scores: { puntaje1: number; puntaje2: number },
+  ): Promise<{
+    state: MatchState;
+    winnerId: string;
+    loserId: string;
+    eloResult: Awaited<ReturnType<RankingService['updateElo']>> | null;
+  }> {
+    if (!state.player2 || !state.jugador2Id) {
+      throw new BadRequestException('El match no tiene segundo jugador');
+    }
+
+    const winnerId =
+      loserId === state.jugador1Id ? state.jugador2Id : state.jugador1Id;
+
+    try {
+      await this.updateMatchWithFallback(matchId, state.jugador1Id, token, {
+        estado: 'FINISHED',
+        ganadorId: winnerId,
+        fechaFin: finishedAt,
+        puntaje1: scores.puntaje1,
+        puntaje2: scores.puntaje2,
+      });
+    } catch (err) {
+      if (!this.isUpdateMatchesPermissionError(err)) throw err;
+      this.logger.warn(
+        `No permission to UPDATE Matches on mistake limit. Falling back to legacy finished event for match=${matchId}`,
+      );
+      await this.insertLegacyFinishedEvent(matchId, winnerId, token, finishedAt);
+    }
+
+    const eloResult = await this.rankingService.updateElo(
+      winnerId,
+      loserId,
+      token,
+    );
+    const finalState = await this.rebuildState(matchId, token);
+    await this.syncCerebroMatch(
+      finalState,
+      {
+        endedReason: PVP_ENDED_REASON_MISTAKE_LIMIT,
+        eloAfterByUserId: {
+          [eloResult.ganador.usuarioId]: eloResult.ganador.nuevoElo,
+          [eloResult.perdedor.usuarioId]: eloResult.perdedor.nuevoElo,
+        },
+      },
+      token,
+    );
+
+    return {
+      state: finalState,
+      winnerId,
+      loserId,
+      eloResult,
+    };
+  }
+
   private inferLegacyState(
     base: MatchRecord,
     moves: MovimientoRecord[],
@@ -920,13 +1110,20 @@ export class MatchService {
     let ganadorId = base.ganadorId;
     let fechaInicio = base.fechaInicio;
     let fechaFin = base.fechaFin;
+    let maxErrores = this.normalizeMaxErrores(
+      base.maxErrores ?? base.maxErrors ?? base.erroresMaximos,
+    );
 
     for (const mov of moves) {
       const row = Number(mov.row);
+      const col = Number(mov.col);
       if (row === LEGACY_ROW_JOIN && !jugador2Id) {
         jugador2Id = mov.usuarioId;
         if (!fechaInicio) fechaInicio = mov.timestamp;
         if (estado === 'WAITING') estado = 'ACTIVE';
+      }
+      if (row === MATCH_CONFIG_ROW && col === MATCH_CONFIG_COL_MAX_ERRORES) {
+        maxErrores = this.normalizeMaxErrores(mov.value) ?? maxErrores;
       }
       if (row === LEGACY_ROW_FORFEIT) {
         if (jugador2Id) {
@@ -943,7 +1140,7 @@ export class MatchService {
       }
     }
 
-    return { jugador2Id, estado, ganadorId, fechaInicio, fechaFin };
+    return { jugador2Id, estado, ganadorId, fechaInicio, fechaFin, maxErrores };
   }
 
   private calculatePlayerProgress(
@@ -1096,6 +1293,7 @@ export class MatchService {
       estado: legacy.estado,
       seed: Number(base.seed),
       solution,
+      maxErrores: legacy.maxErrores,
       puntaje1: player1.score,
       puntaje2: player2?.score ?? 0,
       ganadorId: null,
@@ -1190,6 +1388,7 @@ export class MatchService {
     tokenC1?: string,
     difficultyKey?: string,
     displayName?: string,
+    maxErrores?: number,
   ) {
     this.cacheUserToken(usuarioId, token);
     await this.primeUserDisplayName(usuarioId, token, displayName);
@@ -1198,6 +1397,7 @@ export class MatchService {
     const normalizedDifficultyKey =
       this.sudokuService.normalizeDifficultyKey(difficultyKey) ??
       DEFAULT_PVP_DIFFICULTY_KEY;
+    const normalizedMaxErrores = this.normalizeMaxErrores(maxErrores);
 
     if (normalizedTorneoId) {
       if (!normalizedTokenC1) {
@@ -1209,7 +1409,10 @@ export class MatchService {
       await this.verifyParticipante(normalizedTorneoId, normalizedTokenC1);
     }
 
-    const seed = Math.floor(Math.random() * 1000000);
+    const seed = await this.getRandomSudokuSeedFromDb(
+      token,
+      normalizedDifficultyKey,
+    );
     const { solution } = this.getCachedGeneratedBoard(
       seed,
       normalizedDifficultyKey,
@@ -1250,6 +1453,12 @@ export class MatchService {
 
     this.rememberMatchOwnerToken(created._id!, usuarioId, token);
     this.rememberReservedJoinCode(inviteToken);
+    await this.insertMatchConfigEvent(
+      created._id!,
+      usuarioId,
+      token,
+      normalizedMaxErrores,
+    );
     const state = await this.rebuildState(created._id!, token);
     await this.syncCerebroMatch(state, undefined, token);
     return this.stripSolution(state);
@@ -1458,6 +1667,8 @@ export class MatchService {
       let effectiveMistakes = playerBefore.mistakes;
       let effectiveCorrectCells = playerBefore.correctCells;
       let effectiveCorrectMove = false;
+      let exceededMistakeLimit = false;
+      const maxErrores = this.normalizeMaxErrores(state.maxErrores);
 
       for (
         let attemptIndex = 0;
@@ -1493,6 +1704,10 @@ export class MatchService {
         }
 
         effectiveMistakes += 1;
+        if (maxErrores !== null && effectiveMistakes > maxErrores) {
+          exceededMistakeLimit = true;
+          break;
+        }
       }
 
       await this.roble.insert<MovimientoRecord>(
@@ -1501,7 +1716,7 @@ export class MatchService {
         moveRecords,
       );
 
-      if (!effectiveCorrectMove) {
+      if (exceededMistakeLimit || !effectiveCorrectMove) {
         const startedMs = this.parseDateMs(state.fechaInicio);
         const moveTimestampMs = this.parseDateMs(lastAttemptTimestamp);
         const elapsedMs =
@@ -1516,6 +1731,71 @@ export class MatchService {
           difficultyKey: state.difficultyKey,
         });
 
+        if (exceededMistakeLimit) {
+          const puntaje1 =
+            usuarioId === state.jugador1Id ? nextScore : state.player1.score;
+          const puntaje2 =
+            usuarioId === state.jugador1Id
+              ? state.player2?.score ?? 0
+              : nextScore;
+          const finalization = await this.finalizeMatchByMistakeLimit(
+            matchId,
+            state,
+            usuarioId,
+            token,
+            lastAttemptTimestamp,
+            { puntaje1, puntaje2 },
+          );
+          const finishedState = finalization.state;
+          const p1 = finishedState.player1;
+          const p2 = finishedState.player2!;
+
+          this.pvpEventsGateway.emit(
+            'match.finished',
+            [finishedState.jugador1Id, finishedState.jugador2Id!],
+            {
+              matchId,
+              ganadorId: finalization.winnerId,
+              loserId: finalization.loserId,
+              endedReason: PVP_ENDED_REASON_MISTAKE_LIMIT,
+              maxErrores: finishedState.maxErrores,
+              puntajeFinal: {
+                [finishedState.jugador1Id]: p1.score,
+                [finishedState.jugador2Id!]: p2.score,
+              },
+              duracionMs: {
+                [finishedState.jugador1Id]: p1.durationMs,
+                [finishedState.jugador2Id!]: p2.durationMs,
+              },
+              nuevoElo: finalization.eloResult
+                ? {
+                    [finalization.eloResult.ganador.usuarioId]:
+                      finalization.eloResult.ganador.nuevoElo,
+                    [finalization.eloResult.perdedor.usuarioId]:
+                      finalization.eloResult.perdedor.nuevoElo,
+                  }
+                : {},
+            },
+          );
+
+          return {
+            esCorrecta: false,
+            matchTerminado: true,
+            ganadorId: finalization.winnerId,
+            endedReason: PVP_ENDED_REASON_MISTAKE_LIMIT,
+            maxErrores: finishedState.maxErrores,
+            puntaje1: p1.score,
+            puntaje2: p2.score,
+            playerFinished: false,
+            myScore:
+              usuarioId === finishedState.jugador1Id ? p1.score : p2.score,
+            myMistakes:
+              usuarioId === finishedState.jugador1Id
+                ? p1.mistakes
+                : p2.mistakes,
+          };
+        }
+
         return {
           esCorrecta: false,
           matchTerminado: false,
@@ -1528,6 +1808,7 @@ export class MatchService {
           playerFinished: false,
           myScore: nextScore,
           myMistakes: effectiveMistakes,
+          maxErrores: state.maxErrores,
         };
       }
 
@@ -1573,6 +1854,8 @@ export class MatchService {
           {
             matchId,
             ganadorId: finishedState.ganadorId,
+            endedReason: 'completed',
+            maxErrores: finishedState.maxErrores,
             puntajeFinal: {
               [finishedState.jugador1Id]: p1.score,
               [finishedState.jugador2Id!]: p2.score,
@@ -1601,6 +1884,7 @@ export class MatchService {
           playerFinished: playerAfter.finished,
           myScore: playerAfter.score,
           myMistakes: playerAfter.mistakes,
+          maxErrores: finishedState.maxErrores,
         };
       }
 
@@ -1612,6 +1896,7 @@ export class MatchService {
         playerFinished: playerAfter.finished,
         myScore: playerAfter.score,
         myMistakes: playerAfter.mistakes,
+        maxErrores: updated.maxErrores,
       };
     });
   }

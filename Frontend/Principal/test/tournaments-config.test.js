@@ -14,6 +14,7 @@ describe('tournament config rendering', () => {
         bracketMode: 'ELIMINACION_SIMPLE',
         bracketSize: 4,
         difficultyKey: 'medio',
+        maxErrores: 4,
         bracketSnapshot: {
           rounds: [{ title: 'Semifinal', matches: [] }],
         },
@@ -25,6 +26,7 @@ describe('tournament config rendering', () => {
       { key: 'bracketMode', label: 'Bracket', value: 'Eliminacion simple' },
       { key: 'bracketSize', label: 'Cupos', value: '4 jugadores' },
       { key: 'difficultyKey', label: 'Dificultad PvP', value: 'Intermedio' },
+      { key: 'maxErrores', label: 'Errores maximos', value: '4 error(es)' },
     ])
   })
 

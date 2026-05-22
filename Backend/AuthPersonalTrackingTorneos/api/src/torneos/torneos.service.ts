@@ -298,12 +298,14 @@ type PvpBackendMatchPayload = {
   jugador1Id?: string | null;
   jugador2Id?: string | null;
   estado?: string | null;
+  maxErrores?: number | null;
 };
 
 type OpenTournamentPvpMatchResponse = {
   tournamentId: string;
   pvpMatchId: string;
   difficultyKey: string;
+  maxErrores: number | null;
   shouldAutoJoin: boolean;
   matchPath: string;
   bracketMatch: PvpBracketMatchView;
@@ -348,6 +350,7 @@ export class TorneosService {
   private readonly DEFAULT_PVP_BRACKET_SIZE = 8;
   private readonly DEFAULT_PVP_DIFFICULTY_KEY = 'medio';
   private readonly DEFAULT_PVP_BRACKET_MODE = 'ELIMINACION_SIMPLE';
+  private readonly PVP_MAX_ERRORES_UPPER_BOUND = 99;
   private readonly DEFAULT_PVP_BACKEND_BASE_URL = 'http://localhost:3001';
   private readonly PVP_BRACKET_SIZES = [4, 8, 16] as const;
   private readonly PVP_BRACKET_STATUS_PENDING = 'PENDIENTE';
@@ -542,6 +545,19 @@ export class TorneosService {
       : null;
   }
 
+  private resolvePvpMaxErrores(value: unknown): number | null {
+    if (value === undefined || value === null || value === '') return null;
+    const parsed = this.toSafeInteger(value);
+    if (
+      parsed === null ||
+      parsed < 0 ||
+      parsed > this.PVP_MAX_ERRORES_UPPER_BOUND
+    ) {
+      return null;
+    }
+    return parsed;
+  }
+
   private resolveSerieBoardCount(
     value: unknown,
     options: { allowLegacy?: boolean } = {},
@@ -640,6 +656,12 @@ export class TorneosService {
     const resolvedBracketSize = this.resolvePvpBracketSize(
       config.bracketSize ?? config.maxParticipantes ?? config.cupos,
     );
+    const hasMaxErrores = ['maxErrores', 'maxErrors', 'erroresMaximos'].some(
+      (key) => Object.prototype.hasOwnProperty.call(config, key),
+    );
+    const resolvedMaxErrores = this.resolvePvpMaxErrores(
+      config.maxErrores ?? config.maxErrors ?? config.erroresMaximos,
+    );
     const bracketMode = this.toUpperSafe(
       config.bracketMode ?? config.formato ?? this.DEFAULT_PVP_BRACKET_MODE,
     );
@@ -653,6 +675,12 @@ export class TorneosService {
     if (strictMode && resolvedBracketSize === null) {
       throw new BadRequestException(
         'Debes configurar un bracket valido de 4, 8 o 16 jugadores.',
+      );
+    }
+
+    if (strictMode && hasMaxErrores && resolvedMaxErrores === null) {
+      throw new BadRequestException(
+        'Debes configurar un numero maximo de errores entre 0 y 99 para el torneo PvP.',
       );
     }
 
@@ -673,6 +701,10 @@ export class TorneosService {
         resolvedDifficultyKey ?? this.DEFAULT_PVP_DIFFICULTY_KEY,
       esOficial: config.esOficial === true,
     };
+
+    if (resolvedMaxErrores !== null) {
+      sanitizedConfig.maxErrores = resolvedMaxErrores;
+    }
 
     const existingSnapshot = this.readStoredPvpBracketSnapshotFromConfig(config);
     if (existingSnapshot) {
@@ -1829,6 +1861,16 @@ export class TorneosService {
     );
   }
 
+  private getPvpMaxErroresForTournament(
+    torneo: Pick<TorneoRecord, 'tipo' | 'configuracion'>,
+  ): number | null {
+    const config = this.sanitizeTournamentConfig(torneo.configuracion, {
+      tournamentType: torneo.tipo,
+    });
+
+    return this.resolvePvpMaxErrores(config.maxErrores);
+  }
+
   private isReadyBracketMatchForUser(
     match: PvpBracketMatchView,
     usuarioId: string,
@@ -2060,6 +2102,7 @@ export class TorneosService {
     torneoId: string,
     difficultyKey: string,
     displayName: string,
+    maxErrores: number | null,
   ): Promise<PvpBackendMatchPayload> {
     return this.callPvpService<PvpBackendMatchPayload>(
       accessToken,
@@ -2071,6 +2114,7 @@ export class TorneosService {
           tokenC1: accessToken,
           difficultyKey,
           displayName,
+          ...(maxErrores !== null ? { maxErrores } : {}),
         },
         fallbackMessage: 'No se pudo crear el match PvP del torneo.',
       },
@@ -5754,6 +5798,7 @@ export class TorneosService {
     }
 
     const difficultyKey = this.getPvpDifficultyKeyForTournament(torneo);
+    const maxErrores = this.getPvpMaxErroresForTournament(torneo);
     const currentUserName =
       this.normalizeUserId(currentMatch.playerA.userId) ===
       this.normalizeUserId(usuarioId)
@@ -5771,6 +5816,7 @@ export class TorneosService {
         torneoId,
         difficultyKey,
         currentUserName || 'Jugador',
+        maxErrores,
       );
       const createdMatchId = String(created?._id ?? '').trim();
       if (!createdMatchId) {
@@ -5818,6 +5864,7 @@ export class TorneosService {
       tournamentId: torneoId,
       pvpMatchId: resolvedPvpMatchId,
       difficultyKey,
+      maxErrores,
       shouldAutoJoin,
       matchPath: this.buildTournamentPvpMatchPath(
         torneoId,

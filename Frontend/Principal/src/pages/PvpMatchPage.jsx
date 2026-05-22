@@ -27,6 +27,7 @@ import { createPvpRealtimeClient, PVP_REALTIME_EVENTS } from '../services/pvpRea
 const MATCH_FETCH_TIMEOUT_MS = 8000
 const MOVE_QUEUE_FLUSH_DELAY_MS = 90
 const UNDO_HISTORY_LIMIT = 200
+const GAME_ID_PVP_SUDOKU = 'pvp-sudoku'
 
 function findFirstEditableCell(puzzle, boardState) {
   for (let row = 0; row < 9; row += 1) {
@@ -134,6 +135,12 @@ function normalizeElapsedSeconds(value) {
   return Number.isFinite(normalized) && normalized >= 0 ? normalized : 0
 }
 
+function normalizePvpMaxErrores(value) {
+  if (value === undefined || value === null || value === '') return null
+  const normalized = Math.trunc(Number(value))
+  return Number.isFinite(normalized) && normalized >= 0 ? normalized : null
+}
+
 function parsePvpMatchDateMs(value) {
   if (typeof value === 'number') {
     if (!Number.isFinite(value) || value <= 0) return 0
@@ -183,6 +190,18 @@ function getMatchElapsedSeconds(nextMatch, referenceMs = Date.now()) {
     shouldFreeze && endedAtMs ? endedAtMs : referenceMs
 
   return normalizeElapsedSeconds(Math.floor((effectiveReferenceMs - startedAtMs) / 1000))
+}
+
+function normalizePvpDurationSeconds(player, nextMatch, fallbackSeconds = 0) {
+  const durationMs = Number(player?.durationMs)
+  if (Number.isFinite(durationMs) && durationMs >= 0) {
+    return normalizeElapsedSeconds(Math.round(durationMs / 1000))
+  }
+
+  const matchElapsed = getMatchElapsedSeconds(nextMatch)
+  if (matchElapsed !== null) return matchElapsed
+
+  return normalizeElapsedSeconds(fallbackSeconds)
 }
 
 function removeCandidateFromPeerNotes(notes, row, col, num) {
@@ -252,6 +271,8 @@ function PvpMatchPageContent({
   const moveProcessorInFlightRef = useRef(false)
   const opponentFinishedRef = useRef(false)
   const winnerModalShownRef = useRef(false)
+  const pvpRankingBeforeMatchRef = useRef(null)
+  const persistedPvpSessionKeysRef = useRef(new Set())
   const timerBaselineRef = useRef({
     syncedAtMs: Date.now(),
     elapsedSeconds: 0,
@@ -808,15 +829,36 @@ function PvpMatchPageContent({
           }
 
           if (result?.matchTerminado) {
+            const endedByMistakeLimit = result?.endedReason === 'mistake_limit'
+            setMatch((current) =>
+              current
+                ? {
+                    ...current,
+                    estado: 'FINISHED',
+                    ganadorId: result?.ganadorId || current.ganadorId,
+                    endedReason: result?.endedReason || current.endedReason,
+                    maxErrores: result?.maxErrores ?? current.maxErrores,
+                  }
+                : current,
+            )
             setStatus(
-              result?.ganadorId && myGame?.playerId && result.ganadorId === myGame.playerId
-                ? 'Completaste tu tablero primero.'
-                : 'La partida termino.',
+              endedByMistakeLimit
+                ? result?.ganadorId && myGame?.playerId && result.ganadorId === myGame.playerId
+                  ? 'Tu rival supero el limite de errores. Ganaste la partida.'
+                  : `Superaste el limite de ${result?.maxErrores ?? 'errores'} permitido.`
+                : result?.ganadorId && myGame?.playerId && result.ganadorId === myGame.playerId
+                  ? 'Completaste tu tablero primero.'
+                  : 'La partida termino.',
               Boolean(result?.ganadorId && myGame?.playerId && result.ganadorId === myGame.playerId),
             )
             void syncMatchState().catch((syncError) => {
               console.warn('No se pudo sincronizar el estado final del match:', syncError)
             })
+            moveQueueRef.current = []
+            pendingLockedCellsRef.current = {}
+            onPendingLockedCellsChange({})
+            refreshPendingMoveCount()
+            break
           } else if (moveQueueRef.current.length === 0) {
             setStatus(result?.esCorrecta ? 'Movimiento correcto.' : 'Movimiento incorrecto.', Boolean(result?.esCorrecta))
           }
@@ -1006,6 +1048,16 @@ function PvpMatchPageContent({
 
     function handleMatchFinished(payload = {}) {
       if (!matchesCurrentMatch(payload)) return
+      setMatch((current) => {
+        if (!current) return current
+        return {
+          ...current,
+          estado: 'FINISHED',
+          ganadorId: String(payload?.ganadorId || '').trim() || current.ganadorId,
+          endedReason: payload?.endedReason || current.endedReason,
+          maxErrores: payload?.maxErrores ?? current.maxErrores,
+        }
+      })
       refreshFromRealtime()
     }
 
@@ -1143,6 +1195,24 @@ function PvpMatchPageContent({
   const isFinished = match?.estado === 'FINISHED'
   const isForfeit = match?.estado === 'FORFEIT'
   const hasResolvedOutcome = isFinished || isForfeit
+  const maxErrores = normalizePvpMaxErrores(match?.maxErrores)
+  const myMistakes = Number(myGame?.mistakes ?? errorCount)
+  const opponentMistakes = Number(opponent?.mistakes ?? 0)
+  const iExceededMistakeLimit =
+    maxErrores !== null &&
+    Number.isFinite(myMistakes) &&
+    myMistakes > maxErrores &&
+    match?.ganadorId !== myGame?.playerId
+  const opponentExceededMistakeLimit =
+    maxErrores !== null &&
+    Number.isFinite(opponentMistakes) &&
+    opponentMistakes > maxErrores &&
+    match?.ganadorId !== opponent?.playerId
+  const endedByMistakeLimit =
+    match?.endedReason === 'mistake_limit' ||
+    (isFinished && (iExceededMistakeLimit || opponentExceededMistakeLimit))
+  const mistakeLimitLabel =
+    maxErrores !== null ? `${errorCount}/${maxErrores}` : String(errorCount)
 
   useLiveHeartbeat(
     {
@@ -1157,6 +1227,7 @@ function PvpMatchPageContent({
 
   useEffect(() => {
     winnerModalShownRef.current = false
+    pvpRankingBeforeMatchRef.current = null
     setWinnerModalOpen(false)
     moveQueueRef.current = []
     if (moveQueueFlushTimerRef.current !== null) {
@@ -1169,6 +1240,80 @@ function PvpMatchPageContent({
     onPendingLockedCellsChange({})
     clearUndoHistory()
   }, [matchId, onPendingLockedCellsChange])
+
+  useEffect(() => {
+    if (!matchId || !c2AccessToken || match?.estado !== 'ACTIVE') return
+    if (pvpRankingBeforeMatchRef.current?.matchId === matchId) return
+
+    let cancelled = false
+    apiClient
+      .getMyPvpRanking(c2AccessToken)
+      .then((ranking) => {
+        if (cancelled) return
+        const elo = Number(ranking?.elo)
+        pvpRankingBeforeMatchRef.current = {
+          matchId,
+          elo: Number.isFinite(elo) ? elo : null,
+        }
+      })
+      .catch((error) => {
+        if (cancelled) return
+        pvpRankingBeforeMatchRef.current = { matchId, elo: null }
+        console.warn('No se pudo capturar el ELO PvP previo al cierre:', error)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [c2AccessToken, match?.estado, matchId])
+
+  useEffect(() => {
+    if (!matchId || !match || match.estado !== 'FINISHED' || !c1AccessToken) return
+    if (!myGame?.playerId || !match.ganadorId) return
+    if (match.ganadorId !== myGame.playerId) return
+
+    const persistenceKey = `${matchId}:${myGame.playerId}:${match.estado}`
+    if (persistedPvpSessionKeysRef.current.has(persistenceKey)) return
+    persistedPvpSessionKeysRef.current.add(persistenceKey)
+
+    const puntaje = Number(myGame.score)
+    const tiempo = normalizePvpDurationSeconds(myGame, match, elapsedSecondsRef.current)
+    const seed = match.seed ?? undefined
+
+    async function persistPvpSession() {
+      let cambioElo = 0
+
+      try {
+        const rankingAfter = await apiClient.getMyPvpRanking(c2AccessToken || c1AccessToken)
+        const eloBefore =
+          pvpRankingBeforeMatchRef.current?.matchId === matchId
+            ? Number(pvpRankingBeforeMatchRef.current?.elo)
+            : Number.NaN
+        const eloAfter = Number(rankingAfter?.elo)
+        if (Number.isFinite(eloBefore) && Number.isFinite(eloAfter)) {
+          cambioElo = eloAfter - eloBefore
+        }
+      } catch (error) {
+        console.warn('No se pudo calcular el cambio de ELO PvP para SesionJuego:', error)
+      }
+
+      try {
+        await apiClient.createGameSession(c1AccessToken, {
+          juegoId: GAME_ID_PVP_SUDOKU,
+          puntaje: Number.isFinite(puntaje) ? puntaje : 0,
+          resultado: 'victoria',
+          cambioElo,
+          tiempo,
+          seed,
+        })
+        window.dispatchEvent(new Event('sudokuStatsUpdated'))
+      } catch (error) {
+        console.warn('No se pudo persistir la victoria PvP en SesionJuego:', error)
+      }
+    }
+
+    void persistPvpSession()
+  }, [c1AccessToken, c2AccessToken, match, matchId, myGame])
 
   useEffect(() => {
     if (!match || redirectScheduled) return
@@ -1191,12 +1336,16 @@ function PvpMatchPageContent({
     winnerModalShownRef.current = true
     setWinnerModalOpen(true)
     setStatus(
-      iAmWinner
-        ? 'Terminaste primero y ganaste la partida.'
-        : `${winnerDisplayName} completo el tablero primero y gano la partida.`,
+      endedByMistakeLimit
+        ? iAmWinner
+          ? 'Tu rival supero el limite de errores y ganaste la partida.'
+          : `Superaste el limite de ${maxErrores ?? 'errores'} permitido.`
+        : iAmWinner
+          ? 'Terminaste primero y ganaste la partida.'
+          : `${winnerDisplayName} completo el tablero primero y gano la partida.`,
       iAmWinner,
     )
-  }, [iAmWinner, match, redirectScheduled, setStatus, winnerDisplayName])
+  }, [endedByMistakeLimit, iAmWinner, match, maxErrores, redirectScheduled, setStatus, winnerDisplayName])
 
   useEffect(() => {
     if (!opponent?.finished || match?.estado !== 'ACTIVE') {
@@ -1448,7 +1597,7 @@ function PvpMatchPageContent({
             <div className="difficulty-wrap">
               <span className="difficulty-label">Dificultad: {difficulty?.label || 'Clasica'}</span>
               <span className="difficulty-label">Jugador: {myDisplayName}</span>
-              <span className="difficulty-label">Errores: {errorCount}</span>
+              <span className="difficulty-label">Errores: {mistakeLimitLabel}</span>
             </div>
 
             <div className="sudoku-top-right">
@@ -1469,6 +1618,7 @@ function PvpMatchPageContent({
                   <p>
                     Tablero configurado en {difficulty?.label || 'dificultad clÃ¡sica'}.
                     {difficulty ? ` En single player permite ${hintLimit} pista(s).` : ''}
+                    {maxErrores !== null ? ` Limite de errores: ${maxErrores}.` : ''}
                   </p>
                   <div className="pvp-code-box" aria-live="polite">
                     <span className="pvp-code-label">Codigo de ingreso</span>
@@ -1486,6 +1636,7 @@ function PvpMatchPageContent({
                   <p>
                     Tablero configurado en {difficulty?.label || 'dificultad clÃ¡sica'}.
                     {difficulty ? ` En single player permite ${hintLimit} pista(s).` : ''}
+                    {maxErrores !== null ? ` Limite de errores: ${maxErrores}.` : ''}
                   </p>
                 </>
               )}
@@ -1527,7 +1678,11 @@ function PvpMatchPageContent({
                         ? 'Ganaste por abandono. Tu rival salio de la partida.'
                         : 'Abandonaste la partida.'
                       : isFinished
-                        ? `${winnerDisplayName} gano la partida al completar primero el tablero.`
+                        ? endedByMistakeLimit
+                          ? iAmWinner
+                            ? 'Ganaste porque tu rival supero el limite de errores.'
+                            : `Superaste el limite de ${maxErrores ?? 'errores'} permitido.`
+                          : `${winnerDisplayName} gano la partida al completar primero el tablero.`
                         : opponent?.finished
                           ? 'Tu rival ya termino su tablero. Estamos cerrando la partida.'
                           : 'Recibiras un aviso cuando tu rival termine.'}
@@ -1549,7 +1704,11 @@ function PvpMatchPageContent({
               </div>
             ) : null}
             <p className={`status${statusOk ? ' ok' : ''}`}>{status}</p>
-            <p className="mode-copy">Gana quien complete primero su tablero.</p>
+            <p className="mode-copy">
+              {maxErrores !== null
+                ? `Gana quien complete primero sin pasar de ${maxErrores} errores.`
+                : 'Gana quien complete primero su tablero.'}
+            </p>
           </div>
         </div>
       </section>
@@ -1558,10 +1717,10 @@ function PvpMatchPageContent({
         <div className="sudoku-pause-overlay" role="alertdialog" aria-modal="true" aria-labelledby="pvp-finish-title">
           <div className="sudoku-pause-card sudoku-completion-card pvp-finish-card">
             <p className="section-kicker">
-              {isForfeit ? (iAmWinner ? 'Victoria por abandono' : 'Partida abandonada') : iAmWinner ? 'Victoria PvP' : 'Partida terminada'}
+              {isForfeit ? (iAmWinner ? 'Victoria por abandono' : 'Partida abandonada') : endedByMistakeLimit ? 'Limite de errores' : iAmWinner ? 'Victoria PvP' : 'Partida terminada'}
             </p>
             <h3 id="pvp-finish-title" className="sudoku-pause-title">
-              {isForfeit ? (iAmWinner ? 'Ganaste por abandono' : 'Partida abandonada') : iAmWinner ? 'Ganaste el match' : 'Tenemos un ganador'}
+              {isForfeit ? (iAmWinner ? 'Ganaste por abandono' : 'Partida abandonada') : endedByMistakeLimit ? (iAmWinner ? 'Ganaste por precision' : 'Limite superado') : iAmWinner ? 'Ganaste el match' : 'Tenemos un ganador'}
             </h3>
             <p className="pvp-finish-winner">{winnerDisplayName}</p>
             <p className="sudoku-pause-text">
@@ -1569,6 +1728,10 @@ function PvpMatchPageContent({
                 ? iAmWinner
                   ? 'Tu rival abandono la partida y se te otorgo la victoria.'
                   : `${winnerDisplayName} recibio la victoria tras tu abandono.`
+                : endedByMistakeLimit
+                  ? iAmWinner
+                    ? `Tu rival supero el limite de ${maxErrores ?? 'errores'} errores.`
+                    : `${winnerDisplayName} gano porque superaste el limite de errores.`
                 : iAmWinner
                   ? 'Completaste tu tablero antes que tu rival y cerraste la partida.'
                   : `${winnerDisplayName} completo el tablero primero y se llevo la victoria.`}

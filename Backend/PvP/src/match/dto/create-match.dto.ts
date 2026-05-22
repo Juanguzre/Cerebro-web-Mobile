@@ -1,4 +1,5 @@
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 const PVP_DIFFICULTY_KEYS = [
@@ -47,4 +48,18 @@ export class CreateMatchDto {
   @IsOptional()
   @IsString()
   displayName?: string;
+
+  @ApiPropertyOptional({
+    example: 4,
+    description:
+      'Numero maximo de errores permitidos. Si un jugador supera este limite, pierde el match de inmediato.',
+    minimum: 0,
+    maximum: 99,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  maxErrores?: number;
 }

@@ -69,7 +69,7 @@ const SERIE_CONFIG_KEYS = [
   'duracionMaximaMin',
 ]
 
-const PVP_CONFIG_KEYS = ['bracketMode', 'bracketSize', 'difficultyKey']
+const PVP_CONFIG_KEYS = ['bracketMode', 'bracketSize', 'difficultyKey', 'maxErrores']
 const ALL_MANAGED_CONFIG_KEYS = [...new Set([...SERIE_CONFIG_KEYS, ...PVP_CONFIG_KEYS])]
 
 const LEGACY_CONFIG_KEYS = [
@@ -82,6 +82,8 @@ const LEGACY_CONFIG_KEYS = [
   'pistasPermitidas',
   'tableros',
   'cantidadTableros',
+  'maxErrors',
+  'erroresMaximos',
 ]
 
 const HIDDEN_CONFIG_KEYS = ['esOficial', 'bracketSnapshot']
@@ -124,6 +126,11 @@ const CONFIG_ENTRY_DEFINITIONS_BY_TYPE = {
       key: 'difficultyKey',
       label: 'Dificultad PvP',
       format: (value) => PVP_DIFFICULTY_LABEL_BY_KEY[String(value || '').trim()] || String(value),
+    },
+    {
+      key: 'maxErrores',
+      label: 'Errores maximos',
+      format: (value) => `${value} error(es)`,
     },
   ],
 }
@@ -277,6 +284,7 @@ export function getTournamentFormDefaults() {
     bracketMode: 'ELIMINACION_SIMPLE',
     bracketSize: '8',
     difficultyKey: 'medio',
+    maxErrores: '4',
   }
 }
 
@@ -501,6 +509,14 @@ export function splitTournamentConfig(configuracion, tournamentType = 'SERIE') {
       Object.prototype.hasOwnProperty.call(config, 'difficultyKey') && config.difficultyKey !== null
         ? String(config.difficultyKey)
         : 'medio',
+    maxErrores:
+      Object.prototype.hasOwnProperty.call(config, 'maxErrores') && config.maxErrores !== null
+        ? String(config.maxErrores)
+        : Object.prototype.hasOwnProperty.call(config, 'maxErrors') && config.maxErrors !== null
+          ? String(config.maxErrors)
+          : Object.prototype.hasOwnProperty.call(config, 'erroresMaximos') && config.erroresMaximos !== null
+            ? String(config.erroresMaximos)
+        : '4',
   }
 
   Object.entries(config).forEach(([key, value]) => {
@@ -529,6 +545,7 @@ export function buildTournamentConfig(tournamentTypeOrCommon, commonValuesOrExtr
     const bracketSize = Number(common.bracketSize)
     const difficultyKey = String(common.difficultyKey || '').trim()
     const bracketMode = String(common.bracketMode || 'ELIMINACION_SIMPLE').trim().toUpperCase()
+    const maxErrores = Number(common.maxErrores)
 
     config.bracketMode = bracketMode || 'ELIMINACION_SIMPLE'
 
@@ -537,6 +554,14 @@ export function buildTournamentConfig(tournamentTypeOrCommon, commonValuesOrExtr
     }
     if (difficultyKey) {
       config.difficultyKey = difficultyKey
+    }
+    if (
+      String(common.maxErrores ?? '').trim() &&
+      Number.isFinite(maxErrores) &&
+      maxErrores >= 0 &&
+      maxErrores <= 99
+    ) {
+      config.maxErrores = Math.trunc(maxErrores)
     }
 
     return config
