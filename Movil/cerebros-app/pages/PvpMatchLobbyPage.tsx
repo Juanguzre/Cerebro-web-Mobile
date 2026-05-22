@@ -18,6 +18,7 @@ import { SudokuControlsPanel } from "@/components/sudoku/SudokuControlsPanel";
 import { useAppTheme } from "@/constants/theme";
 import {
   SudokuGameProvider,
+  type SudokuCellErrors,
   cloneNotes,
   formatSudokuTime,
   noteViolatesCurrentBoard,
@@ -34,12 +35,23 @@ import {
   createEmptyNotes,
   generatePvpBoard,
   getDifficultyByKey,
-  getHintLimit,
   type SudokuBoard as SudokuBoardType,
 } from "@/services";
 
 type PvpMatchRecord = Record<string, unknown>;
 const MATCH_FETCH_TIMEOUT_MS = 8000;
+const PVP_UNDO_HISTORY_LIMIT = 20;
+
+type PvpUndoSnapshot = {
+  board: SudokuBoardType;
+  notes: ReturnType<typeof createEmptyNotes>;
+  selectedCell: { row: number; col: number } | null;
+  cellErrors: SudokuCellErrors;
+};
+
+function cloneBoardState(board: SudokuBoardType) {
+  return board.map((line) => [...line]);
+}
 
 function toRecord(value: unknown) {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -334,11 +346,13 @@ function PvpMatchPageContent({
   const [forfeiting, setForfeiting] = useState(false);
   const [errorCount, setErrorCount] = useState(0);
   const [clockNow, setClockNow] = useState(Date.now());
+  const [canUndo, setCanUndo] = useState(false);
   const [winnerDialogVisible, setWinnerDialogVisible] = useState(false);
 
   const initializedBoardRef = useRef(false);
   const pollingInFlightRef = useRef(false);
   const selectedCellRef = useRef<{ row: number; col: number } | null>(null);
+  const undoHistoryRef = useRef<PvpUndoSnapshot[]>([]);
   const winnerDialogShownRef = useRef(false);
   const allowExitRef = useRef(false);
 
@@ -348,9 +362,9 @@ function PvpMatchPageContent({
     board,
     notes,
     selectedCell,
-    selectedValue,
     noteMode,
     highlightEnabled,
+    cellErrors,
     status,
     statusOk,
     hydrateGame,
@@ -359,6 +373,7 @@ function PvpMatchPageContent({
     setSelectedCell,
     setNoteMode,
     setHighlightEnabled,
+    setCellErrors,
     setStatus,
     clearSelectedCell,
     toggleSelectedNote,
@@ -377,9 +392,64 @@ function PvpMatchPageContent({
     selectedCellRef.current = selectedCell;
   }, [selectedCell]);
 
+  function clearUndoHistory() {
+    undoHistoryRef.current = [];
+    setCanUndo(false);
+  }
+
+  function captureUndoSnapshot(): PvpUndoSnapshot | null {
+    if (!board.length || !notes.length) return null;
+
+    return {
+      board: cloneBoardState(board),
+      notes: cloneNotes(notes),
+      selectedCell: selectedCell ? { row: selectedCell.row, col: selectedCell.col } : null,
+      cellErrors: { ...cellErrors },
+    };
+  }
+
+  function pushUndoSnapshot(snapshot: PvpUndoSnapshot | null) {
+    if (!snapshot) return;
+
+    const nextHistory = [...undoHistoryRef.current, snapshot];
+    if (nextHistory.length > PVP_UNDO_HISTORY_LIMIT) {
+      nextHistory.splice(0, nextHistory.length - PVP_UNDO_HISTORY_LIMIT);
+    }
+
+    undoHistoryRef.current = nextHistory;
+    setCanUndo(nextHistory.length > 0);
+  }
+
+  function popUndoSnapshot() {
+    const nextHistory = undoHistoryRef.current.slice(0, -1);
+    undoHistoryRef.current = nextHistory;
+    setCanUndo(nextHistory.length > 0);
+  }
+
+  function restoreUndoSnapshot(snapshot: PvpUndoSnapshot) {
+    setBoard(cloneBoardState(snapshot.board));
+    setNotes(cloneNotes(snapshot.notes));
+    setSelectedCell(snapshot.selectedCell ? { ...snapshot.selectedCell } : null);
+    setCellErrors({ ...snapshot.cellErrors });
+  }
+
+  function undoLastMove() {
+    if (!isActive || submittingMove || loading) return;
+
+    const previousSnapshot = undoHistoryRef.current[undoHistoryRef.current.length - 1];
+    if (!previousSnapshot) {
+      setCanUndo(false);
+      setStatus("No hay movimientos para deshacer.");
+      return;
+    }
+
+    popUndoSnapshot();
+    restoreUndoSnapshot(previousSnapshot);
+    setStatus("Movimiento deshecho.", true);
+  }
+
   const matchDifficultyKey = getMatchDifficultyKey(match);
   const difficulty = matchDifficultyKey ? getDifficultyByKey(matchDifficultyKey) : null;
-  const hintLimit = difficulty ? getHintLimit(difficulty) : 0;
   const myGame = getMyGameRecord(match);
   const opponent = getOpponentRecord(match);
   const myDisplayName = toText(match?.myDisplayName, currentUserDisplayName);
@@ -432,6 +502,7 @@ function PvpMatchPageContent({
         generated.puzzle[currentSelectedCell!.row]?.[currentSelectedCell!.col] === 0 &&
         nextBoard[currentSelectedCell!.row]?.[currentSelectedCell!.col] === 0;
 
+      clearUndoHistory();
       onConfirmedBoardChange(nextBoard.map((row) => [...row]));
       hydrateGame({
         puzzle: generated.puzzle,
@@ -660,12 +731,15 @@ function PvpMatchPageContent({
     }
 
     if (asNote) {
-      toggleSelectedNote(num);
+      const snapshot = captureUndoSnapshot();
+      const updated = toggleSelectedNote(num);
+      if (updated) {
+        pushUndoSnapshot(snapshot);
+      }
       return;
     }
 
     const { row, col } = selectedCell;
-    const previousValue = board[row]?.[col] ?? 0;
     if (puzzle[row]?.[col] !== 0) {
       setStatus("No puedes modificar una celda fija.");
       return;
@@ -676,6 +750,8 @@ function PvpMatchPageContent({
     }
 
     const isCorrect = solution[row]?.[col] === num;
+    const snapshot = captureUndoSnapshot();
+    pushUndoSnapshot(snapshot);
     const nextBoard = board.map((line) => [...line]);
     nextBoard[row][col] = num;
 
@@ -727,6 +803,7 @@ function PvpMatchPageContent({
       }
 
       if (resultRecord.esCorrecta) {
+        clearUndoHistory();
         onConfirmedBoardChange((currentBoard) => {
           const updatedBoard = currentBoard.map((line) => [...line]);
           if (!updatedBoard[row]) {
@@ -756,14 +833,10 @@ function PvpMatchPageContent({
 
       await fetchMatch();
     } catch (error) {
-      setBoard((currentBoard) => {
-        const reverted = currentBoard.map((line) => [...line]);
-        if (reverted[row]) {
-          reverted[row][col] = previousValue;
-        }
-        return reverted;
-      });
-      clearCellError(row, col);
+      if (snapshot) {
+        restoreUndoSnapshot(snapshot);
+        popUndoSnapshot();
+      }
       setStatus(
         error instanceof Error && error.message.trim()
           ? error.message
@@ -776,8 +849,10 @@ function PvpMatchPageContent({
 
   function handleClearCell() {
     if (!selectedCell || !isActive || submittingMove) return;
+    const snapshot = captureUndoSnapshot();
     const didClear = clearSelectedCell();
     if (didClear) {
+      pushUndoSnapshot(snapshot);
       clearCellError(selectedCell.row, selectedCell.col);
     }
   }
@@ -789,7 +864,7 @@ function PvpMatchPageContent({
     }
 
     setStatus(
-      `Las pistas no estan disponibles en PvP. En single player, ${difficulty.label} permite ${hintLimit} pista(s).`,
+      `Las pistas no estan disponibles en PvP. En single player las pistas son ilimitadas.`,
     );
   }
 
@@ -901,6 +976,8 @@ function PvpMatchPageContent({
                     highlightEnabled={highlightEnabled}
                     hintCount={0}
                     keypadDisabled={!isActive || submittingMove || loading}
+                    onUndo={undoLastMove}
+                    undoDisabled={!isActive || submittingMove || loading || !canUndo}
                     clearDisabled={!isActive || submittingMove || loading}
                     noteDisabled={!isActive || submittingMove || loading}
                     highlightDisabled={!isActive || submittingMove || loading}

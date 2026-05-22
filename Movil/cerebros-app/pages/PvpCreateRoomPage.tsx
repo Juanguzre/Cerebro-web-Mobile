@@ -7,7 +7,7 @@ import { ActivityIndicator, Button, Menu, Text } from "react-native-paper";
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
-import { apiClient, difficultyLevels, getDifficultyByKey, getHintLimit } from "@/services";
+import { apiClient, difficultyLevels, getDifficultyByKey } from "@/services";
 
 export default function PvpCreateRoomPage() {
   const router = useRouter();
@@ -150,7 +150,7 @@ export default function PvpCreateRoomPage() {
             <Text
               style={[styles.helperText, { color: theme.colors.onSurfaceVariant }]}
             >
-              En single player esta dificultad permite {getHintLimit(selectedDifficulty)} pista(s).
+              En single player las pistas son ilimitadas.
               En PvP las pistas siguen deshabilitadas para ambos jugadores.
             </Text>
           </View>

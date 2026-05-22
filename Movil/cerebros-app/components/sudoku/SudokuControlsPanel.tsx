@@ -9,19 +9,18 @@ type SudokuControlsPanelProps = {
   noteMode: boolean;
   highlightEnabled: boolean;
   onApplyValue: (value: number) => void;
+  onUndo?: () => void;
   onClearCell: () => void;
   onToggleNoteMode: () => void;
   onToggleHighlight: () => void;
   onHint: () => void;
   keypadDisabled?: boolean;
+  undoDisabled?: boolean;
   clearDisabled?: boolean;
   noteDisabled?: boolean;
   highlightDisabled?: boolean;
   hintDisabled?: boolean;
   hintCount?: number;
-  isDark?: boolean;
-  onToggleTheme?: () => void;
-  themeToggleDisabled?: boolean;
   keypadLabel?: string;
   getNumberHidden?: (num: number) => boolean;
   getNumberDisabled?: (num: number) => boolean;
@@ -62,19 +61,18 @@ export function SudokuControlsPanel({
   noteMode,
   highlightEnabled,
   onApplyValue,
+  onUndo,
   onClearCell,
   onToggleNoteMode,
   onToggleHighlight,
   onHint,
   keypadDisabled = false,
+  undoDisabled = false,
   clearDisabled = false,
   noteDisabled = false,
   highlightDisabled = false,
   hintDisabled = false,
   hintCount = 0,
-  isDark = false,
-  onToggleTheme,
-  themeToggleDisabled = false,
   keypadLabel = 'Teclado numerico',
   getNumberHidden = defaultNumberVisibility,
   getNumberDisabled = defaultNumberDisabled,
@@ -86,6 +84,29 @@ export function SudokuControlsPanel({
   return (
     <View style={styles.container}>
       <View style={styles.actionsRow}>
+        {onUndo ? (
+          <Pressable
+            disabled={undoDisabled}
+            onPress={onUndo}
+            style={[
+              styles.actionButton,
+              { backgroundColor: palette.mutedSurface, borderColor: palette.border },
+              undoDisabled && styles.actionButtonDisabled,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Deshacer movimiento"
+          >
+            <MaterialCommunityIcons
+              name="undo-variant"
+              size={22}
+              color={palette.controlIcon}
+            />
+            <Text variant="labelMedium" style={{ color: palette.controlIcon }}>
+              Deshacer
+            </Text>
+          </Pressable>
+        ) : null}
+
         <Pressable
           disabled={clearDisabled}
           onPress={onClearCell}
@@ -147,29 +168,6 @@ export function SudokuControlsPanel({
             </Text>
           </View>
         </Pressable>
-
-        {onToggleTheme ? (
-          <Pressable
-            disabled={themeToggleDisabled}
-            onPress={onToggleTheme}
-            style={[
-              styles.actionButton,
-              { backgroundColor: palette.mutedSurface, borderColor: palette.border },
-              themeToggleDisabled && styles.actionButtonDisabled,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={isDark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'}
-          >
-            <MaterialCommunityIcons
-              name={isDark ? 'weather-sunny' : 'weather-night'}
-              size={22}
-              color={palette.controlIcon}
-            />
-            <Text variant="labelMedium" style={{ color: palette.controlIcon }}>
-              Tema
-            </Text>
-          </Pressable>
-        ) : null}
       </View>
       <View style={styles.keypadRow}>
         {Array.from({ length: 9 }, (_, index) => index + 1).map((num) => {

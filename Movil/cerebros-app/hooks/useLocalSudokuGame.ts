@@ -399,6 +399,7 @@ export function useLocalSudokuGame() {
   const [achievementPopupItems, setAchievementPopupItems] = useState<AchievementPopupItem[]>([]);
   const [streakMessage, setStreakMessage] = useState('');
   const [unlockedBadges, setUnlockedBadges] = useState<Set<ProfileBadgeKey>>(new Set());
+  const hintsUsedRef = useRef(0);
   const latestMetricsRef = useRef({ seconds: 0, errorCount: 0, hintsUsed: 0 });
   const bestSudokuScoreRef = useRef(0);
   const gameLoadRequestRef = useRef(0);
@@ -459,6 +460,17 @@ export function useLocalSudokuGame() {
 
   function resetCompletionRewards() {
     setCompletionRewards({ ...INITIAL_COMPLETION_REWARDS });
+  }
+
+  function syncHintsUsed(nextHintsUsed: number) {
+    const normalizedHintsUsed = Math.max(0, Number(nextHintsUsed) || 0);
+    hintsUsedRef.current = normalizedHintsUsed;
+    latestMetricsRef.current = {
+      ...latestMetricsRef.current,
+      hintsUsed: normalizedHintsUsed,
+    };
+    setHintsUsed(normalizedHintsUsed);
+    return normalizedHintsUsed;
   }
 
   function captureUndoSnapshot(): UndoSnapshot | null {
@@ -647,7 +659,7 @@ export function useLocalSudokuGame() {
     setCompleted(false);
     setSeconds(Number(snapshot.seconds || 0));
     setErrorCount(Number(snapshot.errorCount || 0));
-    setHintsUsed(Number(snapshot.hintsUsed || 0));
+    syncHintsUsed(Number(snapshot.hintsUsed || 0));
     setScore(0);
     setSeed(Number(snapshot.seed || 0) || 0);
     setSeedId(String(snapshot.seedId || ''));
@@ -896,7 +908,7 @@ export function useLocalSudokuGame() {
     setCompleted(false);
     setSeconds(0);
     setErrorCount(0);
-    setHintsUsed(0);
+    syncHintsUsed(0);
     setScore(0);
     setSeed(nextGame.seed);
     setSeedId(nextGame.seedId || '');
@@ -908,7 +920,7 @@ export function useLocalSudokuGame() {
     latestMetricsRef.current = { seconds: 0, errorCount: 0, hintsUsed: 0 };
     clearUndoHistory();
     resetCompletionRewards();
-    setStatus(`Selecciona una celda para comenzar. Limite de pistas: ${getHintLimit(nextGame.difficulty)}.`);
+    setStatus('Selecciona una celda para comenzar. Las pistas son ilimitadas.');
 
     if (accessToken) {
       void prefetchOfficialSeed(nextDifficulty);
@@ -1016,18 +1028,8 @@ export function useLocalSudokuGame() {
   function applyHint() {
     if (paused || completed) return;
 
-    const hintLimit = getHintLimit(difficulty);
-    if (hintLimit <= 0) {
-      setStatus('Esta dificultad no permite pistas.');
-      return;
-    }
-
-    if (hintsUsed >= hintLimit) {
-      setStatus(`Ya alcanzaste el limite de ${hintLimit} pista(s) para esta dificultad.`);
-      return;
-    }
-
-    const result = getRandomHint(board, solution, seed + seconds + hintsUsed + 1);
+    const currentHintsUsed = hintsUsedRef.current;
+    const result = getRandomHint(board, solution, seed + seconds + currentHintsUsed + 1);
     if (!result.ok) {
       setStatus(result.message);
       return;
@@ -1053,8 +1055,8 @@ export function useLocalSudokuGame() {
     });
 
     clearCellError(result.row, result.col);
-    setHintsUsed((current) => current + 1);
-    setStatus(`Pista aplicada. Pistas usadas: ${hintsUsed + 1}/${hintLimit}.`, true);
+    const nextHintsUsed = syncHintsUsed(currentHintsUsed + 1);
+    setStatus(`Pista aplicada. Pistas usadas: ${nextHintsUsed}.`, true);
   }
 
   useEffect(() => {
@@ -1093,6 +1095,7 @@ export function useLocalSudokuGame() {
   }, [isLoading, isAuthenticated, accessToken]);
 
   useEffect(() => {
+    hintsUsedRef.current = hintsUsed;
     latestMetricsRef.current = { seconds, errorCount, hintsUsed };
   }, [seconds, errorCount, hintsUsed]);
 
@@ -1189,7 +1192,6 @@ export function useLocalSudokuGame() {
     ? calculateProgress(puzzle, board, solution)
     : { correct: 0, editable: 0, percentage: 0 };
   const correctCounts = solution.length ? countCorrectByNumber(board, solution) : Array(10).fill(0);
-  const hintLimit = getHintLimit(difficulty);
 
   return {
     difficulty,
@@ -1210,7 +1212,6 @@ export function useLocalSudokuGame() {
     statusOk,
     progress,
     correctCounts,
-    hintLimit,
     showResumePrompt,
     pendingResumeSnapshot,
     showAchievementPopup,

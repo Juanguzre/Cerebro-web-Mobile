@@ -6,6 +6,7 @@ import { useSudokuGame } from '@/context';
 
 type SudokuBoardProps = {
   ariaLabel?: string;
+  disabled?: boolean;
 };
 
 const lightPalette = {
@@ -53,7 +54,7 @@ function renderNotes(notes: Set<number>, selectedValue: number, noteColor: strin
   ));
 }
 
-export function SudokuBoard({ ariaLabel = 'Tablero Sudoku' }: SudokuBoardProps) {
+export function SudokuBoard({ ariaLabel = 'Tablero Sudoku', disabled = false }: SudokuBoardProps) {
   const theme = useTheme();
   const palette = theme.dark ? darkPalette : lightPalette;
   const [boardWidth, setBoardWidth] = useState(0);
@@ -94,6 +95,8 @@ export function SudokuBoard({ ariaLabel = 'Tablero Sudoku' }: SudokuBoardProps) 
                 key={`${rowIndex}-${colIndex}`}
                 accessibilityRole="button"
                 accessibilityLabel={`Celda fila ${rowIndex + 1} columna ${colIndex + 1}`}
+                accessibilityState={{ disabled }}
+                disabled={disabled}
                 onPress={() => setSelectedCell({ row: rowIndex, col: colIndex })}
                 style={[
                   styles.cell,
