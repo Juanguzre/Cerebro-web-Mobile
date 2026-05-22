@@ -1,5 +1,6 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import {
   achievementIdKeyMap,
@@ -380,10 +381,12 @@ function calculatePerformanceState(
 }
 
 export function useLocalSudokuGame() {
+  const isScreenFocused = useIsFocused();
   const { highlightEnabled: preferredHighlightEnabled } = useAppPreferences();
   const { isAuthenticated, accessToken, isVerified, user, isLoading } = useAuth();
   const [difficultyKey, setDifficultyKey] = useState(difficultyLevels[2].key);
   const [paused, setPaused] = useState(false);
+  const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
   const [completed, setCompleted] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [errorCount, setErrorCount] = useState(0);
@@ -429,6 +432,7 @@ export function useLocalSudokuGame() {
     status: '',
   });
   const difficulty: SudokuDifficultyLevel = getDifficultyByKey(difficultyKey);
+  const isGameViewActive = isScreenFocused && appState === 'active';
 
   const {
     puzzle,
@@ -580,6 +584,18 @@ export function useLocalSudokuGame() {
       seedId: String(snapshot.seedId || '').trim(),
       statusMessage: String(snapshot.status || ''),
     };
+  }
+
+  function pauseActiveGame() {
+    const snapshot = activeProgressStateRef.current;
+    if (snapshot.completed || snapshot.board.length === 0) return false;
+
+    activeProgressStateRef.current = {
+      ...snapshot,
+      paused: true,
+    };
+    setPaused(true);
+    return true;
   }
 
   async function saveActiveProgress(options: { silent?: boolean; skipAuthRefresh?: boolean } = {}) {
@@ -1143,14 +1159,22 @@ export function useLocalSudokuGame() {
   ]);
 
   useEffect(() => {
-    if (paused || completed || board.length === 0) return undefined;
+    if (paused || completed || board.length === 0 || !isGameViewActive) return undefined;
 
     const interval = setInterval(() => {
       setSeconds((current) => current + 1);
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [paused, completed, board.length]);
+  }, [paused, completed, board.length, isGameViewActive]);
+
+  useEffect(() => {
+    if (isScreenFocused) return;
+    if (!pauseActiveGame()) return;
+    if (!canPersistActiveProgressFromSnapshot(activeProgressStateRef.current)) return;
+
+    void saveActiveProgress({ silent: true });
+  }, [isScreenFocused]);
 
   useEffect(() => {
     if (!board.length || completed || !solution.length) return;
@@ -1171,10 +1195,11 @@ export function useLocalSudokuGame() {
   }, [board.length, completed, isAuthenticated, accessToken, difficultyKey]);
 
   useEffect(() => {
-    if (!isAuthenticated || !accessToken) return undefined;
-
     const subscription = AppState.addEventListener('change', (nextState) => {
+      setAppState(nextState);
       if (nextState === 'active') return;
+
+      pauseActiveGame();
       if (!canPersistActiveProgressFromSnapshot(activeProgressStateRef.current)) return;
       void saveActiveProgress({ silent: true, skipAuthRefresh: true });
     });
@@ -1185,7 +1210,7 @@ export function useLocalSudokuGame() {
         void saveActiveProgress({ silent: true });
       }
     };
-  }, [isAuthenticated, accessToken, board.length, completed, difficultyKey]);
+  }, []);
 
   const progress = puzzle.length
     ? calculateProgress(puzzle, board, solution)
