@@ -5,117 +5,72 @@ skinparam shadowing false
 skinparam componentStyle rectangle
 left to right direction
 
-' =========================
-' Clientes
-' =========================
 node "Cliente Usuario" {
-    artifact "Navegador Web" as UserBrowser
+  artifact "Navegador Web" as UserBrowser
+  artifact "App Movil Expo" as MobileClient
 }
 
 node "Cliente Administrador" {
-    artifact "Navegador Web Admin" as AdminBrowser
+  artifact "Navegador Web Admin" as AdminBrowser
 }
 
-' =========================
-' Infraestructura Docker
-' =========================
-node "Docker Host\n(Docker Compose)" {
+node "Docker Host\nDocker Compose" {
+  node "cerebro-frontend\n5051:80" as Frontend {
+    component "Nginx + SPA\nFrontend/Principal"
+  }
 
-    ' -------- FRONTENDS --------
-    node "cerebro-frontend\n5051:80" {
-        component "IyR Frontend\n(Juego base Sudoku)"
-    }
+  node "cerebro-admin-dashboard\n127.0.0.1:5052:80" as AdminDashboard {
+    component "Nginx + Admin UI"
+  }
 
-    node "cerebro-admin-dashboard\n127.0.0.1:5052:80" {
-        component "Admin Dashboard"
-    }
+  node "cerebro-pvp-simulador\n3003:3003" as PvpSim {
+    component "Vite dev/simulador"
+  }
 
-    node "cerebro-pvp-simulador\n3003:3003" {
-        component "PvP Simulador"
-    }
+  node "cerebro-api\n3000 interno" as C1 {
+    component "Contenedor1\nAuth, Tracking, Torneos"
+  }
 
-    ' -------- BACKENDS --------
-    node "cerebro-api\n(Contenedor1)" {
+  node "cerebro-backend-pvp\n3001 interno\nservice: backend-pvp" as C2 {
+    component "Contenedor2\nPvP, Ranking, WS"
+  }
 
-        component "AuthModule"
-        component "PersonalTrackingModule"
-        component "TorneosModule"
-        component "RobleModule"
-    }
-
-    node "cerebro-contenedor2\n(Contenedor2)" {
-
-        component "AuthModule"
-        component "MatchModule (PvP)"
-        component "RankingModule"
-        component "WebhookModule"
-        component "SudokuModule"
-        component "RobleModule"
-    }
-
-    node "cerebro-backend-admin\n(ContenedorAdmin)" {
-
-        component "AdminController"
-        component "AdminService"
-    }
-
+  node "cerebro-backend-admin\n3001 interno" as AdminAPI {
+    component "ContenedorAdmin\nAdmin, Live, Health"
+  }
 }
 
-' =========================
-' Servicios externos
-' =========================
 cloud "Servicios ROBLE" {
-
-    component "ROBLE Auth API" as RobleAuth
-    database "ROBLE DB API" as RobleDB
+  component "ROBLE Auth API" as RobleAuth
+  database "ROBLE DB API" as RobleDB
 }
 
-cloud "Webhook endpoints externos" {
-    component "Webhook Endpoint"
-}
+UserBrowser --> Frontend : http://localhost:5051
+MobileClient --> Frontend : API publica del despliegue
+AdminBrowser --> AdminDashboard : http://127.0.0.1:5052
+UserBrowser ..> PvpSim : opcional/dev\nhttp://localhost:3003
 
-' =========================
-' Acceso de clientes
-' =========================
-UserBrowser --> "cerebro-frontend\n5051:80" : HTTP acceso juego
-UserBrowser --> "cerebro-pvp-simulador\n3003:3003" : HTTP acceso PvP
+Frontend --> C1 : /api/*
+Frontend --> C2 : /api/pvp/*\n/api/pvp-auth/*\n/api/pvp-ws/*
+Frontend --> AdminAPI : /api/admin/*\n/api/admin/live/*
+AdminDashboard --> AdminAPI : /api/admin/*
 
-AdminBrowser --> "cerebro-admin-dashboard\n127.0.0.1:5052:80" : HTTP acceso admin
+C1 --> C2 : CONTENEDOR2_BASE_URL\nabrir cruce PvP
+C2 --> C1 : CONTENEDOR1_BASE_URL\nvalidar torneo y sync historial
+AdminAPI --> C1 : torneos, usuarios, tracking
+AdminAPI --> C2 : ranking PvP
 
-' =========================
-' Frontend → Backend
-' =========================
-"cerebro-frontend\n5051:80" --> "cerebro-api\n(Contenedor1)" : API\ntracking / torneos / auth
+C1 --> RobleAuth
+C1 --> RobleDB
+C2 --> RobleAuth
+C2 --> RobleDB
+AdminAPI --> RobleDB
 
-"cerebro-admin-dashboard\n127.0.0.1:5052:80" --> "cerebro-backend-admin\n(ContenedorAdmin)" : API administrativa
-
-"cerebro-pvp-simulador\n3003:3003" --> "cerebro-api\n(Contenedor1)" : auth general\nconsultar torneos
-
-"cerebro-pvp-simulador\n3003:3003" --> "cerebro-contenedor2\n(Contenedor2)" : partidas PvP\nmatchmaking\nwebhooks
-
-' =========================
-' Backend → Backend
-' =========================
-"cerebro-contenedor2\n(Contenedor2)" --> "cerebro-api\n(Contenedor1)" : validar torneo\nvalidar inscripción
-
-"cerebro-backend-admin\n(ContenedorAdmin)" --> "cerebro-api\n(Contenedor1)" : consultar torneos\nusuarios\ntracking
-
-"cerebro-backend-admin\n(ContenedorAdmin)" --> "cerebro-contenedor2\n(Contenedor2)" : consultar ranking PvP
-
-' =========================
-' Backend → Servicios externos
-' =========================
-"cerebro-api\n(Contenedor1)" --> RobleAuth : autenticación
-"cerebro-api\n(Contenedor1)" --> RobleDB : persistencia
-
-"cerebro-contenedor2\n(Contenedor2)" --> RobleAuth : autenticación PvP
-"cerebro-contenedor2\n(Contenedor2)" --> RobleDB : partidas\nmovimientos\nranking
-
-"cerebro-backend-admin\n(ContenedorAdmin)" --> RobleDB : métricas\nagregaciones
-
-' =========================
-' Webhooks
-' =========================
-"cerebro-contenedor2\n(Contenedor2)" ..> "Webhook Endpoint" : eventos de partida\n(WebhookModule)
+note right of PvpSim
+Servicio de simulacion/desarrollo.
+No define proxy Vite a backends;
+el flujo completo local pasa por
+cerebro-frontend en el puerto 5051.
+end note
 
 @enduml

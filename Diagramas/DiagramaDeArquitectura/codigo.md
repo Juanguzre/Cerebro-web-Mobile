@@ -1,48 +1,51 @@
 @startuml
 !theme plain
-title Arquitectura del Sistema de CEREBRO
+title CEREBRO - Arquitectura logica
 
 top to bottom direction
 skinparam shadowing false
+skinparam componentStyle rectangle
 skinparam defaultTextAlignment center
-skinparam rectangle {
-    RoundCorner 8
+
+actor "Usuario" as Usuario
+actor "Administrador" as Admin
+
+package "Clientes" {
+  rectangle "App Web Principal\nSudoku, Perfil, Torneos y PvP" as WebApp
+  rectangle "App Movil Expo\nSudoku, Perfil y APIs competitivas" as MobileApp
+  rectangle "Admin Dashboard" as AdminUI
 }
 
-actor Usuario
-actor Administrador
+package "Backend CEREBRO" {
+  rectangle "Contenedor1 - cerebro-api\nAuth + Personal Tracking + Torneos" as C1
+  rectangle "Contenedor2 - backend-pvp\nAuth PvP + Match + Ranking + Realtime" as C2
+  rectangle "ContenedorAdmin\nAdmin API + Live + Health" as AdminAPI
+}
 
-rectangle "App Móvil" as AppMovil
-rectangle "App Web" as AppWeb
-rectangle "Panel Administrador" as PanelAdmin
+cloud "Servicios ROBLE" {
+  rectangle "ROBLE Auth API" as RobleAuth
+  database "ROBLE DB API" as RobleDB
+}
 
-rectangle "Backend Usuarios" as BackendUsuarios
-rectangle "Backend Administradores" as BackendAdmins
-rectangle "Backend Torneos" as BackendTorneos
-rectangle "Backend PVP" as BackendPVP
-rectangle "Roble Auth" as RobleAuth
+Usuario --> WebApp
+Usuario --> MobileApp
+Admin --> AdminUI
 
-database "Roble DataBase" as RobleDB
+WebApp --> C1 : /api
+WebApp --> C2 : /api/pvp\n/api/pvp-auth\n/api/pvp-ws
+MobileApp --> C1 : API principal
+MobileApp --> C2 : API PvP
+AdminUI --> AdminAPI : /api/admin
 
-Usuario --> AppMovil
-Usuario --> AppWeb
+C1 --> C2 : abrir match PvP\ndesde torneos
+C2 --> C1 : validar torneo/participante\nsincronizar historial PvP
+AdminAPI --> C1 : torneos, usuarios, tracking
+AdminAPI --> C2 : ranking PvP
 
-AppMovil --> BackendUsuarios
-AppWeb --> BackendUsuarios
+C1 --> RobleAuth : autenticacion
+C2 --> RobleAuth : autenticacion PvP
+C1 --> RobleDB : datos core
+C2 --> RobleDB : matches, movimientos, ranking
+AdminAPI --> RobleDB : metricas agregadas
 
-Administrador --> PanelAdmin
-PanelAdmin --> BackendAdmins
-
-BackendUsuarios --> BackendTorneos
-BackendUsuarios --> BackendPVP
-BackendUsuarios --> RobleAuth
-BackendUsuarios --> RobleDB
-
-BackendAdmins --> RobleAuth
-BackendAdmins --> RobleDB
-
-BackendTorneos --> RobleDB
-BackendPVP --> RobleDB
-
-RobleAuth --> RobleDB
 @enduml
