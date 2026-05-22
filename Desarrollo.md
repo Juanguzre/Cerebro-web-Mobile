@@ -481,25 +481,37 @@ Las convenciones del proyecto buscan mantener consistencia entre varios servicio
 
 ## 11. Problemas frecuentes y recomendaciones
 
-Documente errores comunes, limitaciones conocidas, deuda técnica o advertencias importantes para futuros equipos.
+En la continuidad del proyecto existen problemas que no siempre dependen del codigo, sino del entorno tecnico desde el que se desarrolla. En Cerebro esto es especialmente importante porque una parte relevante del sistema depende de ROBLE y del entorno de OpenLab, tanto para autenticacion y persistencia como para validaciones integradas y despliegue. Por esa razon, varios inconvenientes de desarrollo no se originan en errores de implementacion, sino en restricciones de red, configuraciones de acceso o limitaciones del entorno externo.
 
 ### 11.1 Problemas frecuentes
 
-Ejemplo:
+Uno de los problemas mas relevantes observados durante el desarrollo es que ciertos proveedores de internet, redes institucionales o firewalls intermedios pueden bloquear parcial o totalmente el acceso a ROBLE y a OpenLab. Cuando esto ocurre, algunos miembros del equipo pueden tener dificultades para autenticarse, consultar datos persistentes, validar integraciones reales o acceder al entorno desplegado. En la practica, esto significa que un desarrollador puede tener el codigo correcto y aun asi no poder avanzar con normalidad porque su red no le permite alcanzar los servicios externos necesarios.
 
-- errores de puertos;
-- variables de entorno faltantes;
-- problemas de conexión a la base de datos;
-- conflictos entre versiones;
-- errores de permisos.
+Este problema impacta de varias formas:
+
+- imposibilidad de probar login, refresh, verificacion de token o consultas reales contra ROBLE;
+- dificultades para ejecutar validaciones integradas que dependen de persistencia oficial;
+- diferencias de productividad entre miembros del equipo segun la red desde la que trabajen;
+- retrasos en tareas que requieren comprobacion en entorno real y no solo en mocks o pruebas unitarias.
+
+Ademas de este problema de conectividad externa, tambien pueden aparecer inconvenientes secundarios como variables de entorno incompletas, servicios de Docker desactualizados o builds locales que no reflejan cambios recientes por uso de cache.
 
 ### 11.2 Deuda técnica conocida
 
-Liste componentes incompletos, decisiones provisionales, refactors pendientes o limitaciones actuales del sistema.
+La principal limitacion actual conocida es un tema de manejo de cuentas, ya que ROBLE no ofrece un mecanismo de borrado de cuentas propio, es decir que una vez creada una cuenta en ROBLE, esta permanece en el sistema aunque se borre localmente o se deje de usar. esto es importante para el tema de el aplicativo movil, ya que si un usuario desea ELIMINAR su cuenta, el sistema no puede cumplir con esa solicitud de forma completa, lo que puede generar problemas de privacidad o de gestion de usuarios a largo plazo.
+Por otro lado, en el tema de la carga de semillas en ROBLE, se ha identificado que el proceso actual es manual y propenso a errores, ya que requiere ejecutar scripts específicos para insertar datos de prueba en la base de datos de ROBLE.
 
 ### 11.3 Recomendaciones para continuidad
 
-Indique sugerencias concretas para futuros grupos que deban continuar el proyecto.
+Para futuros equipos se recomienda asumir desde el inicio que la conectividad hacia ROBLE y OpenLab es un riesgo operativo real, y no un caso excepcional. En consecuencia:
+
+- validar temprano, al inicio del proyecto o del semestre, que todos los integrantes puedan acceder a ROBLE y OpenLab desde sus redes habituales de trabajo;
+- si algun integrante presenta bloqueos por proveedor o firewall, planear alternativas desde el principio, por ejemplo trabajo desde otra red, uso de red institucional distinta, puntos de acceso alternos o distribucion de tareas menos dependientes del entorno externo;
+- documentar claramente que tareas requieren acceso real a ROBLE/OpenLab y cuales pueden desarrollarse de forma local o aislada;
+- evitar dejar para el final del ciclo las validaciones que dependen del entorno desplegado, ya que son las mas sensibles a bloqueos de red o credenciales;
+- conservar actualizado el entorno Docker y la documentacion de variables para reducir confusiones cuando el problema real sea conectividad externa y no configuracion interna del proyecto.
+
+En resumen, la recomendacion mas importante para continuidad es tratar la conectividad con ROBLE y OpenLab como una dependencia critica del proceso de desarrollo. Gestionarla de forma anticipada puede ahorrar bloqueos largos y distribuir mejor el trabajo entre miembros del equipo con diferentes condiciones de acceso.
 
 ## 12. Historial de decisiones técnicas relevantes
 
