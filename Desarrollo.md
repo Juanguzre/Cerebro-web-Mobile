@@ -498,41 +498,52 @@ Ademas de este problema de conectividad externa, tambien pueden aparecer inconve
 
 ### 11.2 Deuda técnica conocida
 
-La principal limitacion actual conocida es un tema de manejo de cuentas, ya que ROBLE no ofrece un mecanismo de borrado de cuentas propio, es decir que una vez creada una cuenta en ROBLE, esta permanece en el sistema aunque se borre localmente o se deje de usar. esto es importante para el tema de el aplicativo movil, ya que si un usuario desea ELIMINAR su cuenta, el sistema no puede cumplir con esa solicitud de forma completa, lo que puede generar problemas de privacidad o de gestion de usuarios a largo plazo.
+La principal limitacion actual conocida es un tema de manejo de cuentas, ya que ROBLE no ofrece un mecanismo de borrado de cuentas propio, es decir que una vez creada una cuenta en ROBLE, esta permanece en el sistema aunque se borre localmente o se deje de usar. esto es importante para el tema de el aplicativo movil, ya que si un usuario desea ELIMINAR su cuenta, el sistema no puede cumplir con esa solicitud de forma completa, lo que puede generar problemas de privacidad o de gestion de usuarios a largo plazo. Esto es importante ya que este aspecto es relevante para las tiendas de aplicaciones móviles, donde los usuarios esperan poder eliminar su cuenta y sus datos asociados de forma completa. La falta de esta funcionalidad puede afectar la confianza de los usuarios en la aplicación y generar problemas legales relacionados con la privacidad de datos.
 Por otro lado, en el tema de la carga de semillas en ROBLE, se ha identificado que el proceso actual es manual y propenso a errores, ya que requiere ejecutar scripts específicos para insertar datos de prueba en la base de datos de ROBLE.
 
 ### 11.3 Recomendaciones para continuidad
 
-Para futuros equipos se recomienda asumir desde el inicio que la conectividad hacia ROBLE y OpenLab es un riesgo operativo real, y no un caso excepcional. En consecuencia:
+Para futuros equipos se recomienda abordar la continuidad del proyecto con una estrategia que combine organizacion tecnica, validacion frecuente y documentacion actualizada. Algunas recomendaciones concretas son las siguientes:
 
-- validar temprano, al inicio del proyecto o del semestre, que todos los integrantes puedan acceder a ROBLE y OpenLab desde sus redes habituales de trabajo;
-- si algun integrante presenta bloqueos por proveedor o firewall, planear alternativas desde el principio, por ejemplo trabajo desde otra red, uso de red institucional distinta, puntos de acceso alternos o distribucion de tareas menos dependientes del entorno externo;
-- documentar claramente que tareas requieren acceso real a ROBLE/OpenLab y cuales pueden desarrollarse de forma local o aislada;
-- evitar dejar para el final del ciclo las validaciones que dependen del entorno desplegado, ya que son las mas sensibles a bloqueos de red o credenciales;
-- conservar actualizado el entorno Docker y la documentacion de variables para reducir confusiones cuando el problema real sea conectividad externa y no configuracion interna del proyecto.
+- mantener la separacion actual por servicios y dominios, evitando concentrar nueva logica en puntos unicos que aumenten el acoplamiento entre frontend, backend central, PvP y administracion;
+- priorizar cambios pequeños y verificables, de modo que cada ajuste pueda probarse y aislarse con facilidad si introduce regresiones;
+- ampliar progresivamente la cobertura automatizada en los modulos mas sensibles, especialmente donde existan flujos entre servicios o reglas competitivas;
+- documentar en la misma iteracion cualquier cambio que afecte variables de entorno, contenedores, scripts, endpoints o flujos funcionales principales;
+- evitar depender exclusivamente de validaciones manuales tardias; es preferible ejecutar pruebas y builds del modulo afectado desde etapas tempranas del desarrollo;
+- mantener actualizado el entorno Docker y revisar periodicamente que los servicios sigan construyendo y comunicandose correctamente entre si;
+- cuando un cambio afecte contratos entre frontend y backend, validar ambas capas en conjunto y no asumir que una modificacion local aislada es suficiente;
+- identificar desde temprano las tareas que dependen de servicios externos o del entorno desplegado, para no dejar esas verificaciones para el final del ciclo;
+- conservar trazabilidad sobre decisiones tecnicas provisionales, deuda tecnica y ajustes derivados de feedback de usuarios, de forma que por la magnitud del proyecto, estas decisiones no se vean perdidas en el tiempo o queden ocultas para futuros equipos.
 
-En resumen, la recomendacion mas importante para continuidad es tratar la conectividad con ROBLE y OpenLab como una dependencia critica del proceso de desarrollo. Gestionarla de forma anticipada puede ahorrar bloqueos largos y distribuir mejor el trabajo entre miembros del equipo con diferentes condiciones de acceso.
+En conjunto, la recomendacion principal para continuidad es tratar Cerebro como una solucion modular en consolidacion: suficientemente funcional para evolucionar sobre ella, pero todavia sensible a cambios de integracion, configuracion y entorno. Por eso, la mejor estrategia para futuros equipos es avanzar con disciplina en pruebas, documentacion, desacoplamiento y validacion incremental.
 
 ## 12. Historial de decisiones técnicas relevantes
 
-Documente decisiones importantes tomadas durante el desarrollo y la razón detrás de ellas.
+Durante el desarrollo del proyecto se tomaron varias decisiones tecnicas que afectaron de forma directa la arquitectura, la mantenibilidad y la evolucion futura de la solucion. Entre las mas importantes se encuentran las siguientes:
 
-Ejemplo:
+- **Separacion de bases de datos entre backend principal y modulo PvP:** se decidio trabajar con dos bases de datos diferenciadas en ROBLE, una asociada al backend principal (`AuthPersonalTrackingTorneos`) y otra asociada al backend `PvP`. La justificacion principal fue aislar el dominio competitivo del dominio central de usuarios, progreso y torneos. Esta separacion reduce el acoplamiento entre contextos funcionales, permite que el backend PvP maneje su propia persistencia de partidas, movimientos y ranking sin sobrecargar ni mezclar estructuras con el backend principal, y facilita evolucionar o ajustar el modulo competitivo con menor riesgo sobre los datos generales de la plataforma. Ademas, esta decision hace mas clara la responsabilidad de cada servicio y ayuda a mantener una frontera tecnica coherente entre juego competitivo y gestion global del sistema.
 
-- elección de framework;
-- cambio de base de datos;
-- adopción o descarte de contenedores;
-- reestructuración de módulos;
-- cambio en estrategia de autenticación.
+- **Migracion del frontend principal desde JavaScript, HTML y CSS plano hacia React:** en etapas iniciales del proyecto existian flujos construidos con un enfoque mas tradicional de frontend, pero se tomo la decision de llevar la aplicacion principal a React para responder mejor a la complejidad creciente del sistema. La justificacion fue que Cerebro dejo de ser una interfaz simple y paso a requerir manejo de estado compartido, navegacion entre vistas, composicion reutilizable de componentes, integracion con multiples APIs, actualizacion frecuente de UI y mantenimiento a mediano plazo. React permitio estructurar mejor la aplicacion, separar paginas, componentes, hooks, contexto y servicios, reutilizar logica de interfaz y facilitar la evolucion de modulos como autenticacion, perfil, torneos y PvP. En otras palabras, el cambio no fue solo tecnologico, sino una respuesta a la necesidad de sostener una interfaz mas escalable, mantenible y consistente con la complejidad real del proyecto.
+
+- **Adopcion de una arquitectura modular por servicios:** se opto por separar frontend principal, backend central, backend PvP y backend administrativo en lugar de concentrar toda la logica en un unico servicio. Esta decision se justifica por la necesidad de mantener responsabilidades claras, soportar crecimiento incremental y evitar que cambios en observabilidad o PvP impacten innecesariamente la logica de autenticacion, personal tracking o torneos.
+
+- **Uso de validacion server-side en los modos competitivos:** se privilegio que el backend actuara como fuente de verdad en PvP y en flujos relacionados con competencia. La justificacion fue proteger integridad competitiva, reducir manipulacion desde cliente y hacer mas confiable el registro de resultados, ranking y cierre de partidas.
 
 ## 13. Referencias relacionadas
 
-Incluya enlaces o referencias útiles para continuar el desarrollo.
+Las siguientes referencias resultan utiles para comprender, instalar, mantener y extender el proyecto:
 
-Ejemplo:
-
-- documentación oficial de tecnologías usadas;
-- enlaces a servicios externos;
-- documentación de arquitectura;
-- instalación del proyecto;
-- informe principal.
+- **`README.md`**: documento de entrada general al repositorio y resumen del proyecto.
+- **`Instalacion.md`**: guia de preparacion del entorno, instalacion y despliegue.
+- **`Desarrollo.md`**: manual tecnico de continuidad y mantenimiento del proyecto.
+- **`Informe.md`**: documento principal del proyecto desde la perspectiva academica y de entregables.
+- **Carpeta `Arquitectura/`**: material de apoyo sobre la estructura general de la solucion.
+- **Carpeta `Diagramas/`**: diagramas de arquitectura, componentes, interaccion y secuencia que complementan la comprension tecnica del sistema.
+- **Carpeta `Pruebas/`**: informes de evidencia y validacion para `AuthPersonalTrackingTorneos`, `ContenedorAdmin` y `PvP`.
+- **`docker-compose.yml`**: referencia principal para la ejecucion integrada del sistema por contenedores.
+- **Documentacion oficial de React y Vite**: referencia para mantenimiento del frontend principal.
+- **Documentacion oficial de NestJS**: referencia para estructura modular, controladores, servicios, DTOs, guards y configuracion de los backends.
+- **Documentacion oficial de Expo**: referencia para continuidad del cliente movil.
+- **Documentacion oficial de Docker y Docker Compose**: referencia para construccion, orquestacion y despliegue local de servicios.
+- **Documentacion oficial de Jest, Supertest y Vitest**: referencia para ampliar o mantener la cobertura automatizada del proyecto.
+- **ROBLE**: referencia funcional clave para entender autenticacion, persistencia y restricciones del entorno externo con el que se integra la solucion.
