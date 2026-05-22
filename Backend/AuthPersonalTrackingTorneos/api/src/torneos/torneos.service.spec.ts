@@ -13,7 +13,12 @@ describe('TorneosService', () => {
   let roble: jest.Mocked<
     Pick<
       RobleService,
-      'read' | 'readWithPublicToken' | 'listAuthUsers' | 'update' | 'insert'
+      | 'read'
+      | 'readWithServiceAccount'
+      | 'getServiceAccessToken'
+      | 'listAuthUsers'
+      | 'update'
+      | 'insert'
     >
   >;
 
@@ -156,7 +161,8 @@ describe('TorneosService', () => {
   beforeEach(() => {
     roble = {
       read: jest.fn(),
-      readWithPublicToken: jest.fn(),
+      readWithServiceAccount: jest.fn(),
+      getServiceAccessToken: jest.fn().mockResolvedValue('service-token'),
       listAuthUsers: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
       insert: jest.fn(),
@@ -167,6 +173,134 @@ describe('TorneosService', () => {
     });
 
     service = new TorneosService(roble as unknown as RobleService);
+  });
+
+  it('lists only public browsable tournaments for guests', async () => {
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Perfil' && filters?.usuarioId === 'creator-1') {
+        return [{ usuarioId: 'creator-1', nombre: 'Creador Publico' }] as never;
+      }
+      return [] as never;
+    });
+    roble.readWithServiceAccount.mockImplementation(async (tableName) => {
+      if (tableName === 'Torneos') {
+        return [
+          {
+            _id: 'public-1',
+            nombre: 'Serie publica',
+            descripcion: 'Visible',
+            creadorId: 'creator-1',
+            codigoAcceso: 'NOPE',
+            esPublico: true,
+            estado: 'PROGRAMADO',
+            tipo: 'SERIE',
+            fechaInicio: '2099-05-07T15:00:00.000Z',
+            fechaFin: '2099-05-07T17:00:00.000Z',
+            recurrencia: 'NINGUNA',
+            fechaCreacion: '2026-05-06T12:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+          {
+            _id: 'private-1',
+            nombre: 'Serie privada',
+            creadorId: 'creator-1',
+            esPublico: false,
+            estado: 'PROGRAMADO',
+            tipo: 'SERIE',
+            fechaInicio: '2099-05-07T15:00:00.000Z',
+            fechaFin: '2099-05-07T17:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+          {
+            _id: 'finished-1',
+            nombre: 'Serie cerrada',
+            creadorId: 'creator-1',
+            esPublico: true,
+            estado: 'FINALIZADO',
+            tipo: 'SERIE',
+            fechaInicio: '2026-05-07T15:00:00.000Z',
+            fechaFin: '2026-05-07T17:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+        ];
+      }
+      return [];
+    });
+
+    const result = await service.listarTorneosPublicos();
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      _id: 'public-1',
+      codigoAcceso: null,
+      creadorNombre: 'Creador Publico',
+      inscrito: false,
+    });
+  });
+
+  it('resolves public participant names with the service account profile permission', async () => {
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Perfil' && filters?.usuarioId === 'user-1') {
+        return [{ usuarioId: 'user-1', nombre: 'Jugador Publico' }] as never;
+      }
+      return [] as never;
+    });
+    roble.readWithServiceAccount.mockImplementation(async (tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'public-1') {
+        return [
+          {
+            _id: 'public-1',
+            nombre: 'Serie publica',
+            creadorId: 'creator-1',
+            esPublico: true,
+            estado: 'PROGRAMADO',
+            tipo: 'SERIE',
+            fechaInicio: '2099-05-07T15:00:00.000Z',
+            fechaFin: '2099-05-07T17:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+        ] as never;
+      }
+      if (tableName === 'Participantes' && filters?.torneoId === 'public-1') {
+        return [
+          {
+            _id: 'participant-1',
+            torneoId: 'public-1',
+            usuarioId: 'user-1',
+            fechaUnion: '2026-05-06T12:00:00.000Z',
+          },
+        ] as never;
+      }
+      return [] as never;
+    });
+
+    const result = await service.listarParticipantesPublicos('public-1');
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      usuarioId: 'user-1',
+      usuarioNombre: 'Jugador Publico',
+    });
+  });
+
+  it('does not expose private tournament detail through public reads', async () => {
+    roble.readWithServiceAccount.mockResolvedValue([
+      {
+        _id: 'private-1',
+        nombre: 'Serie privada',
+        creadorId: 'creator-1',
+        esPublico: false,
+        estado: 'PROGRAMADO',
+        tipo: 'SERIE',
+        fechaInicio: '2099-05-07T15:00:00.000Z',
+        fechaFin: '2099-05-07T17:00:00.000Z',
+        configuracion: { serieVersion: 2, numeroTableros: 3 },
+      },
+    ] as never);
+
+    await expect(service.obtenerTorneoDetallePublico('private-1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
   });
 
   it('hides a full PvP tournament from outsiders in the authenticated list', async () => {

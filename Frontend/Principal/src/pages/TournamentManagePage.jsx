@@ -95,21 +95,43 @@ function TournamentManagePage() {
       return
     }
 
-    if (!isAuthenticated || !accessToken) {
-      setTournament(null)
-      setParticipants([])
-      setRanking([])
-      setBracket(null)
-      setPageError('')
-      setLoading(false)
-      return
-    }
-
     setLoading(true)
     setPageError('')
     setParticipants([])
     setRanking([])
     setBracket(null)
+
+    if (!isAuthenticated || !accessToken) {
+      if (inviteCodeFromQuery) {
+        setTournament(null)
+        setLoading(false)
+        return
+      }
+
+      try {
+        const tournamentPayload = await apiClient.getPublicTournament(tournamentId)
+        const tournamentData = tournamentPayload || null
+        const currentType = String(tournamentData?.tipo || '').trim().toUpperCase()
+
+        const [participantsPayload, rankingPayload, bracketPayload] = await Promise.all([
+          apiClient.getPublicTournamentParticipants(tournamentId).catch(() => []),
+          apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
+          currentType === 'PVP'
+            ? apiClient.getPublicTournamentBracket(tournamentId).catch(() => null)
+            : Promise.resolve(null),
+        ])
+
+        setTournament(tournamentData)
+        setParticipants(participantsPayload || [])
+        setRanking(rankingPayload || [])
+        setBracket(bracketPayload || null)
+      } catch (error) {
+        setPageError(error.message || 'No se pudo cargar el torneo.')
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
 
     try {
       const tournamentPayload = await apiClient.getTournament(tournamentId, accessToken)
@@ -309,7 +331,7 @@ function TournamentManagePage() {
     )
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated && inviteCodeFromQuery && !tournament) {
     return (
       <main className="tournaments-page">
         <section className="board-card tournament-empty">

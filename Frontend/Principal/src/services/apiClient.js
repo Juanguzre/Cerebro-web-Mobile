@@ -378,6 +378,13 @@ export const apiClient = {
     })
   },
 
+  getPublicTournaments() {
+    return request('torneos/public', {
+      method: 'GET',
+      baseUrl: 'auth',
+    })
+  },
+
   createTournament(payload, accessToken) {
     return request('torneos', {
       method: 'POST',
@@ -413,6 +420,13 @@ export const apiClient = {
     })
   },
 
+  getPublicTournament(tournamentId) {
+    return request(`torneos/public/${tournamentId}`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    })
+  },
+
   resolveTournamentByAccessCode(payload, accessToken) {
     return request('torneos/resolver-codigo', {
       method: 'POST',
@@ -430,6 +444,13 @@ export const apiClient = {
     })
   },
 
+  getPublicTournamentParticipants(tournamentId) {
+    return request(`torneos/public/${tournamentId}/participantes`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    })
+  },
+
   getTournamentRanking(tournamentId, accessToken) {
     return request(`torneos/${tournamentId}/ranking`, {
       method: 'GET',
@@ -438,11 +459,25 @@ export const apiClient = {
     })
   },
 
+  getPublicTournamentRanking(tournamentId) {
+    return request(`torneos/public/${tournamentId}/ranking`, {
+      method: 'GET',
+      baseUrl: 'auth',
+    })
+  },
+
   getTournamentBracket(tournamentId, accessToken) {
     return request(`torneos/${tournamentId}/bracket`, {
       method: 'GET',
       baseUrl: 'auth',
       token: accessToken,
+    })
+  },
+
+  getPublicTournamentBracket(tournamentId) {
+    return request(`torneos/public/${tournamentId}/bracket`, {
+      method: 'GET',
+      baseUrl: 'auth',
     })
   },
 

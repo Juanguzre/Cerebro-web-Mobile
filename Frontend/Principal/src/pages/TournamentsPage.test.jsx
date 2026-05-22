@@ -13,6 +13,7 @@ const { mockNavigate, mockAuth, mockApiClient } = vi.hoisted(() => ({
   },
   mockApiClient: {
     getTournaments: vi.fn(),
+    getPublicTournaments: vi.fn(),
     createTournament: vi.fn(),
     resolveTournamentByAccessCode: vi.fn(),
   },
@@ -49,18 +50,39 @@ describe('TournamentsPage', () => {
     mockAuth.isAuthenticated = false
     mockAuth.user = null
     mockApiClient.getTournaments.mockReset()
+    mockApiClient.getPublicTournaments.mockReset()
     mockApiClient.createTournament.mockReset()
     mockApiClient.resolveTournamentByAccessCode.mockReset()
   })
 
-  it('shows the restricted guest state for unauthenticated users', async () => {
+  it('shows public tournaments for unauthenticated users', async () => {
+    mockApiClient.getPublicTournaments.mockResolvedValue([
+      {
+        _id: 'public-1',
+        nombre: 'Serie publica',
+        descripcion: 'Competencia visible',
+        tipo: 'SERIE',
+        estado: 'PROGRAMADO',
+        esPublico: true,
+        fechaInicio: '2026-03-30T14:00:00.000Z',
+        fechaFin: '2026-03-31T14:00:00.000Z',
+        creadorId: 'admin-1',
+        configuracion: {
+          duracionMaximaMin: 20,
+          dificultad: 'Intermedio',
+          numeroTableros: 3,
+        },
+      },
+    ])
+
     renderPage()
 
-    expect(
-      screen.getByRole('heading', {
-        name: /debes iniciar sesión para ver y gestionar torneos/i,
-      }),
-    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByText('Serie publica')).toBeInTheDocument()
+    })
+
+    expect(screen.queryByRole('heading', { name: /acceso restringido/i })).not.toBeInTheDocument()
+    expect(mockApiClient.getPublicTournaments).toHaveBeenCalled()
     expect(mockApiClient.getTournaments).not.toHaveBeenCalled()
   })
 

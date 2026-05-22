@@ -76,20 +76,15 @@ function TournamentsPage() {
   })
 
   async function loadTournaments() {
-    if (!isAuthenticated || !accessToken) {
-      setTournaments([])
-      setFetchError('')
-      setPageStatus('')
-      setLoading(false)
-      return
-    }
-
     setLoading(true)
     setFetchError('')
     setPageStatus('')
 
     try {
-      const payload = await apiClient.getTournaments(accessToken)
+      const payload =
+        isAuthenticated && accessToken
+          ? await apiClient.getTournaments(accessToken)
+          : await apiClient.getPublicTournaments()
       setTournaments(sortTournaments(payload, user))
     } catch (error) {
       setFetchError(error.message || 'No se pudieron cargar los torneos.')
@@ -100,7 +95,7 @@ function TournamentsPage() {
 
   useEffect(() => {
     loadTournaments()
-  }, [accessToken, user?.id, user?.sub])
+  }, [accessToken, isAuthenticated, user?.id, user?.sub])
 
   async function handleCreateTournament(payload) {
     setCreating(true)
@@ -167,8 +162,6 @@ function TournamentsPage() {
     }
   }
 
-  const showGuestRestrictedState = !isAuthenticated
-
   const filteredTournaments = tournaments.filter((row) => {
     const name = String(row?.nombre || '').toLowerCase()
     const description = String(row?.descripcion || '').toLowerCase()
@@ -196,22 +189,18 @@ function TournamentsPage() {
   const joinedTournaments = isAuthenticated
     ? activeTournaments.filter((row) => row?.inscrito === true && !canManageTournament(row, user))
     : []
-  const officialTournaments = isAuthenticated
-    ? activeTournaments.filter(
-        (row) =>
-          isOfficialTournament(row) &&
-          row?.inscrito !== true &&
-          !canManageTournament(row, user),
-      )
-    : []
-  const otherTournaments = isAuthenticated
-    ? activeTournaments.filter(
-        (row) =>
-          !isOfficialTournament(row) &&
-          row?.inscrito !== true &&
-          !canManageTournament(row, user),
-      )
-    : []
+  const officialTournaments = activeTournaments.filter(
+    (row) =>
+      isOfficialTournament(row) &&
+      row?.inscrito !== true &&
+      !canManageTournament(row, user),
+  )
+  const otherTournaments = activeTournaments.filter(
+    (row) =>
+      !isOfficialTournament(row) &&
+      row?.inscrito !== true &&
+      !canManageTournament(row, user),
+  )
   const sectionTournamentCount = new Set(
     [...officialTournaments, ...joinedTournaments, ...ownTournaments, ...otherTournaments]
       .map((row) => String(row?._id || '').trim())
@@ -411,26 +400,6 @@ function TournamentsPage() {
         </div>
       </section>
 
-      {showGuestRestrictedState ? (
-        <section className="board-card tournament-panel">
-          <div className="section-heading tournament-panel-heading">
-            <div>
-              <p className="section-kicker">Acceso restringido</p>
-              <h2>Debes iniciar sesión para ver y gestionar torneos</h2>
-            </div>
-          </div>
-          <div className="tournament-card-actions">
-            <button
-              className="btn primary"
-              type="button"
-              onClick={() => navigate('/login', { state: { from: { pathname: '/torneos' } } })}
-            >
-              Iniciar sesión
-            </button>
-          </div>
-        </section>
-      ) : null}
-
       {isAuthenticated && creationOpen ? (
         <section className="board-card tournament-panel">
           <div className="section-heading tournament-panel-heading">
@@ -485,17 +454,16 @@ function TournamentsPage() {
         </section>
       ) : null}
 
-      {showGuestRestrictedState ? null : (
-        <section className="board-card tournament-panel">
-          <div className="section-heading tournament-panel-heading">
-            <div>
-              <p className="section-kicker">Filtros</p>
-              <h2>Ajusta lo que quieres ver</h2>
-            </div>
-            <span className="chip">{sectionTournamentCount} visibles</span>
+      <section className="board-card tournament-panel">
+        <div className="section-heading tournament-panel-heading">
+          <div>
+            <p className="section-kicker">Filtros</p>
+            <h2>Ajusta lo que quieres ver</h2>
           </div>
+          <span className="chip">{sectionTournamentCount} visibles</span>
+        </div>
 
-          <div className="tournament-filters">
+        <div className="tournament-filters">
             <label className="auth-field tournament-filter-search">
               <span>Buscar</span>
               <input
@@ -549,12 +517,11 @@ function TournamentsPage() {
                 <option value="PRIVADO">Privados</option>
               </select>
             </label>
-          </div>
+        </div>
 
-          {pageStatus ? <p className="status ok">{pageStatus}</p> : null}
-          {fetchError ? <p className="status error">{fetchError}</p> : null}
-        </section>
-      )}
+        {pageStatus ? <p className="status ok">{pageStatus}</p> : null}
+        {fetchError ? <p className="status error">{fetchError}</p> : null}
+      </section>
 
       {loading ? (
         <section className="board-card tournament-empty">
@@ -563,7 +530,7 @@ function TournamentsPage() {
         </section>
       ) : null}
 
-      {!loading && isAuthenticated ? (
+      {!loading ? (
         <section className="tournament-layout">
           {officialTournaments.length
             ? renderTournamentSection({
@@ -577,35 +544,49 @@ function TournamentsPage() {
               })
             : null}
 
-          {renderTournamentSection({
-            sectionKey: 'joined',
-            title: 'Torneos donde estás inscrito',
-            kicker: 'Inscripciones',
-            rows: joinedTournaments,
-            emptyTitle: 'Aún no tienes inscripciones',
-            emptyText: 'Cuando te unas a un torneo activo o programado, aparecerá aquí.',
-            panelClassName: 'tournament-column-panel--wide',
-          })}
+          {isAuthenticated
+            ? renderTournamentSection({
+                sectionKey: 'joined',
+                title: 'Torneos donde estás inscrito',
+                kicker: 'Inscripciones',
+                rows: joinedTournaments,
+                emptyTitle: 'Aún no tienes inscripciones',
+                emptyText: 'Cuando te unas a un torneo activo o programado, aparecerá aquí.',
+                panelClassName: 'tournament-column-panel--wide',
+              })
+            : null}
 
-          <div className="tournament-columns tournament-columns--pair">
-            {renderTournamentSection({
-              sectionKey: 'mine',
-              title: 'Torneos propios',
-              kicker: 'Gestión',
-              rows: ownTournaments,
-              emptyTitle: 'No tienes torneos visibles',
-              emptyText: 'Crea uno nuevo o programa uno para que aparezca en tu panel.',
-            })}
+          {isAuthenticated ? (
+            <div className="tournament-columns tournament-columns--pair">
+              {renderTournamentSection({
+                sectionKey: 'mine',
+                title: 'Torneos propios',
+                kicker: 'Gestión',
+                rows: ownTournaments,
+                emptyTitle: 'No tienes torneos visibles',
+                emptyText: 'Crea uno nuevo o programa uno para que aparezca en tu panel.',
+              })}
 
-            {renderTournamentSection({
+              {renderTournamentSection({
+                sectionKey: 'others',
+                title: 'Demás torneos',
+                kicker: 'Explorar',
+                rows: otherTournaments,
+                emptyTitle: 'No hay más torneos con este filtro',
+                emptyText: 'Prueba quitando filtros o espera nuevos torneos activos o programados.',
+              })}
+            </div>
+          ) : (
+            renderTournamentSection({
               sectionKey: 'others',
               title: 'Demás torneos',
               kicker: 'Explorar',
               rows: otherTournaments,
               emptyTitle: 'No hay más torneos con este filtro',
               emptyText: 'Prueba quitando filtros o espera nuevos torneos activos o programados.',
-            })}
-          </div>
+              panelClassName: 'tournament-column-panel--wide',
+            })
+          )}
         </section>
       ) : null}
 

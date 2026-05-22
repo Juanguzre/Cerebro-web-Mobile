@@ -1555,6 +1555,28 @@ export class TorneosService {
     return currentParticipants >= bracketSize;
   }
 
+  private async getTournamentParticipantCountPublic(
+    torneoId: string,
+  ): Promise<number> {
+    const participantes = await this.roble.readWithServiceAccount<ParticipanteRecord>(
+      this.TABLE_PARTICIPANTES,
+      { torneoId },
+    );
+    return participantes.length;
+  }
+
+  private async isPvpTournamentFullPublic(torneo: TorneoRecord): Promise<boolean> {
+    const bracketSize = this.getPvpBracketSizeForTournament(torneo);
+    if (bracketSize === null || !torneo._id) {
+      return false;
+    }
+
+    const currentParticipants = await this.getTournamentParticipantCountPublic(
+      torneo._id,
+    );
+    return currentParticipants >= bracketSize;
+  }
+
   private getPvpBracketRoundTitle(playersInRound: number, roundNumber: number): string {
     if (playersInRound === 16) return 'Octavos de final';
     if (playersInRound === 8) return 'Cuartos de final';
@@ -3210,6 +3232,38 @@ export class TorneosService {
     return sincronizado;
   }
 
+  private isPublicReadableTournament(torneo: TorneoRecord): boolean {
+    return torneo.esPublico !== false && this.isBrowsableState(torneo.estado);
+  }
+
+  private async canSeePublicTournament(torneo: TorneoRecord): Promise<boolean> {
+    if (!this.isPublicReadableTournament(torneo)) {
+      return false;
+    }
+
+    if (!this.isPvpTournament(torneo)) {
+      return true;
+    }
+
+    return !(await this.isPvpTournamentFullPublic(torneo));
+  }
+
+  private async getPublicReadableTournament(
+    torneoId: string,
+  ): Promise<TorneoRecord> {
+    const rows = await this.roble.readWithServiceAccount<TorneoRecord>(
+      this.TABLE_TORNEOS,
+      { _id: torneoId },
+    );
+    const torneo = rows[0] ? this.withComputedEstado(rows[0]) : null;
+
+    if (!torneo || !(await this.canSeePublicTournament(torneo))) {
+      throw new NotFoundException('Torneo no disponible');
+    }
+
+    return torneo;
+  }
+
   private sanitizeTournamentForViewer(
     torneo: TorneoRecord,
     usuarioId?: string,
@@ -3233,6 +3287,12 @@ export class TorneosService {
 
   private sanitizeTournamentForPublic(torneo: TorneoRecord): TorneoRecord {
     return this.sanitizeTournamentForViewer(torneo);
+  }
+
+  private async getServiceNameLookupOptions(): Promise<{ accessToken: string }> {
+    return {
+      accessToken: await this.roble.getServiceAccessToken(),
+    };
   }
 
   private async getJoinedTournamentIds(
@@ -4026,6 +4086,40 @@ export class TorneosService {
     return enriched;
   }
 
+  async listarTorneosPublicos(): Promise<TorneoRecord[]> {
+    const torneos = await this.roble.readWithServiceAccount<TorneoRecord>(
+      this.TABLE_TORNEOS,
+    );
+    const sincronizados = torneos.map((torneo) => this.withComputedEstado(torneo));
+    const visibles = (
+      await Promise.all(
+        sincronizados.map(async (torneo) =>
+          (await this.canSeePublicTournament(torneo)) ? torneo : null,
+        ),
+      )
+    )
+      .filter((torneo): torneo is TorneoRecord => Boolean(torneo))
+      .map((torneo) => ({
+        ...this.sanitizeTournamentForPublic(torneo),
+        inscrito: false,
+      }));
+
+    return this.attachCreatorNames(
+      visibles,
+      await this.getServiceNameLookupOptions(),
+    );
+  }
+
+  async obtenerTorneoDetallePublico(torneoId: string): Promise<TorneoRecord> {
+    const torneo = await this.getPublicReadableTournament(torneoId);
+    const [enriched] = await this.attachCreatorNames(
+      [this.sanitizeTournamentForPublic(torneo)],
+      await this.getServiceNameLookupOptions(),
+    );
+
+    return enriched ?? this.sanitizeTournamentForPublic(torneo);
+  }
+
   async resolverTorneoPrivadoPorCodigo(
     accessToken: string,
     codigoAcceso: string,
@@ -4699,6 +4793,21 @@ export class TorneosService {
       { torneoId },
     );
     return this.attachUserNames(participantes, { accessToken });
+  }
+
+  async listarParticipantesPublicos(
+    torneoId: string,
+  ): Promise<ParticipanteRecord[]> {
+    await this.getPublicReadableTournament(torneoId);
+
+    const participantes = await this.roble.readWithServiceAccount<ParticipanteRecord>(
+      this.TABLE_PARTICIPANTES,
+      { torneoId },
+    );
+    return this.attachUserNames(
+      participantes,
+      await this.getServiceNameLookupOptions(),
+    );
   }
 
   async diagnosticarSesionesTorneo(
@@ -5712,6 +5821,33 @@ export class TorneosService {
     );
   }
 
+  async obtenerRankingPublico(torneoId: string): Promise<ResultadoRecord[]> {
+    const torneo = await this.getPublicReadableTournament(torneoId);
+
+    if (this.isPvpTournament(torneo)) {
+      if (this.toEstadoTorneo(torneo.estado) !== EstadoTorneo.FINALIZADO) {
+        return [];
+      }
+
+      const bracket = await this.obtenerBracketPvpPublico(torneoId);
+      const rankingPvp = this.buildPvpFinalRankingRows(torneo, bracket);
+      return this.attachUserNames(
+        rankingPvp,
+        await this.getServiceNameLookupOptions(),
+      );
+    }
+
+    const resultados = await this.roble.readWithServiceAccount<ResultadoRecord>(
+      this.TABLE_RESULTADOS,
+      { torneoId },
+    );
+
+    return this.attachUserNames(
+      this.sortRankingRows(resultados, this.getRankingSortMode(torneo)),
+      await this.getServiceNameLookupOptions(),
+    );
+  }
+
   async obtenerBracketPvp(
     accessToken: string,
     torneoId: string,
@@ -5754,6 +5890,44 @@ export class TorneosService {
     }
 
     const enriched = await this.attachPvpBracketNames(rows, { accessToken });
+    return this.buildPvpBracketView(torneo, enriched);
+  }
+
+  async obtenerBracketPvpPublico(torneoId: string): Promise<PvpBracketView> {
+    const torneo = await this.getPublicReadableTournament(torneoId);
+
+    if (!this.isPvpTournament(torneo)) {
+      throw new BadRequestException(
+        'Este torneo no usa bracket PvP.',
+      );
+    }
+
+    let rows: PvpBracketMatchRecord[] = [];
+    if (torneo._id) {
+      try {
+        rows = await this.roble.readWithServiceAccount<PvpBracketMatchRecord>(
+          this.TABLE_PVP_BRACKET,
+          { torneoId: torneo._id },
+        );
+      } catch (error) {
+        if (!this.isMissingPvpBracketTableError(error)) {
+          throw error;
+        }
+      }
+    }
+
+    if (!rows.length) {
+      const storedSnapshot = this.readStoredPvpBracketSnapshot(torneo);
+      if (storedSnapshot) {
+        return storedSnapshot;
+      }
+      return this.buildEmptyPvpBracketView(torneo);
+    }
+
+    const enriched = await this.attachPvpBracketNames(
+      this.sortPvpBracketMatches(rows),
+      await this.getServiceNameLookupOptions(),
+    );
     return this.buildPvpBracketView(torneo, enriched);
   }
 
