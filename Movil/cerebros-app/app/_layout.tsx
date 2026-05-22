@@ -37,6 +37,7 @@ export default function RootLayout() {
             <Stack
               screenOptions={{
                 contentStyle: { backgroundColor: theme.colors.background },
+                headerBackButtonDisplayMode: 'generic',
                 headerShadowVisible: false,
                 headerStyle: { backgroundColor: theme.colors.surface },
                 headerTintColor: theme.colors.onSurface,
