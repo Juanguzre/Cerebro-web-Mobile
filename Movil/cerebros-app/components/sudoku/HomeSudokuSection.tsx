@@ -48,16 +48,26 @@ export function HomeSudokuSection() {
     statusOk,
     progress,
     hintLimit,
+    canUndo,
+    completionRewards,
+    showResumePrompt,
+    showAchievementPopup,
+    achievementPopupItems,
+    streakMessage,
     setPaused,
     setNoteMode,
     setHighlightEnabled,
+    setShowAchievementPopup,
     startNewGame,
+    resumeSavedGame,
+    discardSavedGame,
     applyValue,
     applyHint,
+    undoLastMove,
     clearSelectedCell,
   } = useLocalSudokuGame();
 
-  const locked = paused || completed;
+  const locked = paused || completed || showResumePrompt;
 
   return (
     <View style={styles.content}>
@@ -82,7 +92,7 @@ export function HomeSudokuSection() {
               title={level.label}
               onPress={() => {
                 setMenuVisible(false);
-                startNewGame(level.key);
+                void startNewGame(level.key);
               }}
             />
           ))}
@@ -99,7 +109,7 @@ export function HomeSudokuSection() {
         <IconButton
           icon="plus"
           mode="contained"
-          onPress={() => startNewGame(difficultyKey)}
+          onPress={() => void startNewGame(difficultyKey)}
           containerColor={palette.accent}
           iconColor="#ffffff"
           accessibilityLabel="Nuevo juego"
@@ -152,7 +162,19 @@ export function HomeSudokuSection() {
         onToggleHighlight={() => setHighlightEnabled((current) => !current)}
         getNumberHidden={() => false}
         getNumberDisabled={() => false}
-      />
+      >
+        <View style={styles.secondaryActionsRow}>
+          <Button
+            mode="outlined"
+            onPress={undoLastMove}
+            disabled={locked || !canUndo}
+            textColor={palette.text}
+            style={{ borderColor: palette.border, backgroundColor: palette.surface }}
+          >
+            Deshacer
+          </Button>
+        </View>
+      </SudokuControlsPanel>
 
       <View style={styles.progressWrap}>
         <ProgressBar
@@ -165,7 +187,29 @@ export function HomeSudokuSection() {
         </Text>
       </View>
 
+      <View style={styles.statusWrap}>
+        <Text
+          variant="bodySmall"
+          style={{ color: statusOk ? palette.accent : palette.mutedText }}
+        >
+          {status || ' '}
+        </Text>
+      </View>
+
       <Portal>
+        <Dialog visible={showResumePrompt} onDismiss={() => undefined} style={styles.dialogNoRadius}>
+          <Dialog.Title>Partida pendiente</Dialog.Title>
+          <Dialog.Content>
+            <Text variant="bodyMedium">
+              Encontramos una partida anterior de Sudoku. Puedes continuarla o empezar una nueva.
+            </Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => void discardSavedGame()}>Nueva partida</Button>
+            <Button onPress={resumeSavedGame}>Continuar</Button>
+          </Dialog.Actions>
+        </Dialog>
+
         <Dialog visible={paused && !completed} onDismiss={() => setPaused(false)} style={styles.dialogNoRadius}>
           <Dialog.Title>Juego en pausa</Dialog.Title>
           <Dialog.Content>
@@ -176,16 +220,75 @@ export function HomeSudokuSection() {
           </Dialog.Actions>
         </Dialog>
 
-        <Dialog visible={completed} onDismiss={() => startNewGame(difficultyKey)} style={styles.dialogNoRadius}>
+        <Dialog
+          visible={completed}
+          onDismiss={() => void startNewGame(difficultyKey)}
+          style={styles.dialogNoRadius}
+        >
           <Dialog.Title>Sudoku completado</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">Puntaje: {score}</Text>
             <Text variant="bodyMedium">
               Tiempo: {formatSudokuTime(seconds)} | Errores: {errorCount} | Pistas: {hintsUsed}
             </Text>
+            {completionRewards.state === 'pending' ? (
+              <Text variant="bodyMedium" style={styles.dialogMetaText}>
+                Sincronizando resultados...
+              </Text>
+            ) : null}
+            {completionRewards.state === 'ready' ? (
+              <Text variant="bodyMedium" style={styles.dialogMetaText}>
+                XP: {completionRewards.xpGain} | ELO:{' '}
+                {completionRewards.eloChange > 0
+                  ? `+${completionRewards.eloChange}`
+                  : completionRewards.eloChange}{' '}
+                ({completionRewards.result})
+              </Text>
+            ) : null}
+            {completionRewards.state === 'unavailable' ? (
+              <Text variant="bodyMedium" style={styles.dialogMetaText}>
+                Inicia sesion para sincronizar puntaje, XP y ELO.
+              </Text>
+            ) : null}
+            {completionRewards.state === 'failed' ? (
+              <Text variant="bodyMedium" style={styles.dialogMetaText}>
+                La partida se completo, pero no pudimos sincronizar las recompensas.
+              </Text>
+            ) : null}
+            {streakMessage ? (
+              <Text variant="bodyMedium" style={styles.dialogMetaText}>
+                {streakMessage}
+              </Text>
+            ) : null}
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => startNewGame(difficultyKey)}>Jugar otra vez</Button>
+            <Button onPress={() => void startNewGame(difficultyKey)}>Jugar otra vez</Button>
+          </Dialog.Actions>
+        </Dialog>
+
+        <Dialog
+          visible={showAchievementPopup}
+          onDismiss={() => setShowAchievementPopup(false)}
+          style={styles.dialogNoRadius}
+        >
+          <Dialog.Title>Logros desbloqueados</Dialog.Title>
+          <Dialog.Content>
+            {achievementPopupItems.map((achievement) => (
+              <View key={achievement.key} style={styles.achievementRow}>
+                <Text variant="titleMedium">{achievement.icon}</Text>
+                <View style={styles.achievementTextWrap}>
+                  <Text variant="bodyMedium" style={{ color: palette.text }}>
+                    {achievement.title}
+                  </Text>
+                  <Text variant="bodySmall" style={{ color: palette.mutedText }}>
+                    {achievement.description}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setShowAchievementPopup(false)}>Cerrar</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
@@ -224,7 +327,26 @@ const styles = StyleSheet.create({
     gap: 4,
     paddingBottom: 2,
   },
+  secondaryActionsRow: {
+    width: '100%',
+  },
+  statusWrap: {
+    minHeight: 18,
+  },
   dialogNoRadius: {
     borderRadius: 8,
+  },
+  dialogMetaText: {
+    marginTop: 8,
+  },
+  achievementRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginTop: 10,
+  },
+  achievementTextWrap: {
+    flex: 1,
+    gap: 2,
   },
 });
