@@ -350,7 +350,13 @@ La aplicación principal corresponde al frontend para usuario final. Desde esta 
 
 Este frontend consume varias APIs y centraliza la experiencia del usuario final en una sola aplicación web.
 
-#### 8.2.2 Modulo central de gestión de usuarios, personal tracking y torneos
+![Pantalla de inicio de sesión](./images/Login.png)
+
+![Pantalla de registro](./images/Signup.png)
+
+![Pantalla de juego individual](./images/Single%20Player.png)
+
+#### 8.2.2 Módulo central de gestión de usuarios, personal tracking y torneos
 
 Este servicio concentra la mayor parte de la lógica de negocio no relacionada con PvP directo. Entre sus responsabilidades se encuentran:
 
@@ -363,9 +369,13 @@ Este servicio concentra la mayor parte de la lógica de negocio no relacionada c
 
 Este backend funciona como servicio central para gestión de usuarios, progreso y torneos.
 
-#### 8.2.3 Modulo PvP
+![Pantalla de perfil](./images/Perfil.png)
 
-El Modulo PvP se encuentra separado del backend central y atiende exclusivamente la lógica competitiva uno contra uno. Implementa:
+![Pantalla de torneos](./images/Torneos.png)
+
+#### 8.2.3 Módulo PvP
+
+El módulo PvP se encuentra separado del backend central y atiende exclusivamente la lógica competitiva uno contra uno. Implementa:
 
 - creación de partidas
 - unión a partidas por código
@@ -377,7 +387,9 @@ El Modulo PvP se encuentra separado del backend central y atiende exclusivamente
 
 Este componente representa el dominio más especializado del sistema y se mantiene desacoplado del backend central para favorecer mantenibilidad y crecimiento futuro.
 
-#### 8.2.5 Dashboard administrativo
+![Pantalla del modo PvP](./images/Pvp.png)
+
+#### 8.2.4 Módulo administrativo
 
 El dashboard administrativo es la interfaz web orientada al rol administrador. Desde esta capa se implementa:
 
@@ -392,7 +404,13 @@ El dashboard administrativo es la interfaz web orientada al rol administrador. D
 
 Su valor dentro del proyecto está en ofrecer visibilidad del estado del sistema sin depender directamente de herramientas externas.
 
-#### 8.2.6 Librería de Sudoku
+![Dashboard de estadísticas](./images/Estadisticas%20Dashboard.png)
+
+![Dashboard de torneos](./images/Torneos%20Dashboard.jpeg)
+
+![Dashboard de actividad](./images/Actividad%20Dashboard.jpeg)
+
+#### 8.2.5 Librería de Sudoku
 
 El proyecto también incluye una librería especializada en Sudoku. Esta librería concentra funciones de:
 
