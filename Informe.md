@@ -164,7 +164,7 @@ Destaca por su simplicidad y enfoque directo en la experiencia de juego. Son de 
 - Claridad en la selección de dificultad.
 - Experiencia rápida sin elementos distractores.
 
-Importancia: WebSudoku evidencia que la simplicidad y la claridad en la UI favorecen adopción y experiencia directa del usuario.
+WebSudoku evidencia que la simplicidad y la claridad en la UI favorecen adopción y experiencia directa del usuario.
 
 ---
 
@@ -190,7 +190,7 @@ Destacan por su dinámica competitiva inmediata. Son de interés:
 - Retroalimentación instantánea.
 - Experiencia dinámica y directa.
 
-Importancia: Los juegos de trivia muestran cómo la latencia y la retroalimentación inmediata influyen en la percepción de competencia en tiempo real.
+Los juegos de trivia muestran cómo la latencia y la retroalimentación inmediata influyen en la percepción de competencia en tiempo real.
 
 ---
 
