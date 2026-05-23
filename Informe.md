@@ -105,7 +105,7 @@ Destaca por su sistema de rachas diarias, progresión por niveles y retroaliment
 - El refuerzo positivo constante tras cada actividad completada.
 - La motivación sostenida mediante metas diarias.
 
-Importancia: Duolingo ilustra cómo las rachas y el refuerzo frecuente pueden aumentar la retención y la adherencia al aprendizaje, lecciones aplicables a la gamificación de juegos de práctica como Sudoku.
+Duolingo ilustra cómo las rachas y el refuerzo frecuente pueden aumentar la retención y la adherencia al aprendizaje, lecciones aplicables a la gamificación de juegos de práctica como Sudoku.
 
 **Khan Academy** (Khan Academy, n.d.)
 
@@ -115,7 +115,7 @@ Sobresale por su sistema de insignias y seguimiento detallado del progreso por h
 - La visualización estructurada del avance del usuario.
 - La alineación de la gamificación con métricas objetivas de rendimiento.
 
-Importancia: El enfoque de Khan Academy muestra la efectividad de vincular logros y métricas de competencia para orientar la progresión por habilidades y mantener la motivación del usuario.
+El enfoque de Khan Academy muestra la efectividad de vincular logros y métricas de competencia para orientar la progresión por habilidades y mantener la motivación del usuario.
 
 ---
 
@@ -131,7 +131,7 @@ Se caracteriza por su sistema de torneos automatizados y rankings dinámicos. Re
 - Rankings actualizados en tiempo real.
 - Emparejamiento competitivo basado en desempeño.
 
-Importancia: Chess.com evidencia la necesidad de mecanismos robustos de emparejamiento y actualización de ranking para sostener competencia continua y justa.
+Chess.com evidencia la necesidad de mecanismos robustos de emparejamiento y actualización de ranking para sostener competencia continua y justa.
 
 **Plataformas de eSports**
 
@@ -141,7 +141,7 @@ Estas plataformas destacan por la organización de competencias estructuradas a 
 - Sistemas de clasificación automática.
 - Temporadas competitivas que fomentan continuidad y fidelización.
 
-Importancia: Las prácticas de eSports muestran cómo la estructura de temporadas y brackets promueve continuidad y engagement a escala.
+Las prácticas de eSports muestran cómo la estructura de temporadas y brackets promueve continuidad y engagement a escala.
 
 ---
 
