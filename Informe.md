@@ -75,7 +75,7 @@ Fuera del alcance inmediato del proyecto quedarán, por ahora, la incorporación
 
 ### 4.1 Objetivo General
 
-Desarrollar una primera versión funcional de la plataforma Cerebro, centrada inicialmente en Sudoku, que integre juego individual, seguimiento del progreso, gamificación, modos competitivos y una arquitectura modular capaz de sostener la evolución futura del sistema.
+Desarrollar una la plataforma de desafíos mentales Cerebro, centrada inicialmente en Sudoku, que integre juego individual, seguimiento del progreso, gamificación, modos competitivos y una arquitectura modular capaz de sostener la evolución futura del sistema.
 
 ### 4.2 Objetivos Específicos
 
@@ -210,10 +210,9 @@ A diferencia de las plataformas analizadas, que suelen especializarse en uno de 
 
 ### 6.1 Funcionales
 
-Definirán las funciones y comportamientos que deberá ofrecer Cerebro.
+Se definen las funciones y comportamientos que deberá ofrecer Cerebro.
 
--- El sistema deberá ofrecer gestión de perfil de usuario, incluyendo alias, avatar y preferencias básicas.
-
+- El sistema deberá ofrecer gestión de perfil de usuario, incluyendo alias, avatar y preferencias básicas.
 - El sistema deberá implementar Sudoku como juego base, permitiendo seleccionar dificultad, generar tableros válidos y validar partidas.
 - El sistema deberá incorporar un sistema de pistas limitadas dentro del modo de juego.
 - El sistema deberá registrar el desempeño del usuario para alimentar progresión, experiencia y niveles.
