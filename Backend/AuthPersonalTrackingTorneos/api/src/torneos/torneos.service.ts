@@ -1422,12 +1422,16 @@ export class TorneosService {
     board: SudokuSeriesProgressState['boards'][number],
     boardState: number[][],
     notesState: number[][][],
+    errorCount: number | null | undefined = board.errorCount,
+    hintsUsed: number | null | undefined = board.hintsUsed,
     referenceDate = new Date(),
   ): void {
     board.elapsedSeconds = this.getSerieBoardElapsedSeconds(board, referenceDate);
     board.pausedAt = referenceDate.toISOString();
     board.boardState = boardState.map((row) => [...row]);
     board.notesState = notesState.map((row) => row.map((cell) => [...cell]));
+    board.errorCount = Math.max(0, Math.trunc(Number(errorCount) || 0));
+    board.hintsUsed = Math.max(0, Math.trunc(Number(hintsUsed) || 0));
   }
 
   private resumeSerieBoard(
@@ -2030,7 +2034,7 @@ export class TorneosService {
     torneo: TorneoRecord,
   ): Promise<PvpBracketView> {
     const estado = this.toEstadoTorneo(torneo.estado);
-    if (estado === EstadoTorneo.ACTIVO) {
+    if (estado === EstadoTorneo.ACTIVO && !this.isTournamentStartPending(torneo)) {
       const generated = await this.ensurePvpBracketForTournament(
         accessToken,
         torneo,
@@ -3981,9 +3985,27 @@ export class TorneosService {
     }
 
     if (ahora > fin) return EstadoTorneo.FINALIZADO;
+    if (estado === EstadoTorneo.ACTIVO) return EstadoTorneo.ACTIVO;
     if (ahora >= inicio && ahora <= fin) return EstadoTorneo.ACTIVO;
 
     return EstadoTorneo.PROGRAMADO;
+  }
+
+  private isTournamentStartPending(
+    torneo: TorneoRecord,
+    referenceDate = new Date(),
+  ): boolean {
+    const inicio = this.parseTournamentDate(torneo.fechaInicio);
+    if (!inicio) return false;
+    return referenceDate < inicio;
+  }
+
+  private assertTournamentHasStarted(torneo: TorneoRecord): void {
+    if (!this.isTournamentStartPending(torneo)) return;
+
+    throw new BadRequestException(
+      'El torneo aun no ha iniciado. Podras jugar cuando llegue la fecha de inicio configurada.',
+    );
   }
 
   private async finalizeTournamentStateChange(
@@ -3998,7 +4020,8 @@ export class TorneosService {
     if (
       previousState === updatedState ||
       updatedState !== EstadoTorneo.ACTIVO ||
-      !this.isPvpTournament(updatedTournament)
+      !this.isPvpTournament(updatedTournament) ||
+      this.isTournamentStartPending(updatedTournament)
     ) {
       return updatedTournament;
     }
@@ -4290,6 +4313,7 @@ export class TorneosService {
     // Validación de transiciones permitidas
     const allowed: Record<EstadoTorneo, EstadoTorneo[]> = {
       [EstadoTorneo.BORRADOR]: [
+        EstadoTorneo.ACTIVO,
         EstadoTorneo.PROGRAMADO,
         EstadoTorneo.CANCELADO,
       ],
@@ -4698,9 +4722,13 @@ export class TorneosService {
       );
     }
 
-    if (estado === EstadoTorneo.ACTIVO && this.isPvpTournament(torneo)) {
+    if (
+      estado === EstadoTorneo.ACTIVO &&
+      this.isPvpTournament(torneo) &&
+      !this.isTournamentStartPending(torneo)
+    ) {
       throw new BadRequestException(
-        'Las inscripciones del torneo PvP se cierran cuando la llave pasa a estado ACTIVO.',
+        'Las inscripciones del torneo PvP se cierran cuando llega la fecha de inicio.',
       );
     }
 
@@ -4983,6 +5011,7 @@ export class TorneosService {
         'Solo puedes jugar un torneo cuando su estado es ACTIVO.',
       );
     }
+    this.assertTournamentHasStarted(torneo);
 
     if (!(await this.usuarioYaInscrito(accessToken, torneoId, usuarioId))) {
       throw new ForbiddenException(
@@ -5133,6 +5162,7 @@ export class TorneosService {
         'No puedes registrar partidas en un torneo cancelado.',
       );
     }
+    this.assertTournamentHasStarted(torneo);
 
     const session = await this.buscarSesionPorId(
       accessToken,
@@ -5327,6 +5357,7 @@ export class TorneosService {
         'Solo puedes avanzar retos cuando el torneo esta ACTIVO.',
       );
     }
+    this.assertTournamentHasStarted(torneo);
 
     const session = await this.buscarSesionPorId(
       accessToken,
@@ -5454,6 +5485,8 @@ export class TorneosService {
           currentBoard,
           pausedBoardState,
           pausedNotesState,
+          safeErrorCount,
+          safeHintsUsed,
           now,
         );
       }
@@ -5710,6 +5743,7 @@ export class TorneosService {
       );
       throw new Error('Solo se pueden registrar resultados en torneos ACTIVO.');
     }
+    this.assertTournamentHasStarted(torneo);
 
     return this.upsertResultadoTorneo(
       accessToken,
@@ -5868,7 +5902,7 @@ export class TorneosService {
     }
 
     const estado = this.toEstadoTorneo(torneo.estado);
-    if (estado === EstadoTorneo.ACTIVO) {
+    if (estado === EstadoTorneo.ACTIVO && !this.isTournamentStartPending(torneo)) {
       const generated = await this.ensurePvpBracketForTournament(
         accessToken,
         torneo,
@@ -5953,6 +5987,7 @@ export class TorneosService {
         'El torneo PvP debe estar activo para abrir un cruce.',
       );
     }
+    this.assertTournamentHasStarted(torneo);
 
     const bracket = await this.obtenerBracketPvp(
       accessToken,

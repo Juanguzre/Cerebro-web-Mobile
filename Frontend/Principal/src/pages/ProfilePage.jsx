@@ -506,7 +506,7 @@ function ProfilePage() {
                 >
                   <div className="profile-history-card-head">
                     <p className="profile-history-state">
-                      {formatTournamentState(tournament?.estado)}
+                      {formatTournamentState(tournament?.estado, tournament)}
                     </p>
                     <h4>{tournament?.nombre || 'Torneo sin nombre'}</h4>
                   </div>

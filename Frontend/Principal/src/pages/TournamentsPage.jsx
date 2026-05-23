@@ -229,8 +229,8 @@ function TournamentsPage() {
               <span className="tournament-badge tournament-badge--success">Inscrito</span>
             ) : null}
             {isOwner ? <span className="tournament-badge tournament-badge--info">Propio</span> : null}
-            <span className={`tournament-badge tournament-badge--${getTournamentStatusTone(tournament.estado)}`}>
-              {formatTournamentState(tournament.estado)}
+            <span className={`tournament-badge tournament-badge--${getTournamentStatusTone(tournament.estado, tournament)}`}>
+              {formatTournamentState(tournament.estado, tournament)}
             </span>
           </div>
         </div>
