@@ -163,24 +163,26 @@ function isOfficialTournament(tournament: TournamentRecord) {
 }
 
 function sortTournaments(rows: TournamentRecord[], user: SessionUser | null) {
-  return [...rows].sort((left, right) => {
-    const leftOfficial = isOfficialTournament(left) ? 1 : 0;
-    const rightOfficial = isOfficialTournament(right) ? 1 : 0;
-    if (leftOfficial !== rightOfficial) return rightOfficial - leftOfficial;
+  return [...rows]
+    .filter((row) => row.estado !== "CANCELADO")
+    .sort((left, right) => {
+      const leftOfficial = isOfficialTournament(left) ? 1 : 0;
+      const rightOfficial = isOfficialTournament(right) ? 1 : 0;
+      if (leftOfficial !== rightOfficial) return rightOfficial - leftOfficial;
 
-    const leftOwned = canManageTournament(left, user) ? 1 : 0;
-    const rightOwned = canManageTournament(right, user) ? 1 : 0;
-    if (leftOwned !== rightOwned) return rightOwned - leftOwned;
+      const leftOwned = canManageTournament(left, user) ? 1 : 0;
+      const rightOwned = canManageTournament(right, user) ? 1 : 0;
+      if (leftOwned !== rightOwned) return rightOwned - leftOwned;
 
-    const leftDate = toText(left.fechaInicio)
-      ? getTournamentTimestamp(left.fechaInicio)
-      : getTournamentTimestamp(left.fechaCreacion);
-    const rightDate = toText(right.fechaInicio)
-      ? getTournamentTimestamp(right.fechaInicio)
-      : getTournamentTimestamp(right.fechaCreacion);
+      const leftDate = toText(left.fechaInicio)
+        ? getTournamentTimestamp(left.fechaInicio)
+        : getTournamentTimestamp(left.fechaCreacion);
+      const rightDate = toText(right.fechaInicio)
+        ? getTournamentTimestamp(right.fechaInicio)
+        : getTournamentTimestamp(right.fechaCreacion);
 
-    return rightDate - leftDate;
-  });
+      return rightDate - leftDate;
+    });
 }
 
 function formatTournamentState(value: unknown) {
@@ -248,10 +250,9 @@ function getTournamentConfigSummary(tournament: TournamentRecord) {
     if (bracketSize) chips.push(`Cupos: ${bracketSize} jugadores`);
     if (bracketMode) {
       chips.push(
-        `Bracket: ${
-          bracketMode === "ELIMINACION_SIMPLE"
-            ? "Eliminacion simple"
-            : bracketMode
+        `Bracket: ${bracketMode === "ELIMINACION_SIMPLE"
+          ? "Eliminacion simple"
+          : bracketMode
         }`,
       );
     }
@@ -264,10 +265,9 @@ function getTournamentConfigSummary(tournament: TournamentRecord) {
 
   const serieVersion = resolveSerieVersion(config);
   const chips = [
-    `Modo: ${
-      serieVersion === 2
-        ? "Serie de retos con dificultad ascendente"
-        : "Serie por tiempo"
+    `Modo: ${serieVersion === 2
+      ? "Serie de retos con dificultad ascendente"
+      : "Serie por tiempo"
     }`,
   ];
 
@@ -334,11 +334,15 @@ export function TournamentCollectionPage({
 
     try {
       const payload = await apiClient.getTournaments(accessToken);
-      if (!canApply()) return;
-
+      if (!canApply()) {
+        console.warn("Se recibieron los torneos, pero no se aplicaron por que la vista ya no estaba activa.");
+        return;
+      }
       const rows = Array.isArray(payload)
         ? (payload as TournamentRecord[])
         : [];
+
+      console.log("Torneos cargados:", rows.length);
       setTournaments(sortTournaments(rows, user));
     } catch (error) {
       if (!canApply()) return;
@@ -385,13 +389,13 @@ export function TournamentCollectionPage({
   const visibleRows =
     kind === "joined"
       ? regularTournaments.filter(
-          (row) => row.inscrito === true && !canManageTournament(row, user),
-        )
+        (row) => row.inscrito === true && !canManageTournament(row, user),
+      )
       : kind === "owned"
         ? regularTournaments.filter((row) => canManageTournament(row, user))
         : regularTournaments.filter(
-            (row) => !canManageTournament(row, user) && row.inscrito !== true,
-          );
+          (row) => !canManageTournament(row, user) && row.inscrito !== true,
+        );
 
   async function handleCopyValue(value: string, successMessage: string) {
     if (!value.trim()) {
@@ -759,7 +763,7 @@ export function TournamentCollectionPage({
           />
         }
       >
-        {kind === "explore" ? (
+        {kind === "owned" ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Crear y organizar torneos"
@@ -778,7 +782,7 @@ export function TournamentCollectionPage({
             <MaterialCommunityIcons name="plus" size={42} color="#ffffff" />
           </Pressable>
         ) : null}
-        {kind === "owned" ? (
+        {kind === "explore" ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Entrar con codigo de acceso"
