@@ -261,7 +261,7 @@ Los componentes principales del sistema son el frontend principal, el backend ce
 
 Cada uno de estos componentes se relaciona de forma directa con los requerimientos del sistema. El frontend y el backend central soportan autenticación, perfil, progresión y torneos; el backend PvP y la librería de Sudoku sostienen la equidad competitiva y la validación del juego; el backend y dashboard administrativos responden a la necesidad de observabilidad y operación; y ROBLE permite centralizar usuarios, tokens y datos persistentes. En conjunto, esta distribución asegura que los requerimientos funcionales y no funcionales se atiendan mediante componentes con responsabilidades claramente delimitadas.
 
-![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/DiagramaDeArquitecturaCerebro.png)
+![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/Arquitectura.png)
 
 ##### 7.2.2.2 Interacción entre módulos
 
@@ -277,7 +277,11 @@ El comportamiento de la arquitectura se observa en secuencias como autenticació
 
 No se identifican pasos claramente innecesarios en los flujos principales, aunque sí existen puntos donde puede aparecer latencia, especialmente en validaciones competitivas, consultas agregadas del panel administrativo o dependencia de ROBLE como servicio externo. Los posibles cuellos de botella se concentran en el backend PvP, la generación o reconstrucción de tableros y la coordinación de torneos en escenarios de concurrencia. Aun así, la interacción refleja un buen desacoplamiento, ya que la lógica de autenticación, juego, torneos, PvP y observabilidad se mantiene separada y coordinada mediante contratos e integraciones controladas.
 
-![Diagrama de secuencia](./Diagramas/DiagramaDeSecuencia/DiagramaDeSecuencia.png)
+![Diagrama de secuencia](./Diagramas/DiagramaDeSecuencia/SecuenciaGeneral.png)
+
+![Diagrama de secuenciaPVP](./Diagramas/DiagramaDeSecuencia/SecuenciaPVP.png)
+
+![Diagrama de secuenciaTorneos](./Diagramas/DiagramaDeSecuencia/SecuenciaTorneos.png)
 
 ## 8. Implementación
 
@@ -303,7 +307,7 @@ En conjunto, este stack muestra una implementación alineada con el objetivo del
 
 El proyecto se encuentra organizado en varios componentes que ya tienen una responsabilidad técnica definida.
 
-![Diagrama de Componentes](./Diagramas/DiagramaDeComponentes/DiagramaDeComponentes.png)
+![Diagrama de Componentes](./Diagramas/DiagramaDeComponentes/Componentes.png)
 
 #### 8.2.1 Interfaz de usuario
 
@@ -429,7 +433,7 @@ Esta integración muestra que el proyecto no solo implementa funcionalidad de ne
 
 ## 9. Despliegue y operación
 
-![Diagrama de Despliegue](./Diagramas/DiagramaDeDespliegue/DiagramaDeDespliegue.png)
+![Diagrama de Despliegue](./Diagramas/DiagramaDeDespliegue/Despliegue.png)
 
 La solución se despliega bajo un esquema basado en contenedores, coordinado mediante `docker-compose`, tanto para entornos locales de desarrollo como para el entorno de despliegue general del proyecto. Este enfoque permite levantar de forma reproducible la aplicación principal, el backend central, el backend PvP, el backend administrativo, el dashboard de administración y un contenedor adicional de simulación para pruebas de PvP. En el caso del despliegue institucional, el proyecto se ejecuta sobre los servidores de OpenLab brindados por la Universidad del Norte, lo que permite contar con una infraestructura accesible para integración, demostración y validación continua del sistema en condiciones más cercanas a un entorno real.
 
