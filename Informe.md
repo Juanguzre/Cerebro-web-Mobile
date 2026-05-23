@@ -346,7 +346,7 @@ La aplicación principal corresponde al frontend para usuario final. Desde esta 
 
 Este frontend consume varias APIs y centraliza la experiencia del usuario final en una sola aplicación web.
 
-#### 8.2.2 Backend central de gestión de usuarios, personal tracking y torneos
+#### 8.2.2 Modulo central de gestión de usuarios, personal tracking y torneos
 
 Este servicio concentra la mayor parte de la lógica de negocio no relacionada con PvP directo. Entre sus responsabilidades se encuentran:
 
@@ -359,9 +359,9 @@ Este servicio concentra la mayor parte de la lógica de negocio no relacionada c
 
 Este backend funciona como servicio central para gestión de usuarios, progreso y torneos.
 
-#### 8.2.3 Backend PvP
+#### 8.2.3 Modulo PvP
 
-El backend PvP se encuentra separado del backend central y atiende exclusivamente la lógica competitiva uno contra uno. Implementa:
+El Modulo PvP se encuentra separado del backend central y atiende exclusivamente la lógica competitiva uno contra uno. Implementa:
 
 - creación de partidas
 - unión a partidas por código
@@ -373,25 +373,17 @@ El backend PvP se encuentra separado del backend central y atiende exclusivament
 
 Este componente representa el dominio más especializado del sistema y se mantiene desacoplado del backend central para favorecer mantenibilidad y crecimiento futuro.
 
-#### 8.2.4 Backend administrativo
-
-El backend administrativo existe como servicio independiente y se orienta a observabilidad y operación. Entre sus funciones se encuentran:
-
-- exponer métricas agregadas del sistema
-- consultar snapshots de usuarios, actividad y torneos
-- recibir heartbeats de presencia desde el frontend
-- ofrecer datos en vivo para el panel administrativo
-- servir como puente operativo hacia los otros servicios
-
-Este componente no se enfoca en la experiencia del jugador, sino en apoyar el monitoreo y la administración del sistema.
-
 #### 8.2.5 Dashboard administrativo
 
-El dashboard administrativo es la interfaz web orientada al rol admin. Desde esta capa se pueden consultar:
+El dashboard administrativo es la interfaz web orientada al rol administrador. Desde esta capa se implementa:
 
+- exposición de métricas agregadas del sistema
+- consulta de snapshots de usuarios, actividad y torneos
+- heartbeats de presencia desde el frontend
+- datos en vivo para el panel administrativo
+- función de puente operativo hacia los otros servicios
 - datos agregados del sistema
-- gráficas de actividad
-- sesiones activas y estados en vivo
+- consulta de sesiones activas y estados en vivo
 - listado y gestión operativa de torneos
 
 Su valor dentro del proyecto está en ofrecer visibilidad del estado del sistema sin depender directamente de herramientas externas.
