@@ -28,11 +28,11 @@ Además, en este marco conceptual se define el concepto de "semilla": una semill
 
 Desde la dimensión competitiva, el proyecto se apoya en los conceptos de rankings, ELO y equidad competitiva. El uso coordinado de semillas y validación server-side permite comparar resultados sobre la misma instancia de juego.
 
-- *Torneos*
+### *Torneos*
 
 Los torneos se entienden como estructuras organizadas donde se regulan inscripción, estado de sesiones oficiales, reglas de validación y procesos de clasificación. En Cerebro, un torneo define ventanas temporales oficiales para la resolución de retos, mecanismos de control de estado (apertura/cierre), reglas de desempate y procedimientos de registro de resultados para alimentar el ranking del evento.
 
-- *PvP*
+### *PvP*
 
 El modo jugador contra jugador (PvP) consiste en enfrentamientos directos donde dos participantes resuelven el mismo tablero generado a partir de una semilla única. En PvP se priorizan la equidad (mismo tablero, mismas condiciones), la trazabilidad (registro completo de jugadas y tiempos) y la validación server-side para evitar manipulaciones desde el cliente. Los resultados de PvP se incorporan al ranking general y pueden afectar la valoración ELO de los jugadores (Elo, 1978).
 
