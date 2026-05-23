@@ -14,9 +14,27 @@ El Sudoku es un juego de lógica que se desarrolla sobre una cuadrícula de 9x9 
 
 Desde la perspectiva de uso dentro del proyecto, jugar Sudoku implica seleccionar o recibir un tablero inicial, analizar las restricciones de filas, columnas y subcuadrículas, registrar movimientos válidos y completar la solución sin violar las reglas establecidas. En Cerebro esta mecánica se complementa con validación de movimientos, registro de tiempos, estadísticas, pistas limitadas y almacenamiento del resultado de cada sesión. Por ello, el Sudoku no solo funciona como actividad lúdica, sino como unidad medible de desempeño sobre la cual se construyen experiencia, progresión, competencia y seguimiento del usuario.
 
-Sobre esta base se incorpora la gamificación, entendida como el uso de mecánicas como experiencia, niveles, rachas, logros y estadísticas para aumentar la motivación, la retención y la constancia del usuario a partir de métricas objetivas de desempeño. En este enfoque, la progresión del usuario se relaciona con resultados observables, como dificultad resuelta, tiempo empleado, frecuencia de participación y consistencia de rendimiento, de manera que el avance dentro de la plataforma tenga una interpretación coherente y no dependa únicamente del uso repetitivo del sistema.
+Sobre esta base se incorpora la gamificación, entendida como el uso de mecánicas como experiencia, niveles, rachas, logros y estadísticas para aumentar la motivación, la retención y la constancia del usuario a partir de métricas objetivas de desempeño (Duolingo, n.d.; Khan Academy, n.d.). A continuación se desarrollan por separado los elementos clave de gamificación considerados en Cerebro.
 
-Desde la dimensión competitiva, el proyecto se apoya en los conceptos de PvP, torneos, rankings, ELO y equidad competitiva. El modo jugador contra jugador exige que ambos participantes resuelvan el mismo tablero bajo condiciones equivalentes, mientras que los torneos requieren reglas, control de estado, clasificación y seguimiento de resultados. En este contexto, el ELO se entiende como un sistema de valoración competitiva que estima la habilidad relativa de un jugador a partir de sus resultados frente a otros jugadores. Su lógica general consiste en ajustar la puntuación de cada participante según el resultado del encuentro y la expectativa previa de victoria: vencer a un oponente con mayor valoración produce una ganancia más significativa, mientras que perder frente a uno con menor valoración penaliza con mayor fuerza. Dentro de Cerebro, este concepto resulta útil para modelar el progreso competitivo en PvP, sostener rankings más representativos del desempeño y diferenciar entre participación frecuente y rendimiento efectivo en enfrentamientos.
+Rachas: las rachas registran la continuidad de participación en el tiempo (por ejemplo, días consecutivos jugando o resolviendo tableros). En Cerebro las rachas se usan para incentivar la constancia y fomentar hábitos de práctica mediante recompensas temporales, notificaciones suaves y pequeñas bonificaciones de experiencia por conservar una racha activa.
+
+Experiencia: la experiencia constituye una medida acumulativa del progreso del usuario dentro de la plataforma. Se otorga en función de parámetros como dificultad resuelta, rapidez y exactitud; la experiencia sirve como insumo para calcular niveles y desbloquear elementos de la gamificación, además de proporcionar retroalimentación cuantitativa del progreso.
+
+Niveles: los niveles son agrupaciones basadas en umbrales de experiencia que permiten segmentar a los usuarios por dominio y visibilidad social. Los niveles facilitan la detección de saltos de habilidad, permiten adaptar retos y sirven como referencia para emparejamientos o condiciones de torneo.
+
+Logros: los logros son hitos discretos (por ejemplo, completar un tablero de alta dificultad, encadenar una racha de 30 días o derrotar a un rival mejor valorado) que reconocen acciones relevantes y fomentan la diversidad de objetivos dentro de la plataforma. Los logros aportan señales sociales y personales que complementan la métrica puramente cuantitativa de experiencia.
+
+Además, en este marco conceptual se define el concepto de "semilla": una semilla es un identificador único asociado a la generación de un tablero de Sudoku que permite reproducir exactamente la misma disposición inicial. Las semillas actúan como referencia auditables para partidas PvP y torneos, garantizando que dos jugadores compitan sobre la misma instancia del desafío.
+
+Desde la dimensión competitiva, el proyecto se apoya en los conceptos de rankings, ELO y equidad competitiva. El uso coordinado de semillas y validación server-side permite comparar resultados sobre la misma instancia de juego.
+
+### Torneos
+
+Los torneos se entienden como estructuras organizadas donde se regulan inscripción, estado de sesiones oficiales, reglas de validación y procesos de clasificación. En Cerebro, un torneo define ventanas temporales oficiales para la resolución de retos, mecanismos de control de estado (apertura/cierre), reglas de desempate y procedimientos de registro de resultados para alimentar el ranking del evento.
+
+### PvP
+
+El modo jugador contra jugador (PvP) consiste en enfrentamientos directos donde dos participantes resuelven el mismo tablero generado a partir de una semilla única. En PvP se priorizan la equidad (mismo tablero, mismas condiciones), la trazabilidad (registro completo de jugadas y tiempos) y la validación server-side para evitar manipulaciones desde el cliente. Los resultados de PvP se incorporan al ranking general y pueden afectar la valoración ELO de los jugadores (Elo, 1978).
 
 Para sostener la integridad de estos modos, una decisión técnica central es la validación server-side, mediante la cual el backend actúa como fuente de verdad para confirmar jugadas, resultados y cierres de partida, reduciendo inconsistencias y previniendo manipulaciones desde el cliente. Este enfoque convierte la competencia en una experiencia confiable, auditable y coherente con los objetivos del sistema, especialmente cuando se requiere comparar usuarios sobre un mismo tablero, consolidar rankings y registrar resultados oficiales en PvP o torneos.
 
@@ -48,7 +66,6 @@ Además, se asumirá que la primera etapa del proyecto se centrará en consolida
 
 El alcance del proyecto comprenderá el diseño e implementación de una plataforma funcional centrada inicialmente en Sudoku, con los siguientes entregables y fronteras principales:
 
-- autenticación y gestión básica de usuarios
 - juego individual de Sudoku con validación, pistas y registro de resultados
 - seguimiento del usuario mediante estadísticas, experiencia, niveles, rachas y logros
 - partidas PvP con creación de match, unión por código, validación y cierre
@@ -80,7 +97,7 @@ Desarrollar una primera versión funcional de la plataforma Cerebro, centrada in
 
 La gamificación se fundamenta en la incorporación de mecánicas propias de los videojuegos en contextos no lúdicos, tales como niveles, puntos de experiencia, logros, misiones periódicas y recompensas virtuales. Diversas plataformas han demostrado que estas estrategias incrementan la retención, el compromiso y la constancia del usuario.
 
-**Duolingo**
+**Duolingo** (Duolingo, n.d.)
 
 Destaca por su sistema de rachas diarias, progresión por niveles y retroalimentación inmediata. Resultan particularmente relevantes:
 
@@ -88,7 +105,9 @@ Destaca por su sistema de rachas diarias, progresión por niveles y retroaliment
 - El refuerzo positivo constante tras cada actividad completada.
 - La motivación sostenida mediante metas diarias.
 
-**Khan Academy**
+Importancia: Duolingo ilustra cómo las rachas y el refuerzo frecuente pueden aumentar la retención y la adherencia al aprendizaje, lecciones aplicables a la gamificación de juegos de práctica como Sudoku.
+
+**Khan Academy** (Khan Academy, n.d.)
 
 Sobresale por su sistema de insignias y seguimiento detallado del progreso por habilidades. Son de interés:
 
@@ -96,19 +115,23 @@ Sobresale por su sistema de insignias y seguimiento detallado del progreso por h
 - La visualización estructurada del avance del usuario.
 - La alineación de la gamificación con métricas objetivas de rendimiento.
 
+Importancia: El enfoque de Khan Academy muestra la efectividad de vincular logros y métricas de competencia para orientar la progresión por habilidades y mantener la motivación del usuario.
+
 ---
 
 ### 5.2 Modo Torneos
 
 Las plataformas competitivas digitales implementan estructuras organizadas que garantizan equidad, escalabilidad y claridad en la clasificación.
 
-**Chess.com**
+**Chess.com** (Chess.com, n.d.)
 
 Se caracteriza por su sistema de torneos automatizados y rankings dinámicos. Resultan relevantes:
 
 - La implementación de sistemas de eliminación directa.
 - Rankings actualizados en tiempo real.
 - Emparejamiento competitivo basado en desempeño.
+
+Importancia: Chess.com evidencia la necesidad de mecanismos robustos de emparejamiento y actualización de ranking para sostener competencia continua y justa.
 
 **Plataformas de eSports**
 
@@ -118,13 +141,15 @@ Estas plataformas destacan por la organización de competencias estructuradas a 
 - Sistemas de clasificación automática.
 - Temporadas competitivas que fomentan continuidad y fidelización.
 
+Importancia: Las prácticas de eSports muestran cómo la estructura de temporadas y brackets promueve continuidad y engagement a escala.
+
 ---
 
 ### 5.3 Sudoku Digital
 
 Las aplicaciones modernas de Sudoku incluyen generación automática de tableros, validación de soluciones y múltiples niveles de dificultad.
 
-**Sudoku.com**
+**Sudoku.com** (Sudoku.com, n.d.)
 
 Se distingue por su experiencia de usuario intuitiva y variedad de niveles. Resultan relevantes:
 
@@ -132,13 +157,17 @@ Se distingue por su experiencia de usuario intuitiva y variedad de niveles. Resu
 - Validación automática de errores.
 - Diseño accesible y claro.
 
-**WebSudoku**
+Importancia: La solvencia de Sudoku.com en generación y validación subraya la necesidad de algoritmos fiables para asegurar unicidad y reproducibilidad de retos.
+
+**WebSudoku** (WebSudoku, n.d.)
 
 Destaca por su simplicidad y enfoque directo en la experiencia de juego. Son de interés:
 
 - Interfaz minimalista.
 - Claridad en la selección de dificultad.
 - Experiencia rápida sin elementos distractores.
+
+Importancia: WebSudoku evidencia que la simplicidad y la claridad en la UI favorecen adopción y experiencia directa del usuario.
 
 ---
 
@@ -154,6 +183,8 @@ Se caracterizan por la validación server-side y sincronización precisa de part
 - Prevención de trampas mediante validación en servidor.
 - Determinación clara del ganador por tiempo o resultado.
 
+Importancia: En juegos con componente competitivo directo, la validación server-side es crítica para mantener integridad y confianza en los resultados.
+
 **Juegos de trivia en tiempo real**
 
 Destacan por su dinámica competitiva inmediata. Son de interés:
@@ -161,6 +192,8 @@ Destacan por su dinámica competitiva inmediata. Son de interés:
 - Competencia basada en velocidad y precisión.
 - Retroalimentación instantánea.
 - Experiencia dinámica y directa.
+
+Importancia: Los juegos de trivia muestran cómo la latencia y la retroalimentación inmediata influyen en la percepción de competencia en tiempo real.
 
 ---
 
@@ -182,8 +215,7 @@ A diferencia de las plataformas analizadas, que suelen especializarse en uno de 
 
 Definirán las funciones y comportamientos que deberá ofrecer Cerebro.
 
-- El sistema deberá permitir el registro, inicio de sesión, verificación de correo y recuperación de contraseña.
-- El sistema deberá ofrecer gestión de perfil de usuario, incluyendo alias, avatar y preferencias básicas.
+-- El sistema deberá ofrecer gestión de perfil de usuario, incluyendo alias, avatar y preferencias básicas.
 - El sistema deberá implementar Sudoku como juego base, permitiendo seleccionar dificultad, generar tableros válidos y validar partidas.
 - El sistema deberá incorporar un sistema de pistas limitadas dentro del modo de juego.
 - El sistema deberá registrar el desempeño del usuario para alimentar progresión, experiencia y niveles.
@@ -317,19 +349,18 @@ La aplicación principal corresponde al frontend para usuario final. Desde esta 
 
 Este frontend consume varias APIs y centraliza la experiencia del usuario final en una sola aplicación web.
 
-#### 8.2.2 Backend central de autenticación, personal tracking y torneos
+#### 8.2.2 Backend central de gestión de usuarios, personal tracking y torneos
 
 Este servicio concentra la mayor parte de la lógica de negocio no relacionada con PvP directo. Entre sus responsabilidades se encuentran:
 
-- login, signup, verificación de correo, refresh y recuperación de contraseña
-- inicialización automática del perfil del usuario autenticado
+- inicialización y gestión del perfil del usuario
 - manejo de perfiles, experiencia, niveles y rachas
 - gestión de logros, sesiones de juego y estadísticas por juego
 - creación, consulta, edición y cancelación de torneos
 - inscripción de participantes y generación de ranking por torneo
 - apertura y cierre de sesiones oficiales de torneo para Sudoku
 
-Este backend ya funciona como servicio central para usuarios, progreso y torneos.
+Este backend funciona como servicio central para gestión de usuarios, progreso y torneos.
 
 #### 8.2.3 Backend PvP
 
@@ -497,18 +528,20 @@ En conjunto, la discusion permite concluir que el proyecto cumple con exito su p
 
 ## 12. Referencias
 
-[1] Duolingo, “Duolingo,” 2026. [En línea]. Disponible: [https://www.duolingo.com](https://www.duolingo.com)
+Duolingo. (n.d.). Duolingo. https://www.duolingo.com
 
-[2] Khan Academy, “Khan Academy,” 2026. [En línea]. Disponible: [https://www.khanacademy.org](https://www.khanacademy.org)
+Khan Academy. (n.d.). Khan Academy. https://www.khanacademy.org
 
-[3] Chess.com, “Online Chess Platform,” 2026. [En línea]. Disponible: [https://www.chess.com](https://www.chess.com)
+Chess.com. (n.d.). Chess.com — Play Chess Online. https://www.chess.com
 
-[4] Sudoku.com, “Sudoku Online Game,” 2026. [En línea]. Disponible: [https://sudoku.com](https://sudoku.com)
+Elo, A. (1978). The rating of chessplayers, past and present. Arco Pub.
 
-[5] WebSudoku, “Free Online Sudoku,” 2026. [En línea]. Disponible: [https://www.websudoku.com](https://www.websudoku.com)
+Sudoku.com. (n.d.). Sudoku.com — Play Free Sudoku Online. https://sudoku.com
 
-[6] Docker Inc., “Docker Documentation,” 2026. [En línea]. Disponible: [https://docs.docker.com](https://docs.docker.com)
+WebSudoku. (n.d.). WebSudoku. https://www.websudoku.com
 
-[7] Swagger, “OpenAPI Specification,” 2026. [En línea]. Disponible: [https://swagger.io/specification/](https://swagger.io/specification/)
+Docker, Inc. (n.d.). Docker Documentation. https://docs.docker.com
 
-[8] Jest, “Jest Testing Framework,” 2026. [En línea]. Disponible: [https://jestjs.io](https://jestjs.io)
+Swagger. (n.d.). OpenAPI Specification. https://swagger.io/specification/
+
+Jest. (n.d.). Jest — JavaScript Testing. https://jestjs.io
