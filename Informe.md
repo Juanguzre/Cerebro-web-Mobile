@@ -28,13 +28,9 @@ Además, en este marco conceptual se define el concepto de "semilla": una semill
 
 Desde la dimensión competitiva, el proyecto se apoya en los conceptos de rankings, ELO y equidad competitiva. El uso coordinado de semillas y validación server-side permite comparar resultados sobre la misma instancia de juego.
 
-### *Torneos*
+En este marco, los torneos funcionan como estructuras competitivas organizadas que ordenan la participación de varios usuarios bajo reglas comunes. En Cerebro, un torneo define la inscripción de participantes, las ventanas temporales oficiales para resolver retos, los mecanismos de apertura y cierre de sesiones, las reglas de validación y desempate, y el registro de resultados que alimenta el ranking del evento.
 
-Los torneos se entienden como estructuras organizadas donde se regulan inscripción, estado de sesiones oficiales, reglas de validación y procesos de clasificación. En Cerebro, un torneo define ventanas temporales oficiales para la resolución de retos, mecanismos de control de estado (apertura/cierre), reglas de desempate y procedimientos de registro de resultados para alimentar el ranking del evento.
-
-### *PvP*
-
-El modo jugador contra jugador (PvP) consiste en enfrentamientos directos donde dos participantes resuelven el mismo tablero generado a partir de una semilla única. En PvP se priorizan la equidad (mismo tablero, mismas condiciones), la trazabilidad (registro completo de jugadas y tiempos) y la validación server-side para evitar manipulaciones desde el cliente. Los resultados de PvP se incorporan al ranking general y pueden afectar la valoración ELO de los jugadores (Elo, 1978).
+De manera complementaria, el modo jugador contra jugador (PvP) traslada esa lógica competitiva a enfrentamientos directos entre dos participantes. Ambos resuelven el mismo tablero, generado a partir de una semilla única, de modo que la comparación dependa del desempeño y no de diferencias en el reto asignado. Por ello, el PvP prioriza la equidad, la trazabilidad de jugadas y tiempos, y la validación server-side para evitar manipulaciones desde el cliente. Sus resultados se incorporan al ranking general y pueden afectar la valoración ELO de los jugadores (Elo, 1978).
 
 Para sostener la integridad de estos modos, una decisión técnica central es la validación server-side, mediante la cual el backend actúa como fuente de verdad para confirmar jugadas, resultados y cierres de partida, reduciendo inconsistencias y previniendo manipulaciones desde el cliente. Este enfoque convierte la competencia en una experiencia confiable, auditable y coherente con los objetivos del sistema, especialmente cuando se requiere comparar usuarios sobre un mismo tablero, consolidar rankings y registrar resultados oficiales en PvP o torneos.
 
@@ -86,7 +82,8 @@ Desarrollar una primera versión funcional de la plataforma Cerebro, centrada in
 - Diseñar e implementar una arquitectura basada en contenedores que separe frontend, backend principal, backend PvP y servicios administrativos, facilitando despliegue, mantenimiento y escalabilidad.
 - Implementar un módulo base de Sudoku que asegure generación de tableros, validación de movimientos, uso de pistas y registro del resultado de cada partida para multiples niveles de dificultad.
 - Implementar un módulo de seguimiento del usuario que permita medir estadísticas, experiencia, niveles, rachas y logros asociados al desempeño dentro de la plataforma.
-- Implementar un módulo competitivo que incluya partidas PvP, creación e inscripción a torneos y generación de rankings a partir de resultados validados por el backend.
+- Implementar un módulo PvP que permita crear partidas, unir jugadores, validar jugadas y registrar resultados.
+- Implementar un módulo de torneos que permita crear eventos, gestionar inscripciones, controlar sesiones oficiales y generar rankings con base en resultados.
 - Diseñar e Implementar un plan de pruebas que permita validar componentes, integraciones, flujos completos y condiciones operativas críticas del sistema.
 
 ---
