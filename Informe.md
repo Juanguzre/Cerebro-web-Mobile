@@ -269,7 +269,7 @@ La comunicación entre los componentes se realiza principalmente mediante APIs R
 
 Los flujos de datos muestran una dependencia controlada entre módulos: los clientes envían solicitudes a servicios especializados, estos aplican reglas de negocio y luego consultan o actualizan información en ROBLE. Existen dependencias funcionales entre autenticación, progreso, torneos y PvP, pero se mantienen mediante interfaces claras, lo que reduce el acoplamiento y favorece la evolución independiente de cada servicio. Esta interacción refleja una arquitectura modular con colaboración entre dominios, en lugar de un diseño fuertemente acoplado o centralizado.
 
-![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/DiagramaDeInteraccionEntreModulosCerebro.png)
+![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/Interaccion.png)
 
 ##### 7.2.2.3 Comportamiento
 
