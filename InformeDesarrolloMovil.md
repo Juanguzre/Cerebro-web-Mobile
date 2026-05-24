@@ -32,7 +32,7 @@ Expo ofrece un flujo gestionado y un ecosistema de modulos preconfigurados. Se u
 
 ### Arquitectura
 
-En `app.json` aparece `"newArchEnabled": true`, por lo que el proyecto declara soporte para la Nueva Arquitectura de React Native. En la arquitectura antigua, JavaScript y codigo nativo se comunicaban mediante un puente asincrono serializado. En la arquitectura, JSI permite compartir objetos entre JavaScript y C++ de forma mas directa, reduciendo costos de serializacion y habilitando modulos nativos mas eficientes.
+En `app.json` aparece `"newArchEnabled": true`, por lo que el proyecto declara soporte para la Nueva Arquitectura de React Native. En la arquitectura antigua, JavaScript y codigo nativo se comunicaban mediante un puente asincrono serializado. En la arquitectura actual, JSI permite compartir objetos entre JavaScript y C++ de forma mas directa, reduciendo costos de serializacion y habilitando modulos nativos mas eficientes.
 
 Aunque Cerebro no define modulos nativos propios, activar esta opcion prepara la app para librerias modernas de React Native y Expo que aprovechan el nuevo modelo.
 
