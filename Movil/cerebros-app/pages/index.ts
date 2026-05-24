@@ -12,6 +12,7 @@ export { default as SignupPage } from './SignupPage';
 export { default as TermsOfServicePage } from './TermsOfServicePage';
 export { default as TorneosPage } from './TorneosPage';
 export { default as TournamentCreatePage } from './TournamentCreatePage';
+export { default as TournamentDetailPage } from './TournamentDetailPage';
 export { default as TournamentExplorePage } from './TournamentExplorePage';
 export { default as TournamentJoinedPage } from './TournamentJoinedPage';
 export { default as TournamentOwnedPage } from './TournamentOwnedPage';

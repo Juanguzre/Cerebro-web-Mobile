@@ -22,7 +22,7 @@ import {
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
-import { appRoutes } from "@/routes";
+import { appRoutes, buildTournamentDetailRoute } from "@/routes";
 import { apiClient, type SessionUser } from "@/services";
 
 type TournamentCollectionKind = "joined" | "owned" | "explore";
@@ -70,6 +70,10 @@ function toNumber(value: unknown) {
   if (!normalized) return null;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function getTournamentId(tournament: TournamentRecord) {
+  return toText(tournament._id) || toText(tournament.id);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -417,6 +421,20 @@ export function TournamentCollectionPage({
     void loadTournaments({ silent: true });
   }
 
+  function handleOpenTournament(tournament: TournamentRecord) {
+    const tournamentId = getTournamentId(tournament);
+
+    if (!tournamentId) {
+      Alert.alert(
+        "Torneo no disponible",
+        "No encontramos el identificador de este torneo.",
+      );
+      return;
+    }
+
+    router.push(buildTournamentDetailRoute(tournamentId));
+  }
+
   function handleClosePrivateJoinDialog() {
     if (joiningPrivateTournament) return;
 
@@ -500,6 +518,7 @@ export function TournamentCollectionPage({
           key={cardKey}
           accessibilityRole="button"
           accessibilityLabel={`Ver informacion de ${toText(tournament.nombre) || "torneo"}`}
+          onPress={() => handleOpenTournament(tournament)}
           style={({ pressed }) => [
             styles.ownedTournamentRow,
             { borderBottomColor: theme.colors.outline + "55" },
@@ -540,11 +559,15 @@ export function TournamentCollectionPage({
     const accessCode = toText(tournament.codigoAcceso);
 
     return (
-      <View
+      <Pressable
         key={cardKey}
-        style={[
+        accessibilityRole="button"
+        accessibilityLabel={`Ver informacion de ${toText(tournament.nombre) || "torneo"}`}
+        onPress={() => handleOpenTournament(tournament)}
+        style={({ pressed }) => [
           styles.tournamentCard,
           { borderBottomColor: theme.colors.outline + "55" },
+          pressed && styles.genericTournamentPressed,
         ]}
       >
         <View style={styles.cardHeader}>
@@ -744,7 +767,7 @@ export function TournamentCollectionPage({
             </View>
           </View>
         ) : null}
-      </View>
+      </Pressable>
     );
   }
 
@@ -1054,6 +1077,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     gap: 14,
     borderBottomWidth: 1,
+  },
+  genericTournamentPressed: {
+    opacity: 0.78,
   },
   cardHeader: {
     flexDirection: "row",

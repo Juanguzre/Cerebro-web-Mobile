@@ -57,11 +57,25 @@ export default function TorneosPage() {
       };
     },
   ) {
+    const tabOptions = Object.fromEntries(
+      props.navigationState.routes.map((route) => [
+        route.key,
+        {
+          label: ({ color }: { color: string }) => (
+            <NativeText style={[styles.tabLabel, { color }]}>
+              {route.title}
+            </NativeText>
+          ),
+        },
+      ]),
+    );
+
     return (
       <TabBar
         {...props}
         activeColor={theme.colors.onSurface}
         inactiveColor={theme.colors.onSurfaceVariant}
+        options={tabOptions}
         style={[
           styles.tabsBar,
           {
@@ -74,20 +88,6 @@ export default function TorneosPage() {
           { backgroundColor: theme.colors.primary },
         ]}
         pressColor={theme.colors.primary + "14"}
-        renderLabel={({ route, focused }) => (
-          <NativeText
-            style={[
-              styles.tabLabel,
-              {
-                color: focused
-                  ? theme.colors.onSurface
-                  : theme.colors.onSurfaceVariant,
-              },
-            ]}
-          >
-            {route.title}
-          </NativeText>
-        )}
       />
     );
   }
