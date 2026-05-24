@@ -186,6 +186,17 @@ export function HomeSudokuSection() {
         ) : null}
       </View>
 
+      <View style={styles.progressWrap}>
+        <ProgressBar
+          progress={progress.percentage / 100}
+          color={palette.accent}
+          style={{ backgroundColor: palette.chipBg, borderWidth: 1, borderColor: palette.border }}
+        />
+        <Text variant="bodySmall" style={{ color: palette.mutedText }}>
+          {progress.correct}/{progress.editable} celdas correctas ({progress.percentage}%)
+        </Text>
+      </View>
+
       <SudokuControlsPanel
         noteMode={noteMode}
         highlightEnabled={highlightEnabled}
@@ -204,18 +215,10 @@ export function HomeSudokuSection() {
         onToggleHighlight={() => setHighlightEnabled((current) => !current)}
         getNumberHidden={(num) => correctCounts[num] >= 9}
         getNumberDisabled={(num) => correctCounts[num] >= 9}
+        getNumberCount={(num) => correctCounts[num] ?? 0}
       />
 
-      <View style={styles.progressWrap}>
-        <ProgressBar
-          progress={progress.percentage / 100}
-          color={palette.accent}
-          style={{ backgroundColor: palette.chipBg, borderWidth: 1, borderColor: palette.border }}
-        />
-        <Text variant="bodySmall" style={{ color: palette.mutedText }}>
-          {progress.correct}/{progress.editable} celdas correctas ({progress.percentage}%)
-        </Text>
-      </View>
+
 
       <Portal>
         <Dialog visible={showResumePrompt} onDismiss={() => undefined} style={styles.dialogNoRadius}>

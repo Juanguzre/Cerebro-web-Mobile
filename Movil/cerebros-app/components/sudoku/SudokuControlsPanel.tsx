@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Button, Text, useTheme } from 'react-native-paper';
+import { Text, useTheme } from 'react-native-paper';
 
 import { EraseIcon, HintIcon, NotesIcon } from './SudokuControlIcons';
 
@@ -25,7 +25,12 @@ type SudokuControlsPanelProps = {
   getNumberHidden?: (num: number) => boolean;
   getNumberDisabled?: (num: number) => boolean;
   children?: ReactNode;
+  getNumberCount?: (num: number) => number;
 };
+
+function defaultNumberCount() {
+  return 0;
+}
 
 function defaultNumberVisibility() {
   return false;
@@ -44,6 +49,8 @@ const lightPalette = {
   mutedSurface: '#ffffff',
   controlIcon: '#5a8a8d',
   controlIconActive: '#76abae',
+  mutedText: '#576273',
+  chipBg: '#eef3f4',
 };
 
 const darkPalette = {
@@ -55,6 +62,8 @@ const darkPalette = {
   mutedSurface: '#31363f',
   controlIcon: '#5a8a8d',
   controlIconActive: '#76abae',
+  mutedText: '#b8c0cc',
+  chipBg: '#31363f',
 };
 
 export function SudokuControlsPanel({
@@ -76,6 +85,7 @@ export function SudokuControlsPanel({
   keypadLabel = 'Teclado numerico',
   getNumberHidden = defaultNumberVisibility,
   getNumberDisabled = defaultNumberDisabled,
+  getNumberCount = defaultNumberCount,
   children,
 }: SudokuControlsPanelProps) {
   const theme = useTheme();
@@ -173,16 +183,21 @@ export function SudokuControlsPanel({
         {Array.from({ length: 9 }, (_, index) => index + 1).map((num) => {
           const hidden = getNumberHidden(num);
           const disabled = keypadDisabled || getNumberDisabled(num);
+          const count = getNumberCount(num);
 
           return (
             <Pressable
               key={num}
               disabled={disabled}
               onPress={() => onApplyValue(num)}
-              style={[
+              style={({ pressed }) => [
                 styles.numberButton,
                 {
                   backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                  opacity: pressed ? 0.7 : 1,
+                  borderWidth: hidden ? 0 : 1,
+                  elevation: hidden ? 0 : 1,
                 },
                 disabled && styles.actionButtonDisabled,
               ]}
@@ -190,28 +205,22 @@ export function SudokuControlsPanel({
               <Text
                 style={[
                   styles.numberButtonLabel,
-                  { color: palette.text },
+                  { color: palette.accent },
                   hidden && styles.numberButtonLabelHidden,
                 ]}
               >
                 {num}
               </Text>
+              {!hidden && (
+                <Text style={[styles.numberButtonCount, { color: palette.mutedText }]}>
+                  {count}
+                </Text>
+              )}
             </Pressable>
           );
         })}
+
       </View>
-
-
-
-      <Button
-        mode="contained"
-        disabled={highlightDisabled}
-        onPress={onToggleHighlight}
-        buttonColor={highlightEnabled ? palette.accent : palette.mutedSurface}
-        textColor={highlightEnabled ? '#ffffff' : palette.text}
-      >
-        Resaltar: {highlightEnabled ? 'ON' : 'OFF'}
-      </Button>
 
       {children}
     </View>
@@ -226,28 +235,36 @@ const styles = StyleSheet.create({
   keypadRow: {
     width: '100%',
     flexDirection: 'row',
-    gap: 1,
+    gap: 5,
   },
-
   numberButton: {
     flex: 1,
-    height: 58,
+    paddingVertical: 8,
     borderRadius: 12,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-
-  numberButtonContent: {
-    minHeight: 58,
-    paddingHorizontal: 0,
+    gap: 2,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
   },
   numberButtonLabel: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: '700',
+    lineHeight: 30,
+  },
+  numberButtonCount: {
+    fontSize: 11,
+    fontWeight: '500',
+    lineHeight: 13,
   },
   numberButtonLabelHidden: {
     opacity: 0,
   },
+
   actionsRow: {
     width: '100%',
     flexDirection: 'row',
@@ -265,7 +282,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   actionButtonDisabled: {
-    opacity: 0.45,
+    opacity: 1,
   },
   hintBadge: {
     position: 'absolute',

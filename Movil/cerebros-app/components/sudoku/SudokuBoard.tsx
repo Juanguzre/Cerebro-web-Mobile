@@ -124,7 +124,7 @@ export function SudokuBoard({ ariaLabel = 'Tablero Sudoku', disabled = false }: 
                             : isPrefilled
                               ? palette.text
                               : palette.text,
-                          fontWeight: isPrefilled ? '700' : '600',
+                          fontWeight: '600',
                         },
                       ]}
                     >
