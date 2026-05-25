@@ -1,4 +1,5 @@
 import { EraseIcon, HintIcon, NotesIcon, UndoIcon } from './SudokuControlIcons.jsx'
+import { useSudokuGame } from '../context/SudokuGameContext.jsx'
 
 function defaultNumberVisibility() {
   return false
@@ -33,6 +34,17 @@ function SudokuControlsPanel({
   getNumberDisabled = defaultNumberDisabled,
   children,
 }) {
+  const { board } = useSudokuGame()
+  const numberCounts = Array.from({ length: 10 }, () => 0)
+
+  board.forEach((row) => {
+    row.forEach((value) => {
+      if (value >= 1 && value <= 9) {
+        numberCounts[value] += 1
+      }
+    })
+  })
+
   return (
     <div className="sudoku-controls">
       <div className="keypad-nums" aria-label={keypadLabel}>
@@ -46,9 +58,11 @@ function SudokuControlsPanel({
               className={`chip number${hidden ? ' num-unavailable' : ''}`}
               type="button"
               disabled={disabled}
+              aria-label={`Numero ${num}, ${numberCounts[num]} en el tablero`}
               onClick={() => onApplyValue(num)}
             >
-              {num}
+              <span className="keypad-number-value">{num}</span>
+              <span className="keypad-number-count">{numberCounts[num]}</span>
             </button>
           )
         })}

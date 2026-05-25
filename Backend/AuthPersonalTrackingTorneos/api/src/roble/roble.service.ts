@@ -22,7 +22,10 @@ export class RobleService {
   private readonly dbName: string;
   private readonly authBase: string;
   private readonly dbBase: string;
-  private readonly publicReadToken: string | null;
+  private readonly serviceEmail: string;
+  private readonly servicePassword: string;
+  private cachedServiceAccessToken = '';
+  private cachedServiceAccessTokenExpMs = 0;
 
   constructor(
     private readonly http: HttpService,
@@ -31,20 +34,72 @@ export class RobleService {
     this.dbName = this.config.getOrThrow<string>('ROBLE_DBNAME');
     this.authBase = this.config.getOrThrow<string>('ROBLE_AUTH_BASE');
     this.dbBase = this.config.getOrThrow<string>('ROBLE_DB_BASE');
-    this.publicReadToken =
-      this.config.get<string>('ROBLE_PUBLIC_READ_TOKEN')?.trim() || null;
+    this.cachedServiceAccessToken = String(
+      this.config.get<string>('ROBLE_SERVICE_ACCESS_TOKEN') ||
+        this.config.get<string>('ADMIN_API_TOKEN') ||
+        '',
+    ).trim();
+    this.cachedServiceAccessTokenExpMs = this.decodeJwtExpMs(
+      this.cachedServiceAccessToken,
+    );
+    this.serviceEmail = String(
+      this.config.get<string>('ROBLE_SERVICE_EMAIL') ||
+        this.config.get<string>('ROBLE_PUBLIC_READ_EMAIL') ||
+        this.config.get<string>('CONTENEDOR1_SERVICE_EMAIL') ||
+        this.config.get<string>('ADMIN_EMAIL') ||
+        '',
+    ).trim();
+    this.servicePassword =
+      this.config.get<string>('ROBLE_SERVICE_PASSWORD') ||
+      this.config.get<string>('ROBLE_PUBLIC_READ_PASSWORD') ||
+      this.config.get<string>('CONTENEDOR1_SERVICE_PASSWORD') ||
+      this.config.get<string>('ADMIN_PASSWORD') ||
+      '';
   }
 
-  private getPublicReadTokenOrThrow(): string {
-    if (this.publicReadToken) {
-      return this.publicReadToken;
+  private decodeJwtExpMs(token: string): number {
+    try {
+      if (!token) return 0;
+      const parts = token.split('.');
+      if (parts.length < 2) return 0;
+      const payload = JSON.parse(
+        Buffer.from(parts[1], 'base64url').toString('utf8'),
+      ) as { exp?: number };
+      return typeof payload.exp === 'number' ? payload.exp * 1000 : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private hasCachedServiceAccessToken(): boolean {
+    if (!this.cachedServiceAccessToken) return false;
+    if (!this.cachedServiceAccessTokenExpMs) return true;
+    return Date.now() < this.cachedServiceAccessTokenExpMs - 60_000;
+  }
+
+  private async getServiceAccessTokenOrThrow(): Promise<string> {
+    if (this.hasCachedServiceAccessToken()) {
+      return this.cachedServiceAccessToken;
+    }
+
+    if (this.serviceEmail && this.servicePassword) {
+      const response = await this.login(
+        this.serviceEmail,
+        this.servicePassword,
+      );
+      const accessToken = String(response.accessToken || '').trim();
+      if (accessToken) {
+        this.cachedServiceAccessToken = accessToken;
+        this.cachedServiceAccessTokenExpMs = this.decodeJwtExpMs(accessToken);
+        return accessToken;
+      }
     }
 
     throw new HttpException(
       {
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
         message:
-          'ROBLE_PUBLIC_READ_TOKEN no esta configurado para lecturas publicas.',
+          'No hay credenciales de backend para consultar ROBLE. Configura ROBLE_SERVICE_EMAIL/ROBLE_SERVICE_PASSWORD o ROBLE_SERVICE_ACCESS_TOKEN.',
       },
       HttpStatus.SERVICE_UNAVAILABLE,
     );
@@ -431,11 +486,19 @@ export class RobleService {
     }
   }
 
-  async readWithPublicToken<T>(
+  async readWithServiceAccount<T>(
     tableName: string,
     filters?: Record<string, string | number>,
   ): Promise<T[]> {
-    return this.read<T>(this.getPublicReadTokenOrThrow(), tableName, filters);
+    return this.read<T>(
+      await this.getServiceAccessTokenOrThrow(),
+      tableName,
+      filters,
+    );
+  }
+
+  async getServiceAccessToken(): Promise<string> {
+    return this.getServiceAccessTokenOrThrow();
   }
 
   async update<T>(

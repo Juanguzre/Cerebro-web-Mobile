@@ -11,6 +11,7 @@ import {
   formatTournamentRecurrence,
   formatTournamentState,
   getAllowedTournamentTransitions,
+  hasTournamentStarted,
   isAvailableOfficialTournament,
   isOfficialTournament,
   getTournamentOwnerLabel,
@@ -95,21 +96,43 @@ function TournamentManagePage() {
       return
     }
 
-    if (!isAuthenticated || !accessToken) {
-      setTournament(null)
-      setParticipants([])
-      setRanking([])
-      setBracket(null)
-      setPageError('')
-      setLoading(false)
-      return
-    }
-
     setLoading(true)
     setPageError('')
     setParticipants([])
     setRanking([])
     setBracket(null)
+
+    if (!isAuthenticated || !accessToken) {
+      if (inviteCodeFromQuery) {
+        setTournament(null)
+        setLoading(false)
+        return
+      }
+
+      try {
+        const tournamentPayload = await apiClient.getPublicTournament(tournamentId)
+        const tournamentData = tournamentPayload || null
+        const currentType = String(tournamentData?.tipo || '').trim().toUpperCase()
+
+        const [participantsPayload, rankingPayload, bracketPayload] = await Promise.all([
+          apiClient.getPublicTournamentParticipants(tournamentId).catch(() => []),
+          apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
+          currentType === 'PVP'
+            ? apiClient.getPublicTournamentBracket(tournamentId).catch(() => null)
+            : Promise.resolve(null),
+        ])
+
+        setTournament(tournamentData)
+        setParticipants(participantsPayload || [])
+        setRanking(rankingPayload || [])
+        setBracket(bracketPayload || null)
+      } catch (error) {
+        setPageError(error.message || 'No se pudo cargar el torneo.')
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
 
     try {
       const tournamentPayload = await apiClient.getTournament(tournamentId, accessToken)
@@ -155,6 +178,7 @@ function TournamentManagePage() {
   const currentState = String(tournament?.estado || '').trim().toUpperCase()
   const currentType = String(tournament?.tipo || '').trim().toUpperCase()
   const isPvpTournament = currentType === 'PVP'
+  const tournamentStarted = hasTournamentStarted(tournament)
   const compactTimeRanking =
     !isPvpTournament && shouldUseCompactTimeRanking(tournament?.configuracion)
   const bracketRounds = Array.isArray(bracket?.rounds) ? bracket.rounds : []
@@ -168,8 +192,15 @@ function TournamentManagePage() {
       : null
   const isClosedState = currentState === 'FINALIZADO' || currentState === 'CANCELADO'
   const shouldSignalOfficialJoin = isAvailableOfficialTournament(tournament) && !isParticipant && !isClosedState
-  const canPlayTournament = isAuthenticated && isParticipant && currentState === 'ACTIVO' && !isPvpTournament
-  const canOpenPvpMatch = isAuthenticated && isParticipant && currentState === 'ACTIVO' && isPvpTournament && Boolean(currentUserPvpMatch)
+  const canPlayTournament =
+    isAuthenticated && isParticipant && currentState === 'ACTIVO' && tournamentStarted && !isPvpTournament
+  const canOpenPvpMatch =
+    isAuthenticated &&
+    isParticipant &&
+    currentState === 'ACTIVO' &&
+    tournamentStarted &&
+    isPvpTournament &&
+    Boolean(currentUserPvpMatch)
   const inviteLink =
     tournament?.esPublico === false
       ? buildTournamentInviteLink(tournament?._id, tournament?.codigoAcceso)
@@ -309,7 +340,7 @@ function TournamentManagePage() {
     )
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated && inviteCodeFromQuery && !tournament) {
     return (
       <main className="tournaments-page">
         <section className="board-card tournament-empty">
@@ -360,8 +391,8 @@ function TournamentManagePage() {
             {isOfficialTournament(tournament) ? (
               <span className="tournament-badge tournament-badge--warning">Oficial</span>
             ) : null}
-            <span className={`tournament-badge tournament-badge--${getTournamentStatusTone(tournament?.estado)}`}>
-              {formatTournamentState(tournament?.estado)}
+            <span className={`tournament-badge tournament-badge--${getTournamentStatusTone(tournament?.estado, tournament)}`}>
+              {formatTournamentState(tournament?.estado, tournament)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
               {formatTournamentModeLabel(tournament)}
@@ -559,6 +590,8 @@ function TournamentManagePage() {
                 {isParticipant
                   ? canPlayTournament
                     ? 'Ya estas inscrito. Puedes entrar a jugar este torneo ahora mismo.'
+                    : currentState === 'ACTIVO' && !tournamentStarted
+                      ? 'Ya estas inscrito. El torneo aun no ha iniciado; podras jugar cuando llegue la fecha configurada.'
                     : 'Ya estas inscrito en este torneo.'
                   : isClosedState
                     ? 'Este torneo ya no acepta nuevas inscripciones.'
@@ -775,9 +808,11 @@ function TournamentManagePage() {
               <div className="tournament-empty tournament-empty--compact">
                 <h3>La llave aun no esta lista</h3>
                 <p>
-                  {currentState === 'ACTIVO'
-                    ? 'Estamos preparando los cruces del torneo PvP.'
-                    : 'La llave se generara automaticamente cuando el torneo pase a ACTIVO y complete su cupo.'}
+                  {currentState === 'ACTIVO' && !tournamentStarted
+                    ? 'El torneo aun no ha iniciado; los cruces se podran jugar desde la fecha configurada.'
+                    : currentState === 'ACTIVO'
+                      ? 'Estamos preparando los cruces del torneo PvP.'
+                      : 'La llave se generara automaticamente cuando el torneo pase a ACTIVO y complete su cupo.'}
                 </p>
               </div>
             )}

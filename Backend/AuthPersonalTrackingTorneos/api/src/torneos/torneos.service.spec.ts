@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { RobleService } from 'src/roble/roble.service';
+import { EstadoTorneo } from './enums/estado-torneo.enum';
 import { TorneosService } from './torneos.service';
 import {
   calculateSudokuBoardScore,
@@ -13,7 +14,12 @@ describe('TorneosService', () => {
   let roble: jest.Mocked<
     Pick<
       RobleService,
-      'read' | 'readWithPublicToken' | 'listAuthUsers' | 'update' | 'insert'
+      | 'read'
+      | 'readWithServiceAccount'
+      | 'getServiceAccessToken'
+      | 'listAuthUsers'
+      | 'update'
+      | 'insert'
     >
   >;
 
@@ -156,7 +162,8 @@ describe('TorneosService', () => {
   beforeEach(() => {
     roble = {
       read: jest.fn(),
-      readWithPublicToken: jest.fn(),
+      readWithServiceAccount: jest.fn(),
+      getServiceAccessToken: jest.fn().mockResolvedValue('service-token'),
       listAuthUsers: jest.fn().mockResolvedValue([]),
       update: jest.fn(),
       insert: jest.fn(),
@@ -167,6 +174,350 @@ describe('TorneosService', () => {
     });
 
     service = new TorneosService(roble as unknown as RobleService);
+  });
+
+  it('lists only public browsable tournaments for guests', async () => {
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Perfil' && filters?.usuarioId === 'creator-1') {
+        return [{ usuarioId: 'creator-1', nombre: 'Creador Publico' }] as never;
+      }
+      return [] as never;
+    });
+    roble.readWithServiceAccount.mockImplementation(async (tableName) => {
+      if (tableName === 'Torneos') {
+        return [
+          {
+            _id: 'public-1',
+            nombre: 'Serie publica',
+            descripcion: 'Visible',
+            creadorId: 'creator-1',
+            codigoAcceso: 'NOPE',
+            esPublico: true,
+            estado: 'PROGRAMADO',
+            tipo: 'SERIE',
+            fechaInicio: '2099-05-07T15:00:00.000Z',
+            fechaFin: '2099-05-07T17:00:00.000Z',
+            recurrencia: 'NINGUNA',
+            fechaCreacion: '2026-05-06T12:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+          {
+            _id: 'private-1',
+            nombre: 'Serie privada',
+            creadorId: 'creator-1',
+            esPublico: false,
+            estado: 'PROGRAMADO',
+            tipo: 'SERIE',
+            fechaInicio: '2099-05-07T15:00:00.000Z',
+            fechaFin: '2099-05-07T17:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+          {
+            _id: 'finished-1',
+            nombre: 'Serie cerrada',
+            creadorId: 'creator-1',
+            esPublico: true,
+            estado: 'FINALIZADO',
+            tipo: 'SERIE',
+            fechaInicio: '2026-05-07T15:00:00.000Z',
+            fechaFin: '2026-05-07T17:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+        ];
+      }
+      return [];
+    });
+
+    const result = await service.listarTorneosPublicos();
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      _id: 'public-1',
+      codigoAcceso: null,
+      creadorNombre: 'Creador Publico',
+      inscrito: false,
+    });
+  });
+
+  it('resolves public participant names with the service account profile permission', async () => {
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Perfil' && filters?.usuarioId === 'user-1') {
+        return [{ usuarioId: 'user-1', nombre: 'Jugador Publico' }] as never;
+      }
+      return [] as never;
+    });
+    roble.readWithServiceAccount.mockImplementation(async (tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'public-1') {
+        return [
+          {
+            _id: 'public-1',
+            nombre: 'Serie publica',
+            creadorId: 'creator-1',
+            esPublico: true,
+            estado: 'PROGRAMADO',
+            tipo: 'SERIE',
+            fechaInicio: '2099-05-07T15:00:00.000Z',
+            fechaFin: '2099-05-07T17:00:00.000Z',
+            configuracion: { serieVersion: 2, numeroTableros: 3 },
+          },
+        ] as never;
+      }
+      if (tableName === 'Participantes' && filters?.torneoId === 'public-1') {
+        return [
+          {
+            _id: 'participant-1',
+            torneoId: 'public-1',
+            usuarioId: 'user-1',
+            fechaUnion: '2026-05-06T12:00:00.000Z',
+          },
+        ] as never;
+      }
+      return [] as never;
+    });
+
+    const result = await service.listarParticipantesPublicos('public-1');
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      usuarioId: 'user-1',
+      usuarioNombre: 'Jugador Publico',
+    });
+  });
+
+  it('does not expose private tournament detail through public reads', async () => {
+    roble.readWithServiceAccount.mockResolvedValue([
+      {
+        _id: 'private-1',
+        nombre: 'Serie privada',
+        creadorId: 'creator-1',
+        esPublico: false,
+        estado: 'PROGRAMADO',
+        tipo: 'SERIE',
+        fechaInicio: '2099-05-07T15:00:00.000Z',
+        fechaFin: '2099-05-07T17:00:00.000Z',
+        configuracion: { serieVersion: 2, numeroTableros: 3 },
+      },
+    ] as never);
+
+    await expect(service.obtenerTorneoDetallePublico('private-1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('allows the creator to activate a draft tournament before its start date', async () => {
+    const draftTournament = {
+      _id: 'draft-future',
+      nombre: 'Serie futura',
+      descripcion: 'Activacion anticipada',
+      creadorId: 'creator-1',
+      codigoAcceso: null,
+      esPublico: true,
+      estado: 'BORRADOR',
+      tipo: 'SERIE',
+      fechaInicio: '2099-05-07T15:00:00.000Z',
+      fechaFin: '2099-05-07T17:00:00.000Z',
+      recurrencia: 'NINGUNA',
+      fechaCreacion: '2026-05-06T12:00:00.000Z',
+      configuracion: { serieVersion: 2, numeroTableros: 6 },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'draft-future') {
+        return [draftTournament] as never;
+      }
+      return [] as never;
+    });
+    roble.update.mockImplementation(async (_accessToken, _tableName, _key, id, payload) => ({
+      ...draftTournament,
+      _id: id,
+      ...payload,
+    }) as never);
+
+    const result = await service.actualizarEstadoTorneo(
+      'token-1',
+      'draft-future',
+      'creator-1',
+      'player',
+      EstadoTorneo.ACTIVO,
+    );
+
+    expect(result.estado).toBe('ACTIVO');
+    expect(roble.update).toHaveBeenCalledWith(
+      'token-1',
+      'Torneos',
+      '_id',
+      'draft-future',
+      { estado: 'ACTIVO' },
+    );
+  });
+
+  it('keeps an active future tournament active but blocks play until the start date', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-05-07T15:00:00.000Z'));
+
+    try {
+      const futureTournament = {
+        _id: 'active-future',
+        nombre: 'Serie futura',
+        descripcion: 'Ya activada',
+        creadorId: 'creator-1',
+        codigoAcceso: null,
+        esPublico: true,
+        estado: 'ACTIVO',
+        tipo: 'SERIE',
+        fechaInicio: '2026-05-08T15:00:00.000Z',
+        fechaFin: '2026-05-09T15:00:00.000Z',
+        recurrencia: 'NINGUNA',
+        fechaCreacion: '2026-05-06T12:00:00.000Z',
+        configuracion: { serieVersion: 2, numeroTableros: 6 },
+      };
+
+      roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+        if (tableName === 'Torneos' && filters?._id === 'active-future') {
+          return [futureTournament] as never;
+        }
+        return [] as never;
+      });
+
+      await expect(
+        service.iniciarSesionTorneo('token-1', 'active-future', 'user-1'),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('aun no ha iniciado'),
+      });
+      expect(roble.update).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not generate a PvP bracket when activating before the start date', async () => {
+    const draftPvpTournament = {
+      ...fullPvpTournament,
+      estado: 'BORRADOR',
+      fechaInicio: '2099-05-07T15:00:00.000Z',
+      fechaFin: '2099-05-07T17:00:00.000Z',
+      configuracion: {
+        bracketMode: 'ELIMINACION_SIMPLE',
+        bracketSize: 4,
+        difficultyKey: 'medio',
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [draftPvpTournament] as never;
+      }
+      return [] as never;
+    });
+    roble.update.mockImplementation(async (_accessToken, _tableName, _key, id, payload) => ({
+      ...draftPvpTournament,
+      _id: id,
+      ...payload,
+    }) as never);
+
+    const result = await service.actualizarEstadoTorneo(
+      'token-1',
+      'torneo-pvp-1',
+      'creator-1',
+      'player',
+      EstadoTorneo.ACTIVO,
+    );
+
+    expect(result.estado).toBe('ACTIVO');
+    expect(roble.read).not.toHaveBeenCalledWith(
+      'token-1',
+      'Participantes',
+      expect.anything(),
+    );
+  });
+
+  it('allows joining an active PvP tournament before the start date', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-05-07T15:00:00.000Z'));
+
+    try {
+      const futurePvpTournament = {
+        ...fullPvpTournament,
+        estado: 'ACTIVO',
+        fechaInicio: '2026-05-08T15:00:00.000Z',
+        fechaFin: '2026-05-08T17:00:00.000Z',
+        configuracion: {
+          bracketMode: 'ELIMINACION_SIMPLE',
+          bracketSize: 4,
+          difficultyKey: 'medio',
+        },
+      };
+
+      roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+        if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+          return [futurePvpTournament] as never;
+        }
+        if (tableName === 'Participantes' && filters?.usuarioId === 'user-5') {
+          return [] as never;
+        }
+        if (tableName === 'Participantes' && filters?.torneoId === 'torneo-pvp-1') {
+          return fullParticipants.slice(0, 2) as never;
+        }
+        return [] as never;
+      });
+      roble.insert.mockResolvedValue({
+        data: null,
+        inserted: [
+          {
+            _id: 'participant-5',
+            torneoId: 'torneo-pvp-1',
+            usuarioId: 'user-5',
+            fechaUnion: '2026-05-07T15:00:00.000Z',
+          },
+        ],
+        skipped: [],
+      } as never);
+
+      const result = await service.unirseATorneo(
+        'token-1',
+        'torneo-pvp-1',
+        'user-5',
+      );
+
+      expect(result).toMatchObject({
+        torneoId: 'torneo-pvp-1',
+        usuarioId: 'user-5',
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('closes PvP inscriptions once the active tournament has started', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-05-08T15:01:00.000Z'));
+
+    try {
+      const startedPvpTournament = {
+        ...fullPvpTournament,
+        estado: 'ACTIVO',
+        fechaInicio: '2026-05-08T15:00:00.000Z',
+        fechaFin: '2026-05-08T17:00:00.000Z',
+        configuracion: {
+          bracketMode: 'ELIMINACION_SIMPLE',
+          bracketSize: 4,
+          difficultyKey: 'medio',
+        },
+      };
+
+      roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+        if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+          return [startedPvpTournament] as never;
+        }
+        return [] as never;
+      });
+
+      await expect(
+        service.unirseATorneo('token-1', 'torneo-pvp-1', 'user-5'),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('fecha de inicio'),
+      });
+      expect(roble.insert).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('hides a full PvP tournament from outsiders in the authenticated list', async () => {
@@ -1656,6 +2007,8 @@ describe('TorneosService', () => {
           action: 'PAUSE',
           board: pausedBoard,
           notes: pausedNotes,
+          errorCount: 3,
+          hintsUsed: 0,
         },
       );
 
@@ -1666,6 +2019,8 @@ describe('TorneosService', () => {
         pausedAt: '2026-05-07T15:01:00.000Z',
         boardState: pausedBoard,
         notesState: pausedNotes,
+        errorCount: 3,
+        hintsUsed: 0,
       });
 
       jest.setSystemTime(new Date('2026-05-07T15:11:00.000Z'));
@@ -1687,6 +2042,8 @@ describe('TorneosService', () => {
         pausedAt: null,
         startedAt: '2026-05-07T15:10:00.000Z',
         deadlineAt: '2026-05-07T19:10:00.000Z',
+        errorCount: 3,
+        hintsUsed: 0,
       });
     } finally {
       jest.useRealTimers();

@@ -187,11 +187,14 @@ export class GameSessionsService {
     accessToken: string,
   ): Promise<GameSession> {
     try {
+      /*
       const sessionSeedValue = await this.resolveSessionSeedValue(
         seedId,
         seed,
         accessToken,
       );
+      */
+      const sessionSeedValue = String(seedId);
 
       const session: GameSession = {
         usuarioID,

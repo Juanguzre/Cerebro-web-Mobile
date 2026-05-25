@@ -1046,7 +1046,7 @@ main,
 
 .sudoku-game-card {
   --cell-bg: #ffffff;
-  --cell-prefilled: #f5f5f5;
+  --cell-prefilled: var(--cell-bg);
   --cell-border: #d0d0d0;
   --subgrid-line: #404040;
   background: var(--surface);
@@ -1056,7 +1056,7 @@ main,
 
 :root[data-theme='dark'] .sudoku-game-card {
   --cell-bg: #222831;
-  --cell-prefilled: #31363f;
+  --cell-prefilled: var(--cell-bg);
   --cell-border: #3d4450;
   --subgrid-line: #76abae;
 }
@@ -1497,13 +1497,30 @@ main,
   width: 58px;
   height: 58px;
   min-width: 58px;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.12rem;
   border-radius: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text);
   font-weight: 700;
-  font-size: 1.35rem;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+}
+
+.sudoku-game-card .keypad-number-value {
+  display: block;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.sudoku-game-card .keypad-number-count {
+  display: block;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 :root[data-theme='dark'] .sudoku-game-card .keypad-nums .chip.number,

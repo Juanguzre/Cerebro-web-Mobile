@@ -143,7 +143,7 @@ function TournamentSudokuPageContent() {
 
           <div className="tournament-badge-row">
             <span className="tournament-badge tournament-badge--success">
-              {formatTournamentState(tournament?.estado)}
+              {formatTournamentState(tournament?.estado, tournament)}
             </span>
             <span className="tournament-badge tournament-badge--outline">
               {formatTournamentModeLabel(tournament)}

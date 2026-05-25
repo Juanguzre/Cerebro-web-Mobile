@@ -182,10 +182,10 @@ const tournamentDateTimePartsFormatter = new Intl.DateTimeFormat('en-CA', {
 })
 
 const allowedTransitions = {
-  BORRADOR: ['PROGRAMADO', 'CANCELADO'],
+  BORRADOR: ['ACTIVO', 'CANCELADO'],
   PROGRAMADO: ['ACTIVO', 'PAUSADO', 'CANCELADO'],
   ACTIVO: ['PAUSADO', 'CANCELADO'],
-  PAUSADO: ['PROGRAMADO', 'ACTIVO', 'CANCELADO'],
+  PAUSADO: ['ACTIVO', 'CANCELADO'],
   FINALIZADO: [],
   CANCELADO: [],
 }
@@ -381,8 +381,45 @@ export function formatTournamentDate(value, options = {}) {
   }).format(date)
 }
 
-export function formatTournamentState(value) {
-  return formatLabelFromValue(value)
+export function hasTournamentStarted(tournament, referenceDate = new Date()) {
+  const start = parseTournamentDateValue(tournament?.fechaInicio, { kind: TOURNAMENT_DATE_KIND_SCHEDULE })
+  if (!start) return true
+
+  const current = referenceDate instanceof Date ? referenceDate : new Date(referenceDate)
+  if (Number.isNaN(current.getTime())) return true
+
+  return current.getTime() >= start.getTime()
+}
+
+function resolveTournamentStateContext(value, tournament) {
+  if (isPlainObject(value) && !tournament) {
+    return {
+      normalized: String(value.estado || '').trim().toUpperCase(),
+      tournament: value,
+    }
+  }
+
+  return {
+    normalized: String(value || tournament?.estado || '').trim().toUpperCase(),
+    tournament: isPlainObject(tournament) ? tournament : null,
+  }
+}
+
+export function formatTournamentState(value, tournament = null) {
+  const { normalized, tournament: sourceTournament } = resolveTournamentStateContext(value, tournament)
+
+  if (
+    sourceTournament &&
+    (normalized === 'ACTIVO' || normalized === 'PROGRAMADO') &&
+    !hasTournamentStarted(sourceTournament)
+  ) {
+    return 'No ha iniciado'
+  }
+
+  if (normalized === 'PROGRAMADO') return 'No ha iniciado'
+  if (normalized === 'ACTIVO' && sourceTournament) return 'Ya inicio'
+
+  return formatLabelFromValue(normalized)
 }
 
 export function formatTournamentType(value) {
@@ -408,8 +445,15 @@ export function getTournamentVisibilityLabel(tournament) {
   return tournament?.esPublico === false ? 'Privado' : 'Publico'
 }
 
-export function getTournamentStatusTone(value) {
-  const normalized = String(value || '').trim().toUpperCase()
+export function getTournamentStatusTone(value, tournament = null) {
+  const { normalized, tournament: sourceTournament } = resolveTournamentStateContext(value, tournament)
+  if (
+    sourceTournament &&
+    (normalized === 'ACTIVO' || normalized === 'PROGRAMADO') &&
+    !hasTournamentStarted(sourceTournament)
+  ) {
+    return 'info'
+  }
   if (normalized === 'ACTIVO') return 'success'
   if (normalized === 'PROGRAMADO') return 'info'
   if (normalized === 'PAUSADO') return 'warning'

@@ -13,9 +13,13 @@ const { mockNavigate, mockAuth, mockApiClient } = vi.hoisted(() => ({
   },
   mockApiClient: {
     getTournament: vi.fn(),
+    getPublicTournament: vi.fn(),
     getTournamentParticipants: vi.fn(),
+    getPublicTournamentParticipants: vi.fn(),
     getTournamentRanking: vi.fn(),
+    getPublicTournamentRanking: vi.fn(),
     getTournamentBracket: vi.fn(),
+    getPublicTournamentBracket: vi.fn(),
     updateTournament: vi.fn(),
     updateTournamentState: vi.fn(),
     deleteTournament: vi.fn(),
@@ -66,6 +70,38 @@ describe('TournamentManagePage', () => {
       screen.getByRole('heading', { name: /debes iniciar sesión para abrir este torneo/i }),
     ).toBeInTheDocument()
     expect(mockApiClient.getTournament).not.toHaveBeenCalled()
+    expect(mockApiClient.getPublicTournament).not.toHaveBeenCalled()
+  })
+
+  it('lets guests inspect public tournament details before signing in', async () => {
+    mockApiClient.getPublicTournament.mockResolvedValue({
+      _id: 'torneo-publico',
+      nombre: 'Serie publica',
+      descripcion: 'Descripcion publica',
+      tipo: 'SERIE',
+      estado: 'PROGRAMADO',
+      esPublico: true,
+      fechaInicio: '2026-03-29T14:00:00.000Z',
+      fechaFin: '2026-03-30T14:00:00.000Z',
+      creadorId: 'admin-1',
+      configuracion: {
+        duracionMaximaMin: 20,
+        dificultad: 'Intermedio',
+        numeroTableros: 3,
+      },
+    })
+    mockApiClient.getPublicTournamentParticipants.mockResolvedValue([])
+    mockApiClient.getPublicTournamentRanking.mockResolvedValue([])
+
+    renderPage('/torneos/torneo-publico')
+
+    await waitFor(() => {
+      expect(screen.getByText('Serie publica')).toBeInTheDocument()
+    })
+
+    expect(mockApiClient.getPublicTournament).toHaveBeenCalledWith('torneo-publico')
+    expect(mockApiClient.getTournament).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /iniciar sesi/i })).toBeInTheDocument()
   })
 
   it('shows the current user name for participant and ranking rows when names are missing', async () => {

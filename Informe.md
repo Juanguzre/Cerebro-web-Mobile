@@ -14,9 +14,23 @@ El Sudoku es un juego de lógica que se desarrolla sobre una cuadrícula de 9x9 
 
 Desde la perspectiva de uso dentro del proyecto, jugar Sudoku implica seleccionar o recibir un tablero inicial, analizar las restricciones de filas, columnas y subcuadrículas, registrar movimientos válidos y completar la solución sin violar las reglas establecidas. En Cerebro esta mecánica se complementa con validación de movimientos, registro de tiempos, estadísticas, pistas limitadas y almacenamiento del resultado de cada sesión. Por ello, el Sudoku no solo funciona como actividad lúdica, sino como unidad medible de desempeño sobre la cual se construyen experiencia, progresión, competencia y seguimiento del usuario.
 
-Sobre esta base se incorpora la gamificación, entendida como el uso de mecánicas como experiencia, niveles, rachas, logros y estadísticas para aumentar la motivación, la retención y la constancia del usuario a partir de métricas objetivas de desempeño. En este enfoque, la progresión del usuario se relaciona con resultados observables, como dificultad resuelta, tiempo empleado, frecuencia de participación y consistencia de rendimiento, de manera que el avance dentro de la plataforma tenga una interpretación coherente y no dependa únicamente del uso repetitivo del sistema.
+Sobre esta base se incorpora la gamificación, entendida como el uso de mecánicas como experiencia, niveles, rachas, logros y estadísticas para aumentar la motivación, la retención y la constancia del usuario a partir de métricas objetivas de desempeño (Duolingo, n.d.; Khan Academy, n.d.). A continuación se desarrollan por separado los elementos clave de gamificación considerados en Cerebro.
 
-Desde la dimensión competitiva, el proyecto se apoya en los conceptos de PvP, torneos, rankings, ELO y equidad competitiva. El modo jugador contra jugador exige que ambos participantes resuelvan el mismo tablero bajo condiciones equivalentes, mientras que los torneos requieren reglas, control de estado, clasificación y seguimiento de resultados. En este contexto, el ELO se entiende como un sistema de valoración competitiva que estima la habilidad relativa de un jugador a partir de sus resultados frente a otros jugadores. Su lógica general consiste en ajustar la puntuación de cada participante según el resultado del encuentro y la expectativa previa de victoria: vencer a un oponente con mayor valoración produce una ganancia más significativa, mientras que perder frente a uno con menor valoración penaliza con mayor fuerza. Dentro de Cerebro, este concepto resulta útil para modelar el progreso competitivo en PvP, sostener rankings más representativos del desempeño y diferenciar entre participación frecuente y rendimiento efectivo en enfrentamientos.
+Rachas: las rachas registran la continuidad de participación en el tiempo (por ejemplo, días consecutivos jugando o resolviendo tableros). En Cerebro las rachas se usan para incentivar la constancia y fomentar hábitos de práctica mediante recompensas temporales, notificaciones suaves y pequeñas bonificaciones de experiencia por conservar una racha activa.
+
+Experiencia: la experiencia constituye una medida acumulativa del progreso del usuario dentro de la plataforma. Se otorga en función de parámetros como dificultad resuelta, rapidez y exactitud; la experiencia sirve como insumo para calcular niveles y desbloquear elementos de la gamificación, además de proporcionar retroalimentación cuantitativa del progreso.
+
+Niveles: los niveles son agrupaciones basadas en umbrales de experiencia que permiten segmentar a los usuarios por dominio y visibilidad social. Los niveles facilitan la detección de saltos de habilidad, permiten adaptar retos y sirven como referencia para emparejamientos o condiciones de torneo.
+
+Logros: los logros son hitos discretos (por ejemplo, completar un tablero de alta dificultad, encadenar una racha de 30 días o derrotar a un rival mejor valorado) que reconocen acciones relevantes y fomentan la diversidad de objetivos dentro de la plataforma. Los logros aportan señales sociales y personales que complementan la métrica puramente cuantitativa de experiencia.
+
+Además, en este marco conceptual se define el concepto de "semilla": una semilla es un identificador único asociado a la generación de un tablero de Sudoku que permite reproducir exactamente la misma disposición inicial. Las semillas actúan como referencia auditables para partidas PvP y torneos, garantizando que dos jugadores compitan sobre la misma instancia del desafío.
+
+Desde la dimensión competitiva, el proyecto se apoya en los conceptos de rankings, ELO y equidad competitiva. El uso coordinado de semillas y validación server-side permite comparar resultados sobre la misma instancia de juego.
+
+En este marco, los torneos funcionan como estructuras competitivas organizadas que ordenan la participación de varios usuarios bajo reglas comunes. En Cerebro, un torneo define la inscripción de participantes, las ventanas temporales oficiales para resolver retos, los mecanismos de apertura y cierre de sesiones, las reglas de validación y desempate, y el registro de resultados que alimenta el ranking del evento.
+
+De manera complementaria, el modo jugador contra jugador (PvP) traslada esa lógica competitiva a enfrentamientos directos entre dos participantes. Ambos resuelven el mismo tablero, generado a partir de una semilla única, de modo que la comparación dependa del desempeño y no de diferencias en el reto asignado. Por ello, el PvP prioriza la equidad, la trazabilidad de jugadas y tiempos, y la validación server-side para evitar manipulaciones desde el cliente. Sus resultados se incorporan al ranking general y pueden afectar la valoración ELO de los jugadores (Elo, 1978).
 
 Para sostener la integridad de estos modos, una decisión técnica central es la validación server-side, mediante la cual el backend actúa como fuente de verdad para confirmar jugadas, resultados y cierres de partida, reduciendo inconsistencias y previniendo manipulaciones desde el cliente. Este enfoque convierte la competencia en una experiencia confiable, auditable y coherente con los objetivos del sistema, especialmente cuando se requiere comparar usuarios sobre un mismo tablero, consolidar rankings y registrar resultados oficiales en PvP o torneos.
 
@@ -48,7 +62,6 @@ Además, se asumirá que la primera etapa del proyecto se centrará en consolida
 
 El alcance del proyecto comprenderá el diseño e implementación de una plataforma funcional centrada inicialmente en Sudoku, con los siguientes entregables y fronteras principales:
 
-- autenticación y gestión básica de usuarios
 - juego individual de Sudoku con validación, pistas y registro de resultados
 - seguimiento del usuario mediante estadísticas, experiencia, niveles, rachas y logros
 - partidas PvP con creación de match, unión por código, validación y cierre
@@ -62,14 +75,15 @@ Fuera del alcance inmediato del proyecto quedarán, por ahora, la incorporación
 
 ### 4.1 Objetivo General
 
-Desarrollar una primera versión funcional de la plataforma Cerebro, centrada inicialmente en Sudoku, que integre juego individual, seguimiento del progreso, gamificación, modos competitivos y una arquitectura modular capaz de sostener la evolución futura del sistema.
+Desarrollar una la plataforma de desafíos mentales Cerebro, centrada inicialmente en Sudoku, que integre juego individual, seguimiento del progreso, gamificación, modos competitivos y una arquitectura modular capaz de sostener la evolución futura del sistema.
 
 ### 4.2 Objetivos Específicos
 
 - Diseñar e implementar una arquitectura basada en contenedores que separe frontend, backend principal, backend PvP y servicios administrativos, facilitando despliegue, mantenimiento y escalabilidad.
 - Implementar un módulo base de Sudoku que asegure generación de tableros, validación de movimientos, uso de pistas y registro del resultado de cada partida para multiples niveles de dificultad.
 - Implementar un módulo de seguimiento del usuario que permita medir estadísticas, experiencia, niveles, rachas y logros asociados al desempeño dentro de la plataforma.
-- Implementar un módulo competitivo que incluya partidas PvP, creación e inscripción a torneos y generación de rankings a partir de resultados validados por el backend.
+- Implementar un módulo PvP que permita crear partidas, unir jugadores, validar jugadas y registrar resultados.
+- Implementar un módulo de torneos que permita crear eventos, gestionar inscripciones, controlar sesiones oficiales y generar rankings con base en resultados.
 - Diseñar e Implementar un plan de pruebas que permita validar componentes, integraciones, flujos completos y condiciones operativas críticas del sistema.
 
 ---
@@ -80,7 +94,7 @@ Desarrollar una primera versión funcional de la plataforma Cerebro, centrada in
 
 La gamificación se fundamenta en la incorporación de mecánicas propias de los videojuegos en contextos no lúdicos, tales como niveles, puntos de experiencia, logros, misiones periódicas y recompensas virtuales. Diversas plataformas han demostrado que estas estrategias incrementan la retención, el compromiso y la constancia del usuario.
 
-**Duolingo**
+**Duolingo** (Duolingo, n.d.)
 
 Destaca por su sistema de rachas diarias, progresión por niveles y retroalimentación inmediata. Resultan particularmente relevantes:
 
@@ -88,7 +102,9 @@ Destaca por su sistema de rachas diarias, progresión por niveles y retroaliment
 - El refuerzo positivo constante tras cada actividad completada.
 - La motivación sostenida mediante metas diarias.
 
-**Khan Academy**
+Duolingo ilustra cómo las rachas y el refuerzo frecuente pueden aumentar la retención y la adherencia al aprendizaje, lecciones aplicables a la gamificación de juegos de práctica como Sudoku.
+
+**Khan Academy** (Khan Academy, n.d.)
 
 Sobresale por su sistema de insignias y seguimiento detallado del progreso por habilidades. Son de interés:
 
@@ -96,19 +112,23 @@ Sobresale por su sistema de insignias y seguimiento detallado del progreso por h
 - La visualización estructurada del avance del usuario.
 - La alineación de la gamificación con métricas objetivas de rendimiento.
 
+El enfoque de Khan Academy muestra la efectividad de vincular logros y métricas de competencia para orientar la progresión por habilidades y mantener la motivación del usuario.
+
 ---
 
 ### 5.2 Modo Torneos
 
 Las plataformas competitivas digitales implementan estructuras organizadas que garantizan equidad, escalabilidad y claridad en la clasificación.
 
-**Chess.com**
+**Chess.com** (Chess.com, n.d.)
 
 Se caracteriza por su sistema de torneos automatizados y rankings dinámicos. Resultan relevantes:
 
 - La implementación de sistemas de eliminación directa.
 - Rankings actualizados en tiempo real.
 - Emparejamiento competitivo basado en desempeño.
+
+Chess.com evidencia la necesidad de mecanismos robustos de emparejamiento y actualización de ranking para sostener competencia continua y justa.
 
 **Plataformas de eSports**
 
@@ -118,13 +138,15 @@ Estas plataformas destacan por la organización de competencias estructuradas a 
 - Sistemas de clasificación automática.
 - Temporadas competitivas que fomentan continuidad y fidelización.
 
+Las prácticas de eSports muestran cómo la estructura de temporadas y brackets promueve continuidad y engagement a escala.
+
 ---
 
 ### 5.3 Sudoku Digital
 
 Las aplicaciones modernas de Sudoku incluyen generación automática de tableros, validación de soluciones y múltiples niveles de dificultad.
 
-**Sudoku.com**
+**Sudoku.com** (Sudoku.com, n.d.)
 
 Se distingue por su experiencia de usuario intuitiva y variedad de niveles. Resultan relevantes:
 
@@ -132,13 +154,17 @@ Se distingue por su experiencia de usuario intuitiva y variedad de niveles. Resu
 - Validación automática de errores.
 - Diseño accesible y claro.
 
-**WebSudoku**
+Importancia: La solvencia de Sudoku.com en generación y validación subraya la necesidad de algoritmos fiables para asegurar unicidad y reproducibilidad de retos.
+
+**WebSudoku** (WebSudoku, n.d.)
 
 Destaca por su simplicidad y enfoque directo en la experiencia de juego. Son de interés:
 
 - Interfaz minimalista.
 - Claridad en la selección de dificultad.
 - Experiencia rápida sin elementos distractores.
+
+WebSudoku evidencia que la simplicidad y la claridad en la UI favorecen adopción y experiencia directa del usuario.
 
 ---
 
@@ -154,6 +180,8 @@ Se caracterizan por la validación server-side y sincronización precisa de part
 - Prevención de trampas mediante validación en servidor.
 - Determinación clara del ganador por tiempo o resultado.
 
+Importancia: En juegos con componente competitivo directo, la validación server-side es crítica para mantener integridad y confianza en los resultados.
+
 **Juegos de trivia en tiempo real**
 
 Destacan por su dinámica competitiva inmediata. Son de interés:
@@ -161,6 +189,8 @@ Destacan por su dinámica competitiva inmediata. Son de interés:
 - Competencia basada en velocidad y precisión.
 - Retroalimentación instantánea.
 - Experiencia dinámica y directa.
+
+Los juegos de trivia muestran cómo la latencia y la retroalimentación inmediata influyen en la percepción de competencia en tiempo real.
 
 ---
 
@@ -180,9 +210,8 @@ A diferencia de las plataformas analizadas, que suelen especializarse en uno de 
 
 ### 6.1 Funcionales
 
-Definirán las funciones y comportamientos que deberá ofrecer Cerebro.
+Se definen las funciones y comportamientos que deberá ofrecer Cerebro.
 
-- El sistema deberá permitir el registro, inicio de sesión, verificación de correo y recuperación de contraseña.
 - El sistema deberá ofrecer gestión de perfil de usuario, incluyendo alias, avatar y preferencias básicas.
 - El sistema deberá implementar Sudoku como juego base, permitiendo seleccionar dificultad, generar tableros válidos y validar partidas.
 - El sistema deberá incorporar un sistema de pistas limitadas dentro del modo de juego.
@@ -261,7 +290,7 @@ Los componentes principales del sistema son el frontend principal, el backend ce
 
 Cada uno de estos componentes se relaciona de forma directa con los requerimientos del sistema. El frontend y el backend central soportan autenticación, perfil, progresión y torneos; el backend PvP y la librería de Sudoku sostienen la equidad competitiva y la validación del juego; el backend y dashboard administrativos responden a la necesidad de observabilidad y operación; y ROBLE permite centralizar usuarios, tokens y datos persistentes. En conjunto, esta distribución asegura que los requerimientos funcionales y no funcionales se atiendan mediante componentes con responsabilidades claramente delimitadas.
 
-![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/DiagramaDeArquitecturaCerebro.png)
+![Diagrama de arquitectura del sistema](./Diagramas/DiagramaDeArquitectura/Arquitectura.png)
 
 ##### 7.2.2.2 Interacción entre módulos
 
@@ -269,7 +298,7 @@ La comunicación entre los componentes se realiza principalmente mediante APIs R
 
 Los flujos de datos muestran una dependencia controlada entre módulos: los clientes envían solicitudes a servicios especializados, estos aplican reglas de negocio y luego consultan o actualizan información en ROBLE. Existen dependencias funcionales entre autenticación, progreso, torneos y PvP, pero se mantienen mediante interfaces claras, lo que reduce el acoplamiento y favorece la evolución independiente de cada servicio. Esta interacción refleja una arquitectura modular con colaboración entre dominios, en lugar de un diseño fuertemente acoplado o centralizado.
 
-![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/DiagramaDeInteraccionEntreModulosCerebro.png)
+![Diagrama de interacción entre módulos](./Diagramas/DiagramaDeInteraccion/Interaccion.png)
 
 ##### 7.2.2.3 Comportamiento
 
@@ -277,7 +306,11 @@ El comportamiento de la arquitectura se observa en secuencias como autenticació
 
 No se identifican pasos claramente innecesarios en los flujos principales, aunque sí existen puntos donde puede aparecer latencia, especialmente en validaciones competitivas, consultas agregadas del panel administrativo o dependencia de ROBLE como servicio externo. Los posibles cuellos de botella se concentran en el backend PvP, la generación o reconstrucción de tableros y la coordinación de torneos en escenarios de concurrencia. Aun así, la interacción refleja un buen desacoplamiento, ya que la lógica de autenticación, juego, torneos, PvP y observabilidad se mantiene separada y coordinada mediante contratos e integraciones controladas.
 
-![Diagrama de secuencia](./Diagramas/DiagramaDeSecuencia/DiagramaDeSecuencia.png)
+![Diagrama de secuencia](./Diagramas/DiagramaDeSecuencia/SecuenciaGeneral.png)
+
+![Diagrama de secuenciaPVP](./Diagramas/DiagramaDeSecuencia/SecuenciaPVP.png)
+
+![Diagrama de secuenciaTorneos](./Diagramas/DiagramaDeSecuencia/SecuenciaTorneos.png)
 
 ## 8. Implementación
 
@@ -303,7 +336,7 @@ En conjunto, este stack muestra una implementación alineada con el objetivo del
 
 El proyecto se encuentra organizado en varios componentes que ya tienen una responsabilidad técnica definida.
 
-![Diagrama de Componentes](./Diagramas/DiagramaDeComponentes/DiagramaDeComponentes.png)
+![Diagrama de Componentes](./Diagramas/DiagramaDeComponentes/Componentes.png)
 
 #### 8.2.1 Interfaz de usuario
 
@@ -317,23 +350,32 @@ La aplicación principal corresponde al frontend para usuario final. Desde esta 
 
 Este frontend consume varias APIs y centraliza la experiencia del usuario final en una sola aplicación web.
 
-#### 8.2.2 Backend central de autenticación, personal tracking y torneos
+![Pantalla de inicio de sesión](./images/Login.png)
+
+![Pantalla de registro](./images/Signup.png)
+
+![Pantalla de juego individual](./images/Single%20Player.png)
+
+#### 8.2.2 Módulo central de gestión de usuarios, personal tracking y torneos
 
 Este servicio concentra la mayor parte de la lógica de negocio no relacionada con PvP directo. Entre sus responsabilidades se encuentran:
 
-- login, signup, verificación de correo, refresh y recuperación de contraseña
-- inicialización automática del perfil del usuario autenticado
+- inicialización y gestión del perfil del usuario
 - manejo de perfiles, experiencia, niveles y rachas
 - gestión de logros, sesiones de juego y estadísticas por juego
 - creación, consulta, edición y cancelación de torneos
 - inscripción de participantes y generación de ranking por torneo
 - apertura y cierre de sesiones oficiales de torneo para Sudoku
 
-Este backend ya funciona como servicio central para usuarios, progreso y torneos.
+Este backend funciona como servicio central para gestión de usuarios, progreso y torneos.
 
-#### 8.2.3 Backend PvP
+![Pantalla de perfil](./images/Perfil.png)
 
-El backend PvP se encuentra separado del backend central y atiende exclusivamente la lógica competitiva uno contra uno. Implementa:
+![Pantalla de torneos](./images/Torneos.png)
+
+#### 8.2.3 Módulo PvP
+
+El módulo PvP se encuentra separado del backend central y atiende exclusivamente la lógica competitiva uno contra uno. Implementa:
 
 - creación de partidas
 - unión a partidas por código
@@ -345,30 +387,30 @@ El backend PvP se encuentra separado del backend central y atiende exclusivament
 
 Este componente representa el dominio más especializado del sistema y se mantiene desacoplado del backend central para favorecer mantenibilidad y crecimiento futuro.
 
-#### 8.2.4 Backend administrativo
+![Pantalla del modo PvP](./images/Pvp.png)
 
-El backend administrativo existe como servicio independiente y se orienta a observabilidad y operación. Entre sus funciones se encuentran:
+#### 8.2.4 Módulo administrativo
 
-- exponer métricas agregadas del sistema
-- consultar snapshots de usuarios, actividad y torneos
-- recibir heartbeats de presencia desde el frontend
-- ofrecer datos en vivo para el panel administrativo
-- servir como puente operativo hacia los otros servicios
+El dashboard administrativo es la interfaz web orientada al rol administrador. Desde esta capa se implementa:
 
-Este componente no se enfoca en la experiencia del jugador, sino en apoyar el monitoreo y la administración del sistema.
-
-#### 8.2.5 Dashboard administrativo
-
-El dashboard administrativo es la interfaz web orientada al rol admin. Desde esta capa se pueden consultar:
-
+- exposición de métricas agregadas del sistema
+- consulta de snapshots de usuarios, actividad y torneos
+- heartbeats de presencia desde el frontend
+- datos en vivo para el panel administrativo
+- función de puente operativo hacia los otros servicios
 - datos agregados del sistema
-- gráficas de actividad
-- sesiones activas y estados en vivo
+- consulta de sesiones activas y estados en vivo
 - listado y gestión operativa de torneos
 
 Su valor dentro del proyecto está en ofrecer visibilidad del estado del sistema sin depender directamente de herramientas externas.
 
-#### 8.2.6 Librería de Sudoku
+![Dashboard de estadísticas](./images/Estadisticas%20Dashboard.png)
+
+![Dashboard de torneos](./images/Torneos%20Dashboard.jpeg)
+
+![Dashboard de actividad](./images/Actividad%20Dashboard.jpeg)
+
+#### 8.2.5 Librería de Sudoku
 
 El proyecto también incluye una librería especializada en Sudoku. Esta librería concentra funciones de:
 
@@ -429,6 +471,8 @@ Esta integración muestra que el proyecto no solo implementa funcionalidad de ne
 
 ## 9. Despliegue y operación
 
+![Diagrama de Despliegue](./Diagramas/DiagramaDeDespliegue/Despliegue.png)
+
 La solución se despliega bajo un esquema basado en contenedores, coordinado mediante `docker-compose`, tanto para entornos locales de desarrollo como para el entorno de despliegue general del proyecto. Este enfoque permite levantar de forma reproducible la aplicación principal, el backend central, el backend PvP, el backend administrativo, el dashboard de administración y un contenedor adicional de simulación para pruebas de PvP. En el caso del despliegue institucional, el proyecto se ejecuta sobre los servidores de OpenLab brindados por la Universidad del Norte, lo que permite contar con una infraestructura accesible para integración, demostración y validación continua del sistema en condiciones más cercanas a un entorno real.
 
 Desde el punto de vista operativo, el proyecto depende de Docker, Docker Compose, Node.js dentro de los contenedores y un conjunto de variables de entorno por servicio. El backend central expone su lógica sobre el puerto `3000`, mientras que el backend PvP y el backend administrativo operan sobre el puerto `3001` dentro de sus contenedores. Hacia el exterior, en el entorno local, el frontend principal se publica en `http://localhost:5051`, el dashboard administrativo en `http://127.0.0.1:5052` y el simulador PvP en `http://localhost:3003`; en el entorno desplegado, estos servicios quedan accesibles a través de la configuración de red y dominio definida en OpenLab. La autenticación y persistencia no se resuelven localmente, sino a través de ROBLE, por lo que el funcionamiento del sistema exige configurar correctamente variables como `ROBLE_AUTH_BASE`, `ROBLE_DB_BASE`, `ROBLE_DBNAME`, además de variables de integración interna como `CONTENEDOR1_BASE_URL`, `CONTENEDOR2_BASE_URL`, `FRONTEND_ORIGIN` y, para el módulo administrativo, credenciales o tokens de administración.
@@ -475,17 +519,36 @@ Las pruebas de usabilidad se realizaron en un contexto de uso real del sistema m
 
 La metodologia consistio en utilizar los torneos como escenario natural de prueba, de manera que los participantes interactuaran con la plataforma cumpliendo tareas representativas del producto: registro e inicio de sesion, acceso al juego individual de Sudoku, consulta de perfil y progreso, inscripcion y participacion en torneos, consulta de ranking y, en los casos aplicables, uso del modo `PvP`. De esta forma, la validacion de usabilidad no se limito a preguntas abstractas sobre la interfaz, sino que se apoyo en el uso efectivo de funcionalidades centrales dentro de un evento competitivo real.
 
-Los criterios de aceptacion considerados fueron la capacidad de los usuarios para completar los flujos principales sin acompañamiento permanente, la comprension general de las pantallas de juego y torneo, la continuidad entre autenticacion, juego y competencia, y la estabilidad suficiente del sistema para registrar actividad real. Como evidencia cuantitativa de esta validacion, el panel administrativo consolido `168 usuarios`, `134 participaciones`, `885 partidas de Sudoku jugadas`, `61 torneos creados` y `74 encuentros PvP jugados`. Estas cifras muestran que la prueba no fue marginal, sino que involucro una carga de uso suficiente para observar interaccion sostenida con los principales modulos del proyecto.
+Los criterios de aceptacion considerados fueron la capacidad de los usuarios para completar los flujos principales sin acompañamiento permanente, la comprension general de las pantallas de juego y torneo, la continuidad entre autenticacion, juego y competencia, y la estabilidad suficiente del sistema para registrar actividad real. Como evidencia cuantitativa de esta validacion, el panel administrativo consolido `173 usuarios`, `143 participaciones`, `958 partidas de Sudoku jugadas`, `70 torneos creados` y `98 encuentros PvP jugados`. Estas cifras muestran que la prueba no fue marginal, sino que involucro una carga de uso suficiente para observar interaccion sostenida con los principales modulos del proyecto.
+![Estadisticas Dashboard](./images/Estadisticas%20Dashboard.png)
 
-Desde el punto de vista cualitativo, esta validacion aporta evidencia de que la aplicacion resulta utilizable en escenarios reales, ya que los participantes pudieron recorrer de forma integrada los modulos de juego individual, torneos y PvP. Ademas, el hecho de haber ejecutado un torneo interno y otro a escala universitaria permitio contrastar el comportamiento del sistema en dos niveles de alcance distintos: uno mas acotado y cercano al equipo organizador, y otro con mayor diversidad de usuarios y condiciones de uso. Durante estos eventos tambien se recibio retroalimentacion directa de los usuarios sobre la experiencia de uso, y dicha retroalimentacion fue atendida mediante ajustes y mejoras aplicadas al sistema a lo largo de su evolucion. En consecuencia, el nivel de cumplimiento observado para esta etapa de usabilidad puede considerarse satisfactorio para una primera version funcional, aunque deja abierta la posibilidad de futuras iteraciones centradas en accesibilidad, claridad de retroalimentacion visual y refinamiento de flujos de onboarding.
+#### 10.3.1 Resultados Torneo de Lanzamiento Cerebro (Ingenieria)
+
+![Datos torneo1](./images/participantes%20torneo%201.png)
+
+En el torneo dirigido al area de ingenieria participaron `43 usuarios`, lo que permitio obtener una primera lectura cualitativa del uso de la plataforma con una comunidad cercana al contexto tecnico del proyecto. A partir de esta actividad se recibieron multiples comentarios enfocados principalmente en funcionalidades esperadas por los usuarios durante la experiencia de juego y competencia. Entre las solicitudes mas relevantes se identificaron la incorporacion de un boton para deshacer jugadas, el movimiento entre celdas mediante el teclado, opciones para visualizar partidas despues de finalizarlas, la posibilidad de continuar tableros no terminados, optimizaciones de tiempo para el modulo `PvP` y la creación de una nueva modalidad de torneo mas amigable para los usuarios. Esta retroalimentacion fue incorporada al proceso de mejora del sistema y las funcionalidades mencionadas fueron aplicadas en la plataforma, lo que evidencia un ciclo efectivo de validacion, ajuste e iteracion a partir del uso real.
+![foto1 torneo1](./images/Torneo%201%20imagen%201.jpeg)
+![foto2 torneo1](./images/Torneo%201%20imagen%202.jpeg)
+
+#### 10.3.2 Resultados Torneo Uninorte Cerebro
+
+![Datos torneo2](./images/participantes%20torneo%202.png)
+
+En el torneo universitario se obtuvieron `61 personas inscritas`, lo que permitio evaluar la plataforma en un escenario mas amplio y con una comunidad de usuarios mas diversa dentro de la Universidad del Norte. A diferencia del torneo de ingenieria, durante esta etapa no se recibieron anotaciones importantes por parte de los usuarios en relacion con funcionalidades faltantes o dificultades relevantes de uso. Este comportamiento demuestra una mayor estabilidad de la plataforma y evidencia que las mejoras aplicadas despues de la primera prueba respondieron adecuadamente a las necesidades observadas.
+
+La unica observacion relevante durante esta etapa correspondio a un bug menor asociado a los errores del torneo, el cual fue identificado y posteriormente solucionado. En consecuencia, el torneo universitario aporto evidencia positiva sobre la madurez funcional de la plataforma, ya que los usuarios pudieron participar sin reportar fricciones significativas en los flujos principales de inscripcion, juego, competencia y consulta de resultados.
+![foto1 torneo2](./images/Torneo%202%20imagen%201.jpeg)
+![foto2 torneo2](./images/Torneo%202%20imagen%202.jpeg)
+
+Desde el punto de vista cualitativo, esta validacion aporta evidencia de que la aplicacion resulta utilizable en escenarios reales, ya que los participantes pudieron recorrer de forma integrada los modulos de juego individual, torneos y PvP. Ademas, el hecho de haber ejecutado un torneo departamental y otro a escala universitaria permitio contrastar el comportamiento del sistema en dos niveles de alcance distintos: uno mas acotado y cercano al equipo organizador, y otro con mayor diversidad de usuarios y condiciones de uso. En consecuencia, el nivel de cumplimiento observado para esta etapa de usabilidad puede considerarse satisfactorio para una primera version funcional, aunque deja abierta la posibilidad de futuras iteraciones centradas en accesibilidad, claridad de retroalimentacion visual y refinamiento de flujos de onboarding.
 
 ## 11. Resultados y discusión
 
-Los resultados obtenidos muestran que Cerebro logro consolidarse como una version funcional de plataforma de desafio mental centrada en Sudoku, con alcance real sobre autenticacion, juego individual, seguimiento del usuario, competencia PvP, torneos y observabilidad administrativa. Este resultado no se limita a la existencia de codigo implementado, sino que se apoya en un sistema efectivamente desplegable, compuesto por frontend principal, backend central, backend PvP, backend administrativo y dashboard operativo, todos organizados bajo una arquitectura modular basada en contenedores. En ese sentido, el objetivo general del proyecto se cumple de manera satisfactoria, ya que la solucion desarrollada no corresponde a un prototipo aislado del juego, sino a un ecosistema integrado con capacidad de evolucion.
+Los resultados obtenidos muestran que Cerebro logro consolidarse como de plataforma de desafio mental centrada en Sudoku, con alcance real sobre autenticacion, juego individual, seguimiento del usuario, competencia PvP, torneos y observabilidad administrativa. Este resultado no se limita a la existencia de codigo implementado, sino que se apoya en un sistema efectivamente desplegable, compuesto por frontend principal, backend central, backend PvP, backend administrativo y dashboard operativo, todos organizados bajo una arquitectura modular basada en contenedores. En ese sentido, el objetivo general del proyecto se cumple de manera satisfactoria, ya que la solucion desarrollada no corresponde a un prototipo aislado del juego, sino a un ecosistema integrado con capacidad de evolucion.
 
 Frente a los objetivos especificos, los resultados permiten afirmar que se alcanzo una implementacion coherente de los modulos planteados. El objetivo relacionado con arquitectura se materializo en la separacion entre frontend, backend central, backend PvP y servicios administrativos, con integraciones REST, soporte de despliegue con Docker Compose y automatizacion de despliegue hacia OpenLab. El objetivo de autenticacion y gestion de usuarios se refleja en los flujos implementados de registro, inicio de sesion, verificacion de correo, recuperacion de contrasena y bootstrap del perfil. El objetivo del modulo base de Sudoku se cumple mediante generacion de tableros, validacion de movimientos, uso de pistas y registro de sesiones. El objetivo de seguimiento del usuario se observa en la existencia de estadisticas, experiencia, niveles, rachas, logros e historial. El objetivo competitivo se expresa en el backend PvP, la gestion de torneos y los rankings. Finalmente, el objetivo asociado a pruebas tambien se cumple, ya que el proyecto termino con evidencia automatizada y con validacion en uso real, en lugar de quedarse en comprobaciones manuales informales.
 
-Los resultados de validacion refuerzan esta interpretacion. En backend por componentes se documentaron `117 pruebas` exitosas entre los contenedores principales; en integracion backend, `70 pruebas` exitosas; y en frontend, `45 pruebas` exitosas en los modulos evaluados. A esto se suma la compilacion satisfactoria de los contenedores probados y la evidencia de uso real obtenida en dos torneos, uno dirigido al area de ingenieria y otro a toda la Universidad del Norte. Durante esta validacion se registraron `168 usuarios`, `134 participaciones`, `885 partidas de Sudoku jugadas`, `61 torneos creados` y `74 encuentros PvP jugados`. Estas cifras son relevantes porque permiten interpretar que el sistema no solo funciona en escenarios controlados de prueba, sino que fue capaz de sostener interacciones reales y recorridos completos sobre los modulos mas importantes de la plataforma.
+Los resultados de validacion refuerzan esta interpretacion. En backend por componentes se documentaron `117 pruebas` exitosas entre los contenedores principales; en integracion backend, `70 pruebas` exitosas; y en frontend, `45 pruebas` exitosas en los modulos evaluados. A esto se suma la compilacion satisfactoria de los contenedores probados y la evidencia de uso real obtenida en dos torneos, uno dirigido al area de ingenieria y otro a toda la Universidad del Norte. Durante esta validacion se registraron `173 usuarios`, `143 participaciones`, `958 partidas de Sudoku jugadas`, `70 torneos creados` y `98 encuentros PvP jugados`. Estas cifras son relevantes porque permiten interpretar que el sistema no solo funciona en escenarios controlados de prueba, sino que fue capaz de sostener interacciones reales y recorridos completos sobre los modulos mas importantes de la plataforma.
 
 Desde la perspectiva de requerimientos, los resultados indican un cumplimiento amplio de los requerimientos funcionales definidos. El sistema permite autenticacion, juego individual, gestion de perfil, progresion, logros, PvP, torneos, rankings y herramientas administrativas de monitoreo. Del lado no funcional, tambien se observan avances consistentes: la arquitectura basada en contenedores efectivamente se implemento; la validacion server-side existe en los modos competitivos; la solucion mantiene separacion de responsabilidades entre dominios; la API se encuentra documentada mediante Swagger; el despliegue es reproducible; y el sistema incorpora observabilidad mediante heartbeats, snapshots y panel administrativo. Aunque no todos estos atributos pueden considerarse resueltos de manera definitiva o a escala productiva plena, la base implementada demuestra alineacion clara con los criterios de diseño establecidos desde etapas tempranas del proyecto.
 
@@ -497,18 +560,20 @@ En conjunto, la discusion permite concluir que el proyecto cumple con exito su p
 
 ## 12. Referencias
 
-[1] Duolingo, “Duolingo,” 2026. [En línea]. Disponible: [https://www.duolingo.com](https://www.duolingo.com)
+Duolingo. (n.d.). Duolingo. https://www.duolingo.com
 
-[2] Khan Academy, “Khan Academy,” 2026. [En línea]. Disponible: [https://www.khanacademy.org](https://www.khanacademy.org)
+Khan Academy. (n.d.). Khan Academy. https://www.khanacademy.org
 
-[3] Chess.com, “Online Chess Platform,” 2026. [En línea]. Disponible: [https://www.chess.com](https://www.chess.com)
+Chess.com. (n.d.). Chess.com — Play Chess Online. https://www.chess.com
 
-[4] Sudoku.com, “Sudoku Online Game,” 2026. [En línea]. Disponible: [https://sudoku.com](https://sudoku.com)
+Elo, A. (1978). The rating of chessplayers, past and present. Arco Pub.
 
-[5] WebSudoku, “Free Online Sudoku,” 2026. [En línea]. Disponible: [https://www.websudoku.com](https://www.websudoku.com)
+Sudoku.com. (n.d.). Sudoku.com — Play Free Sudoku Online. https://sudoku.com
 
-[6] Docker Inc., “Docker Documentation,” 2026. [En línea]. Disponible: [https://docs.docker.com](https://docs.docker.com)
+WebSudoku. (n.d.). WebSudoku. https://www.websudoku.com
 
-[7] Swagger, “OpenAPI Specification,” 2026. [En línea]. Disponible: [https://swagger.io/specification/](https://swagger.io/specification/)
+Docker, Inc. (n.d.). Docker Documentation. https://docs.docker.com
 
-[8] Jest, “Jest Testing Framework,” 2026. [En línea]. Disponible: [https://jestjs.io](https://jestjs.io)
+Swagger. (n.d.). OpenAPI Specification. https://swagger.io/specification/
+
+Jest. (n.d.). Jest — JavaScript Testing. https://jestjs.io
