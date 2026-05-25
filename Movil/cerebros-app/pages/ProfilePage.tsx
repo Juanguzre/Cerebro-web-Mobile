@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
 import { appRoutes } from "@/routes";
-import { apiClient } from "@/services";
+import { apiClient, difficultyLevels } from "@/services";
 
 import { ProfileBadgeModal } from "@/components/profile/ProfileBadgeModal";
 import { ProfileBadges } from "@/components/profile/ProfileBadges";
@@ -63,7 +63,7 @@ const DEFAULT_PROFILE_MODE_STATS: ProfileModeStatsState = {
   ],
 };
 
-const DEFAULT_SELECTED_BADGES: Array<ProfileBadgeKey | null> =
+const DEFAULT_SELECTED_BADGES: (ProfileBadgeKey | null)[] =
   Array(6).fill(null);
 
 function getUnlockedKeysByRules(
@@ -297,6 +297,54 @@ function getPreferredProfileDisplayName(
   return backendDisplayName || getProfileDisplayName(null, sessionUser);
 }
 
+function formatElapsedSeconds(value: number) {
+  const total = Number(value)
+  if (!Number.isFinite(total) || total < 0) return 'Sin registro'
+  const minutes = Math.floor(total / 60)
+  const seconds = Math.floor(total % 60)
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`
+}
+
+type BestTimeRow = {
+  dificultad?: string
+  tiempo?: number | null
+}
+
+
+function buildBestSudokuTimeStats(
+  bestTimes: BestTimeRow[] | null,
+): string[] {
+  const rows = bestTimes ?? []
+
+
+  //console.log("_Raw best times data:", bestTimes)
+
+  const timeByDifficulty = new Map<string, number | null | undefined>(
+    rows
+      .map(
+        (item) =>
+          [
+            String(item?.dificultad || '')
+              .trim()
+              .toLowerCase(),
+            item?.tiempo,
+          ] as const,
+      )
+      .filter(([difficulty]) => Boolean(difficulty)),
+  )
+
+  //console.log("Mapped best times by difficulty:", timeByDifficulty)
+
+  return difficultyLevels.map((difficulty) => {
+    const time = timeByDifficulty.get(
+      difficulty.label.toLowerCase(),
+    )
+
+    return `Mejor tiempo ${difficulty.label}: ${time == null ? '-' : formatElapsedSeconds(time)
+      }`
+  })
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const isFocused = useIsFocused();
@@ -315,7 +363,7 @@ export default function ProfilePage() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState<ProfileAvatar>("♔");
   const [selectedBadges, setSelectedBadges] = useState<
-    Array<ProfileBadgeKey | null>
+    (ProfileBadgeKey | null)[]
   >(DEFAULT_SELECTED_BADGES);
   const [unlockedBadges, setUnlockedBadges] = useState<Set<ProfileBadgeKey>>(
     new Set(),
@@ -376,6 +424,7 @@ export default function ProfilePage() {
           sudokuStatsRaw,
           tournamentResultsRaw,
           pvpRankingRaw,
+          bestSudokuTimesRaw,
         ] = await Promise.all([
           apiClient.getMyProfile(accessToken).catch(() => null),
           apiClient
@@ -383,11 +432,17 @@ export default function ProfilePage() {
             .catch(() => null),
           currentUserId
             ? apiClient
-                .getTournamentResultsByUser(currentUserId, accessToken)
-                .catch(() => [])
+              .getTournamentResultsByUser(currentUserId, accessToken)
+              .catch(() => [])
             : Promise.resolve([]),
           apiClient.getMyPvpRanking(accessToken).catch(() => null),
+          apiClient.getBestSudokuTimesByDifficulty(accessToken, currentUserId).catch(() => null),
         ]);
+
+        type BestSudokuTimesResponse = {
+          mejoresTiempos?: BestTimeRow[]
+          usuarioId?: string
+        }
 
         const profileResponse = (profileResponseRaw ?? null) as Record<
           string,
@@ -404,6 +459,20 @@ export default function ProfilePage() {
           string,
           unknown
         > | null;
+        const bestSudokuTimesResponse =
+          bestSudokuTimesRaw as BestSudokuTimesResponse
+        const bestSudokuTimes = Array.isArray(
+          bestSudokuTimesResponse.mejoresTiempos,
+        )
+          ? bestSudokuTimesResponse.mejoresTiempos
+          : null
+
+        // console.log("Profile response:", profileResponseRaw);
+        // console.log("Sudoku stats response:", sudokuStatsRaw);
+        // console.log("Tournament results response:", tournamentResultsRaw);
+        // console.log("PvP ranking response:", pvpRankingRaw);
+        // console.log("Best Sudoku times response:", bestSudokuTimesRaw);
+        // console.log(buildBestSudokuTimeStats(bestSudokuTimes));
 
         if (cancelled) return;
 
@@ -444,9 +513,9 @@ export default function ProfilePage() {
           : null;
         const averageTournamentScore = tournamentScores.length
           ? Math.round(
-              tournamentScores.reduce((total, value) => total + value, 0) /
-                tournamentScores.length,
-            )
+            tournamentScores.reduce((total, value) => total + value, 0) /
+            tournamentScores.length,
+          )
           : null;
 
         const pvpElo = Number(pvpRanking?.elo);
@@ -504,6 +573,7 @@ export default function ProfilePage() {
             `Partidas jugadas: ${sudokuGamesPlayed}`,
             `Elo: ${sudokuElo}`,
             `Liga: ${getLeagueByElo(sudokuElo)}`,
+            ...buildBestSudokuTimeStats(bestSudokuTimes),
           ],
           torneos: [
             `Torneos jugados: ${uniqueTournamentCount}`,
@@ -513,11 +583,11 @@ export default function ProfilePage() {
           ],
           pvp: hasValidPvpStats
             ? [
-                `Partidas PvP: ${pvpTotal}`,
-                `Victorias: ${pvpVictories} | Derrotas: ${pvpDefeats}`,
-                `ELO PvP: ${pvpElo}`,
-                `Win rate: ${pvpWinRate}`,
-              ]
+              `Partidas PvP: ${pvpTotal}`,
+              `Victorias: ${pvpVictories} | Derrotas: ${pvpDefeats}`,
+              `ELO PvP: ${pvpElo}`,
+              `Win rate: ${pvpWinRate}`,
+            ]
             : DEFAULT_PROFILE_MODE_STATS.pvp,
         });
       } finally {
@@ -553,9 +623,9 @@ export default function ProfilePage() {
             .map(
               (item) =>
                 achievementIdKeyMap[
-                  String(
-                    (item as Record<string, unknown>)?.logroId || "",
-                  ).trim()
+                String(
+                  (item as Record<string, unknown>)?.logroId || "",
+                ).trim()
                 ],
             )
             .filter(Boolean) as ProfileBadgeKey[],
