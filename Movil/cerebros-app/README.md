@@ -30,6 +30,7 @@ versionName "1.0.0"
 To generate a release APK:
 
 ```bash
+./gradlew clean
 ./gradlew assembleRelease
 ```
 
@@ -40,6 +41,7 @@ android/app/build/outputs/apk/release/app-release.apk
 To generate bundle
 
 ```bash
+./gradlew clean
 ./gradlew bundleRelease
 ```
 

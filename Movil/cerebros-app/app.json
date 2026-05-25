@@ -2,15 +2,15 @@
   "expo": {
     "name": "Cerebro",
     "slug": "cerebros-app",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/app_icon.png",
     "scheme": "cerebrosapp",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "version": "1.0.0",
+    "version": "1.1.0",
     "android": {
-      "versionCode": 5 // Increment this for each release on the Play Store
+      "versionCode": 6 // Increment this for each release on the Play Store
     },
     "ios": {
       "supportsTablet": true,
