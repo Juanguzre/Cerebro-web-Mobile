@@ -87,13 +87,6 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="torneos"
         options={{
-          href: null,
-        }}
-      />
-      {/*
-      <Tabs.Screen
-        name="torneos"
-        options={{
           title: 'Torneos',
           headerShown: true,
           headerTransparent: true,
@@ -112,8 +105,8 @@ export default function TabsLayout() {
               accessibilityLabel="Buscar torneos"
               style={{ paddingRight: 16 }}
             >
-              <MaterialIcons
-                name="search"
+              <MaterialCommunityIcons
+                name="magnify"
                 size={24}
                 color={theme.dark ? '#ffffff' : '#000000'}
               />
@@ -128,7 +121,6 @@ export default function TabsLayout() {
           ),
         }}
       />
-      */}
       <Tabs.Screen
         name="profile"
         options={{

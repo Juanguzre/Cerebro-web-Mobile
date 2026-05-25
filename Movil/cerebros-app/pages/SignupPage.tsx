@@ -10,10 +10,10 @@ import {
 } from "react-native";
 import {
   Button,
-  Checkbox,
   HelperText,
+  Switch,
   Text,
-  TextInput,
+  TextInput
 } from "react-native-paper";
 
 import { PasswordField } from "@/components/PasswordField";
@@ -166,15 +166,16 @@ export default function SignupPage() {
           />
 
           <View style={styles.termsRow}>
-            <Checkbox
-              status={acceptedTerms ? "checked" : "unchecked"}
-              onPress={() => {
-                setAcceptedTerms((currentValue) => !currentValue);
-                setMessage("");
-              }}
-              disabled={submitting}
-            />
-
+            <View>
+              <Switch
+                value={acceptedTerms}
+                onValueChange={(value) => {
+                  setAcceptedTerms(value);
+                  setMessage('');
+                }}
+                disabled={submitting}
+              />
+            </View>
             <View style={styles.termsCopy}>
               <Text
                 style={[
@@ -262,15 +263,14 @@ const styles = StyleSheet.create({
   },
   termsCopy: {
     flex: 1,
-    paddingTop: 6,
+    paddingLeft: 12,
   },
   termsLink: {
     fontWeight: "700",
   },
   termsRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    marginTop: -6,
+    alignItems: "center",
   },
   termsText: {
     fontSize: 14,

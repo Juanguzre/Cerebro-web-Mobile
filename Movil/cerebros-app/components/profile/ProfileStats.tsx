@@ -42,35 +42,41 @@ export function ProfileStats({
         onPress={onAvatarPress}
         style={styles.avatarPressable}
       >
-        <LinearGradient
-          colors={profileFramePalette[frame]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.avatarFrame}
-        >
-        <View
-          style={[
-            styles.avatarInner,
-            {
-                backgroundColor: theme.dark ? '#45505d' : theme.colors.elevation.level4,
-                borderColor: theme.dark ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.75)',
-              },
-            ]}
+        <View style={styles.avatarShell}>
+          <LinearGradient
+            colors={profileFramePalette[frame]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.avatarFrame}
           >
-            <Text
+            <View
               style={[
-                styles.avatarGlyph,
-                { color: theme.dark ? '#ffffff' : '#000000' },
+                styles.avatarInner,
+                {
+                  backgroundColor: theme.dark
+                    ? '#45505d'
+                    : theme.colors.elevation.level4,
+                  borderColor: theme.dark
+                    ? 'rgba(255,255,255,0.35)'
+                    : 'rgba(255,255,255,0.75)',
+                },
               ]}
             >
-              {avatar}
-            </Text>
-          </View>
+              <Text
+                style={[
+                  styles.avatarGlyph,
+                  { color: theme.dark ? '#ffffff' : '#000000' },
+                ]}
+              >
+                {avatar}
+              </Text>
+            </View>
+          </LinearGradient>
 
           <View style={styles.levelBadge}>
             <Text style={styles.levelBadgeText}>{level}</Text>
           </View>
-        </LinearGradient>
+        </View>
       </Pressable>
 
       <View style={styles.infoColumn}>
@@ -127,6 +133,11 @@ const styles = StyleSheet.create({
   avatarPressable: {
     borderRadius: 20,
   },
+  avatarShell: {
+    width: 106,
+    height: 106,
+    position: 'relative',
+  },
   avatarFrame: {
     width: 96,
     height: 96,
@@ -150,8 +161,8 @@ const styles = StyleSheet.create({
   },
   levelBadge: {
     position: 'absolute',
-    right: -10,
-    bottom: -10,
+    right: 0,
+    bottom: 0,
     minWidth: 40,
     height: 40,
     borderRadius: 999,

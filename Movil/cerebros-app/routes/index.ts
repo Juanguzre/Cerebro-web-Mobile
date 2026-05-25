@@ -21,6 +21,13 @@ export function buildPvpMatchRoute(matchId: string) {
   return `/pvp/${String(matchId || "").trim()}` as const;
 }
 
+export function buildTournamentDetailRoute(tournamentId: string) {
+  const normalizedTournamentId = encodeURIComponent(
+    String(tournamentId || "").trim(),
+  );
+  return `/tournament?tournamentId=${normalizedTournamentId}` as const;
+}
+
 export const rootStackScreens = [
   {
     name: "(tabs)" as const,
@@ -81,5 +88,9 @@ export const rootStackScreens = [
   {
     name: "tournament-stats" as const,
     options: { title: "Stats de torneos" },
+  },
+  {
+    name: "tournament" as const,
+    options: { title: "Torneo" },
   },
 ];

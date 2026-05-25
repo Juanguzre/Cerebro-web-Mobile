@@ -152,22 +152,15 @@ async function performRequest<T>(path: string, options: RequestOptions = {}, tok
   const token = tokenOverride ?? (await resolveRequestToken(baseUrl, options.token));
   const signal = options.signal;
   const keepalive = Boolean(options.keepalive);
-  const extraHeaders =
-    options.headers && typeof options.headers === 'object' && !Array.isArray(options.headers)
-      ? options.headers
-      : {};
-
-  const headers: HeadersInit = {
-    Accept: 'application/json',
-    ...extraHeaders,
-  };
+  const headers = new Headers(options.headers);
+  headers.set('Accept', 'application/json');
 
   if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
+    headers.set('Content-Type', 'application/json');
   }
 
   if (token) {
-    headers.Authorization = `Bearer ${token}`;
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
   const response = await fetch(buildUrl(baseUrl, path), {
