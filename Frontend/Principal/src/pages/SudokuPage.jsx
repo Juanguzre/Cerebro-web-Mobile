@@ -155,7 +155,7 @@ function SudokuPageContent() {
 
   function formatRewardsCopy({ xpGain, eloChange, result }) {
     const eloSigned = eloChange > 0 ? `+${eloChange}` : String(eloChange)
-    return `XP ganada: ${xpGain} | ELO cambio: ${eloSigned}${result ? ` (${result})` : ''}`
+    return `XP ganada: ${xpGain} | ELO cambio: ${eloSigned}`
   }
 
   function renderCompletionRewardsCopy() {
