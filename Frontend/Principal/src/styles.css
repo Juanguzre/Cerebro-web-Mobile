@@ -118,6 +118,18 @@ nav {
   white-space: nowrap;
 }
 
+.icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  display: inline-block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
 .session-pill {
   border: 1px solid var(--border);
   background: var(--surface);
@@ -130,6 +142,20 @@ nav {
 .session-btn {
   border: 0;
   cursor: pointer;
+}
+
+.user-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 16rem;
+}
+
+.user-profile-link span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nav-btn {
@@ -154,6 +180,38 @@ nav {
 .nav-btn.active {
   background: var(--primary);
   color: #fff;
+}
+
+.btn:focus-visible,
+.nav-btn:focus-visible,
+.theme-fab:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 48%, #ffffff);
+  outline-offset: 3px;
+}
+
+.theme-fab {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 40;
+  width: 3.45rem;
+  height: 3.45rem;
+  border: 1px solid color-mix(in srgb, var(--primary-dark) 28%, transparent);
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--primary);
+  color: #fff;
+  cursor: pointer;
+  box-shadow:
+    0 14px 30px color-mix(in srgb, var(--primary-dark) 28%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.theme-fab .icon {
+  width: 1.45rem;
+  height: 1.45rem;
+  stroke-width: 2;
 }
 
 .nav-btn--tournament-signal,
@@ -1799,6 +1857,10 @@ main,
     justify-content: flex-end;
   }
 
+  .user-profile-link {
+    max-width: min(100%, 18rem);
+  }
+
   .sudoku-top-row {
     flex-direction: column;
     align-items: stretch;
@@ -1850,6 +1912,15 @@ main,
 
   .session-actions {
     justify-content: center;
+  }
+
+  .theme-fab {
+    width: 3.15rem;
+    height: 3.15rem;
+  }
+
+  .user-profile-link {
+    max-width: min(100%, 14rem);
   }
 
   .sudoku-main {
