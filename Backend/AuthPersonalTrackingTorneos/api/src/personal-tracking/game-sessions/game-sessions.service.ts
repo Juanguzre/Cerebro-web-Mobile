@@ -187,12 +187,15 @@ export class GameSessionsService {
     accessToken: string,
   ): Promise<GameSession> {
     try {
+      /*
       const sessionSeedValue = await this.resolveSessionSeedValue(
         seedId,
         seed,
         accessToken,
       );
-
+      */
+      console.log('seedId recibido:', seedId);
+      const sessionSeedValue = String(seedId);
       const session: GameSession = {
         usuarioID,
         juegoId,
@@ -205,7 +208,7 @@ export class GameSessionsService {
       };
 
       this.logger.log(
-        `Creando sesion: usuarioId=${usuarioID}, juegoId=${juegoId}, puntaje=${puntaje}, resultado=${resultado}, cambioElo=${cambioElo}`,
+        `Creando sesion: usuarioId=${usuarioID}, juegoId=${juegoId}, puntaje=${puntaje}, resultado=${resultado}, cambioElo=${cambioElo}, seedId=${seedId}`,
       );
 
       const resp = await this.robleService.insert<GameSession>(
