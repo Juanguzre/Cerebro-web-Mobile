@@ -300,7 +300,7 @@ function ProfilePage() {
     try {
       const [stats, bestTimesPayload] = await Promise.all([
         apiClient.getMyGameStats(accessToken, GAME_ID_SUDOKU).catch(() => null),
-        currentUserId
+        currentUserId && typeof apiClient.getBestSudokuTimesByDifficulty === 'function'
           ? apiClient
               .getBestSudokuTimesByDifficulty(accessToken, currentUserId)
               .catch(() => null)
@@ -459,6 +459,13 @@ function ProfilePage() {
     }
   }
 
+  const handleLogout = async () => {
+    if (!isAuthenticated) return
+
+    await logout()
+    navigate('/', { replace: true })
+  }
+
   return (
     <main className="profile-page">
       <div className="game-header">
@@ -478,12 +485,18 @@ function ProfilePage() {
       />
 
       {isAuthenticated && (
-        <button
-          className="btn danger"
-          onClick={handleDeactivateProfile}
-        >
-          Desactivar perfil
-        </button>
+        <div className="profile-account-actions">
+          <button className="btn ghost" type="button" onClick={handleLogout}>
+            Cerrar sesion
+          </button>
+          <button
+            className="btn danger"
+            type="button"
+            onClick={handleDeactivateProfile}
+          >
+            Desactivar perfil
+          </button>
+        </div>
       )}
 
       {isAuthenticated && activeMode === 'torneos' ? (

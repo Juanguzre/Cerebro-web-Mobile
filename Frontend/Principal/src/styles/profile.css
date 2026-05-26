@@ -19,6 +19,13 @@
   gap: 1rem;
 }
 
+.profile-account-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
 .profile-history-head {
   display: flex;
   justify-content: space-between;
