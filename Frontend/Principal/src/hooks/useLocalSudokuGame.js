@@ -155,9 +155,17 @@ function buildGame(difficultyKey) {
 function buildTrackedGame(difficultyKey, remoteSeedConfig = null) {
   const difficulty = getDifficultyByKey(difficultyKey)
   const parsedSeed = Number(remoteSeedConfig?.seed)
-  const seed = Number.isFinite(parsedSeed) ? parsedSeed : Math.floor(Math.random() * 1_000_000)
+  if (!Number.isFinite(parsedSeed)) {
+    throw new Error(`La seed oficial para ${difficulty.label} es invalida.`)
+  }
+
+  const seed = parsedSeed
   const parsedHoles = Number(remoteSeedConfig?.huecos)
-  const holes = Number.isFinite(parsedHoles) && parsedHoles >= 0 ? Math.floor(parsedHoles) : difficulty.holes
+  if (!Number.isFinite(parsedHoles) || parsedHoles < 0) {
+    throw new Error(`El valor de huecos para ${difficulty.label} es invalido.`)
+  }
+
+  const holes = Math.floor(parsedHoles)
   const solution = generateSolution(seed)
   const puzzle = createPuzzle(solution, holes, seed)
 
@@ -472,29 +480,52 @@ export function useLocalSudokuGame() {
     }
   }
 
-  async function prefetchOfficialSeed(difficultyEntry) {
+  async function getOfficialSeed(difficultyEntry, options = {}) {
     if (!accessToken || !difficultyEntry?.key) return
     const difficultyKeyToFetch = String(difficultyEntry.key).trim()
     if (!difficultyKeyToFetch) return
-    if (prefetchedSeedByDifficultyRef.current.has(difficultyKeyToFetch)) return
-    if (seedPrefetchInFlightRef.current.has(difficultyKeyToFetch)) return
+    if (prefetchedSeedByDifficultyRef.current.has(difficultyKeyToFetch)) {
+      const cachedSeed = prefetchedSeedByDifficultyRef.current.get(difficultyKeyToFetch)
+      if (options.consume) {
+        prefetchedSeedByDifficultyRef.current.delete(difficultyKeyToFetch)
+      }
+      return cachedSeed
+    }
+
+    const inFlightSeed = seedPrefetchInFlightRef.current.get(difficultyKeyToFetch)
+    if (inFlightSeed) {
+      const remoteSeedConfig = await inFlightSeed
+      if (options.consume) {
+        prefetchedSeedByDifficultyRef.current.delete(difficultyKeyToFetch)
+      }
+      return remoteSeedConfig
+    }
 
     const prefetchPromise = apiClient
       .getSudokuSeed(accessToken, difficultyEntry.label)
       .then((remoteSeedConfig) => {
-        if (remoteSeedConfig) {
-          prefetchedSeedByDifficultyRef.current.set(difficultyKeyToFetch, remoteSeedConfig)
-        }
-      })
-      .catch(() => {
-        // La seed oficial es opcional para no bloquear fluidez.
+        buildTrackedGame(difficultyKeyToFetch, remoteSeedConfig)
+        prefetchedSeedByDifficultyRef.current.set(difficultyKeyToFetch, remoteSeedConfig)
+        return remoteSeedConfig
       })
       .finally(() => {
         seedPrefetchInFlightRef.current.delete(difficultyKeyToFetch)
       })
 
     seedPrefetchInFlightRef.current.set(difficultyKeyToFetch, prefetchPromise)
-    await prefetchPromise
+    const remoteSeedConfig = await prefetchPromise
+    if (options.consume) {
+      prefetchedSeedByDifficultyRef.current.delete(difficultyKeyToFetch)
+    }
+    return remoteSeedConfig
+  }
+
+  async function prefetchOfficialSeed(difficultyEntry) {
+    try {
+      await getOfficialSeed(difficultyEntry)
+    } catch {
+      // La precarga no debe interrumpir la partida actual.
+    }
   }
 
   function hydrateFromSavedSnapshot(snapshot) {
@@ -862,13 +893,23 @@ export function useLocalSudokuGame() {
     setDifficultyKey(nextDifficultyKey)
     setStatus('Cargando tablero...')
 
-    const cachedOfficialSeed = prefetchedSeedByDifficultyRef.current.get(nextDifficultyKey) || null
-    if (cachedOfficialSeed) {
-      prefetchedSeedByDifficultyRef.current.delete(nextDifficultyKey)
+    let nextGame
+    try {
+      const officialSeed = accessToken
+        ? await getOfficialSeed(nextDifficulty, { consume: true })
+        : null
+      nextGame = officialSeed
+        ? buildTrackedGame(nextDifficultyKey, officialSeed)
+        : buildGame(nextDifficultyKey)
+    } catch (error) {
+      if (requestId !== gameLoadRequestRef.current) {
+        return
+      }
+
+      console.warn('No se pudo obtener seed oficial de Sudoku:', error)
+      setStatus(error?.message || `No se pudo obtener una seed oficial para ${nextDifficulty.label}.`)
+      return
     }
-    const nextGame = cachedOfficialSeed
-      ? buildTrackedGame(nextDifficultyKey, cachedOfficialSeed)
-      : buildGame(nextDifficultyKey)
 
     if (requestId !== gameLoadRequestRef.current) {
       return
