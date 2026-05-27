@@ -222,6 +222,48 @@ function deserializeNotes(rawNotes) {
   )
 }
 
+function notesContainValues(notes) {
+  if (!Array.isArray(notes)) return false
+
+  return notes.some(
+    (row) =>
+      Array.isArray(row) &&
+      row.some((cell) => {
+        if (Array.isArray(cell)) {
+          return cell.some((value) => {
+            const normalized = Number(value)
+            return Number.isInteger(normalized) && normalized >= 1 && normalized <= 9
+          })
+        }
+
+        if (cell instanceof Set) return cell.size > 0
+
+        return false
+      }),
+  )
+}
+
+function hasCorrectEditableCell({ board, puzzle, solution } = {}) {
+  if (!isValidSudokuMatrix(board)) return false
+  if (!isValidSudokuMatrix(puzzle)) return false
+  if (!isValidSudokuMatrix(solution)) return false
+
+  for (let row = 0; row < 9; row += 1) {
+    for (let col = 0; col < 9; col += 1) {
+      const value = board[row][col]
+      if (puzzle[row][col] === 0 && value !== 0 && value === solution[row][col]) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
+export function hasResumeWorthySudokuProgress(snapshot) {
+  return notesContainValues(snapshot?.notes) || hasCorrectEditableCell(snapshot)
+}
+
 function normalizeSelectedCell(cell) {
   if (!cell || typeof cell !== 'object') return null
   const row = Number(cell.row)
@@ -452,6 +494,7 @@ export function useLocalSudokuGame() {
   async function saveActiveProgress(options = {}) {
     const snapshot = activeProgressStateRef.current
     if (!canPersistActiveProgressFromSnapshot(snapshot)) return
+    if (!hasResumeWorthySudokuProgress(snapshot)) return
     const payload = buildActiveProgressPayload(snapshot)
     try {
       await apiClient.upsertActiveSudokuProgress(snapshot.accessToken, payload, {
@@ -986,10 +1029,16 @@ export function useLocalSudokuGame() {
           const progressRecord = await apiClient.getActiveSudokuProgress(accessToken)
           const snapshot = normalizeProgressSnapshot(progressRecord)
           if (!cancelled && snapshot && !snapshot.completed) {
-            setPendingResumeSnapshot(snapshot)
-            setShowResumePrompt(true)
-            setStatus('Encontramos una partida anterior pendiente. ¿Deseas continuarla?')
-            return
+            if (!hasResumeWorthySudokuProgress(snapshot)) {
+              await apiClient.closeActiveSudokuProgress(accessToken, 'descartada').catch((closeError) => {
+                console.warn('No se pudo descartar la partida activa vacia de Sudoku:', closeError)
+              })
+            } else {
+              setPendingResumeSnapshot(snapshot)
+              setShowResumePrompt(true)
+              setStatus('Encontramos una partida anterior pendiente. ¿Deseas continuarla?')
+              return
+            }
           }
         } catch (error) {
           console.warn('No se pudo consultar partida activa de Sudoku:', error)
