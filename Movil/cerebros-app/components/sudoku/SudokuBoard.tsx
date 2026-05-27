@@ -21,6 +21,7 @@ const lightPalette = {
   errorText: '#941b1b',
   noteText: '#4a5565',
   noteHighlightText: '#2a6f74',
+  noteBadgeBg: '#b8e0e4', 
 };
 
 const darkPalette = {
@@ -35,24 +36,39 @@ const darkPalette = {
   errorText: '#ffd4d4',
   noteText: '#aeb7c5',
   noteHighlightText: '#d9f4f6',
+   noteBadgeBg: '#2a5a60',
 };
 
-function renderNotes(notes: Set<number>, selectedValue: number, noteColor: string, highlightColor: string) {
-  return Array.from({ length: 9 }, (_, index) => index + 1).map((note) => (
-    <View key={note} style={styles.noteSlot}>
-      <Text
-        style={[
-          styles.noteText,
-          {
-            color: selectedValue !== 0 && selectedValue === note ? highlightColor : noteColor,
-          },
-        ]}
-      >
-        {notes.has(note) ? note : ''}
-      </Text>
-    </View>
-  ));
+function renderNotes(
+  notes: Set<number>,
+  selectedValue: number,
+  noteColor: string,
+  highlightColor: string,
+  badgeColor: string,  // ← nuevo parámetro
+) {
+  return Array.from({ length: 9 }, (_, index) => index + 1).map((note) => {
+    const isHighlighted = selectedValue !== 0 && selectedValue === note && notes.has(note);
+
+    return (
+      <View key={note} style={styles.noteSlot}>
+        {notes.has(note) ? (
+          <View style={[styles.noteBadge, isHighlighted && { backgroundColor: badgeColor }]}>
+            <Text
+              style={[
+                styles.noteText,
+                { color: isHighlighted ? highlightColor : noteColor },
+                isHighlighted && styles.noteTextHighlighted,
+              ]}
+            >
+              {note}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  });
 }
+
 
 export function SudokuBoard({ ariaLabel = 'Tablero Sudoku', disabled = false }: SudokuBoardProps) {
   const theme = useTheme();
@@ -137,6 +153,7 @@ export function SudokuBoard({ ariaLabel = 'Tablero Sudoku', disabled = false }: 
                         selectedValue,
                         palette.noteText,
                         palette.noteHighlightText,
+                        palette.noteBadgeBg, 
                       )}
                     </View>
                   ) : null}
@@ -249,5 +266,16 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 11,
     textAlign: 'center',
+  },
+    noteBadge: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  noteTextHighlighted: {
+    fontWeight: '700',
   },
 });
