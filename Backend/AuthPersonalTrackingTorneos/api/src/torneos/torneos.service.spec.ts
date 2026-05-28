@@ -430,6 +430,59 @@ describe('TorneosService', () => {
     );
   });
 
+  it('allows activating a started PvP tournament while it is still waiting for players', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-05-08T15:01:00.000Z'));
+
+    try {
+      const draftPvpTournament = {
+        ...fullPvpTournament,
+        estado: 'BORRADOR',
+        fechaInicio: '2026-05-08T15:00:00.000Z',
+        fechaFin: '2026-05-08T17:00:00.000Z',
+        configuracion: {
+          bracketMode: 'ELIMINACION_SIMPLE',
+          bracketSize: 4,
+          difficultyKey: 'medio',
+        },
+      };
+
+      roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+        if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+          return [draftPvpTournament] as never;
+        }
+        if (tableName === 'Participantes' && filters?.torneoId === 'torneo-pvp-1') {
+          return fullParticipants.slice(0, 2) as never;
+        }
+        return [] as never;
+      });
+      roble.update.mockImplementation(async (_accessToken, _tableName, _key, id, payload) => ({
+        ...draftPvpTournament,
+        _id: id,
+        ...payload,
+      }) as never);
+
+      const result = await service.actualizarEstadoTorneo(
+        'token-1',
+        'torneo-pvp-1',
+        'creator-1',
+        'player',
+        EstadoTorneo.ACTIVO,
+      );
+
+      expect(result.estado).toBe('ACTIVO');
+      expect(roble.insert).not.toHaveBeenCalled();
+      expect(roble.update).not.toHaveBeenCalledWith(
+        'token-1',
+        'Torneos',
+        '_id',
+        'torneo-pvp-1',
+        { estado: 'BORRADOR' },
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('allows joining an active PvP tournament before the start date', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-05-07T15:00:00.000Z'));
 
@@ -486,7 +539,7 @@ describe('TorneosService', () => {
     }
   });
 
-  it('closes PvP inscriptions once the active tournament has started', async () => {
+  it('allows joining a started PvP tournament while bracket slots are still available', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-05-08T15:01:00.000Z'));
 
     try {
@@ -506,15 +559,37 @@ describe('TorneosService', () => {
         if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
           return [startedPvpTournament] as never;
         }
+        if (tableName === 'Participantes' && filters?.usuarioId === 'user-5') {
+          return [] as never;
+        }
+        if (tableName === 'Participantes' && filters?.torneoId === 'torneo-pvp-1') {
+          return fullParticipants.slice(0, 2) as never;
+        }
         return [] as never;
       });
+      roble.insert.mockResolvedValue({
+        data: null,
+        inserted: [
+          {
+            _id: 'participant-5',
+            torneoId: 'torneo-pvp-1',
+            usuarioId: 'user-5',
+            fechaUnion: '2026-05-08T15:01:00.000Z',
+          },
+        ],
+        skipped: [],
+      } as never);
 
-      await expect(
-        service.unirseATorneo('token-1', 'torneo-pvp-1', 'user-5'),
-      ).rejects.toMatchObject({
-        message: expect.stringContaining('fecha de inicio'),
+      const result = await service.unirseATorneo(
+        'token-1',
+        'torneo-pvp-1',
+        'user-5',
+      );
+
+      expect(result).toMatchObject({
+        torneoId: 'torneo-pvp-1',
+        usuarioId: 'user-5',
       });
-      expect(roble.insert).not.toHaveBeenCalled();
     } finally {
       jest.useRealTimers();
     }
@@ -635,6 +710,134 @@ describe('TorneosService', () => {
 
     expect(result._id).toBe('torneo-pvp-1');
     expect(result.codigoAcceso).toBeNull();
+  });
+
+  it('resolves a draft private PvP tournament by access code for an invited user', async () => {
+    const privateDraftPvpTournament = {
+      ...fullPvpTournament,
+      estado: 'BORRADOR',
+      esPublico: false,
+      configuracion: {
+        bracketMode: 'ELIMINACION_SIMPLE',
+        bracketSize: 4,
+        difficultyKey: 'medio',
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?.codigoAcceso === 'ABC123') {
+        return [privateDraftPvpTournament] as never;
+      }
+
+      if (tableName === 'Participantes' && filters?.usuarioId === 'guest-1') {
+        return [] as never;
+      }
+
+      if (tableName === 'Participantes' && filters?.torneoId === 'torneo-pvp-1') {
+        return [] as never;
+      }
+
+      if (tableName === 'Perfil') {
+        return [] as never;
+      }
+
+      return [] as never;
+    });
+
+    const result = await service.resolverTorneoPrivadoPorCodigo(
+      'token-1',
+      'abc123',
+      'guest-1',
+      'player',
+    );
+
+    expect(result._id).toBe('torneo-pvp-1');
+    expect(result.codigoAcceso).toBeNull();
+  });
+
+  it('opens a draft private PvP tournament detail when the invite code is present', async () => {
+    const privateDraftPvpTournament = {
+      ...fullPvpTournament,
+      estado: 'BORRADOR',
+      esPublico: false,
+      configuracion: {
+        bracketMode: 'ELIMINACION_SIMPLE',
+        bracketSize: 4,
+        difficultyKey: 'medio',
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [privateDraftPvpTournament] as never;
+      }
+
+      if (tableName === 'Participantes' && filters?.usuarioId === 'guest-1') {
+        return [] as never;
+      }
+
+      if (tableName === 'Participantes' && filters?.torneoId === 'torneo-pvp-1') {
+        return [] as never;
+      }
+
+      if (tableName === 'Perfil') {
+        return [] as never;
+      }
+
+      return [] as never;
+    });
+
+    const result = await service.obtenerTorneoDetalle(
+      'token-1',
+      'torneo-pvp-1',
+      'guest-1',
+      'player',
+      'abc123',
+    );
+
+    expect(result._id).toBe('torneo-pvp-1');
+    expect(result.codigoAcceso).toBeNull();
+  });
+
+  it('returns an empty PvP bracket while a started tournament is waiting for players', async () => {
+    const activeTournament = {
+      ...fullPvpTournament,
+      estado: 'ACTIVO',
+      fechaInicio: '2026-05-08T15:00:00.000Z',
+      fechaFin: '2099-05-08T17:00:00.000Z',
+      configuracion: {
+        bracketMode: 'ELIMINACION_SIMPLE',
+        bracketSize: 4,
+        difficultyKey: 'medio',
+      },
+    };
+
+    roble.read.mockImplementation(async (_accessToken, tableName, filters) => {
+      if (tableName === 'Torneos' && filters?._id === 'torneo-pvp-1') {
+        return [activeTournament] as never;
+      }
+
+      if (tableName === 'Participantes' && filters?.usuarioId === 'user-1') {
+        return [fullParticipants[0]] as never;
+      }
+
+      if (tableName === 'Participantes' && filters?.torneoId === 'torneo-pvp-1') {
+        return fullParticipants.slice(0, 2) as never;
+      }
+
+      return [] as never;
+    });
+
+    const result = await service.obtenerBracketPvp(
+      'token-1',
+      'torneo-pvp-1',
+      'user-1',
+      'player',
+    );
+
+    expect(result.bracketSize).toBe(4);
+    expect(result.rounds).toEqual([]);
+    expect(roble.insert).not.toHaveBeenCalled();
   });
 
   it('randomizes the first-round participant order before generating a PvP bracket', () => {

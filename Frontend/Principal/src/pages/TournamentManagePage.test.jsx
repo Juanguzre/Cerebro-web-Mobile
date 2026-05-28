@@ -73,6 +73,45 @@ describe('TournamentManagePage', () => {
     expect(mockApiClient.getPublicTournament).not.toHaveBeenCalled()
   })
 
+  it('loads authenticated private invite links with the access code', async () => {
+    mockAuth.accessToken = 'token-123'
+    mockAuth.isAuthenticated = true
+    mockAuth.user = {
+      sub: 'guest-1',
+      name: 'Invitada',
+    }
+    mockApiClient.getTournament.mockResolvedValue({
+      _id: 'torneo-1',
+      nombre: 'PvP privado',
+      descripcion: 'Invitacion privada',
+      tipo: 'PVP',
+      estado: 'BORRADOR',
+      esPublico: false,
+      fechaInicio: '2026-03-29T14:00:00.000Z',
+      fechaFin: '2026-03-30T14:00:00.000Z',
+      creadorId: 'creator-1',
+      configuracion: {
+        bracketMode: 'ELIMINACION_SIMPLE',
+        bracketSize: 4,
+        difficultyKey: 'medio',
+      },
+    })
+    mockApiClient.getTournamentParticipants.mockResolvedValue([])
+    mockApiClient.getTournamentRanking.mockResolvedValue([])
+    mockApiClient.getTournamentBracket.mockResolvedValue(null)
+
+    renderPage('/torneos/torneo-1?codigo=ABC123')
+
+    await waitFor(() => {
+      expect(mockApiClient.getTournament).toHaveBeenCalledWith(
+        'torneo-1',
+        'token-123',
+        { codigoAcceso: 'ABC123' },
+      )
+    })
+    expect(screen.getByText('PvP privado')).toBeInTheDocument()
+  })
+
   it('lets guests inspect public tournament details before signing in', async () => {
     mockApiClient.getPublicTournament.mockResolvedValue({
       _id: 'torneo-publico',
