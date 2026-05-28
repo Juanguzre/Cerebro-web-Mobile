@@ -135,7 +135,11 @@ function TournamentManagePage() {
     }
 
     try {
-      const tournamentPayload = await apiClient.getTournament(tournamentId, accessToken)
+      const tournamentPayload = await apiClient.getTournament(
+        tournamentId,
+        accessToken,
+        inviteCodeFromQuery ? { codigoAcceso: inviteCodeFromQuery } : undefined,
+      )
       const tournamentData = tournamentPayload || null
       const currentType = String(tournamentData?.tipo || '').trim().toUpperCase()
 

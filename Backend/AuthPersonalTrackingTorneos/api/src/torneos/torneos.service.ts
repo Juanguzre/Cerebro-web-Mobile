@@ -2296,7 +2296,11 @@ export class TorneosService {
       torneo._id,
     );
 
-    if (participantes.length !== bracketSize) {
+    if (participantes.length < bracketSize) {
+      return this.buildEmptyPvpBracketView(torneo, config);
+    }
+
+    if (participantes.length > bracketSize) {
       throw new BadRequestException(
         `El torneo PvP necesita exactamente ${bracketSize} participantes para generar la llave.`,
       );
@@ -3091,6 +3095,40 @@ export class TorneosService {
     return estado === EstadoTorneo.PROGRAMADO || estado === EstadoTorneo.ACTIVO;
   }
 
+  private isPrivateInviteReadableState(value: string): boolean {
+    const estado = this.toEstadoTorneo(value);
+
+    return (
+      estado === EstadoTorneo.BORRADOR ||
+      estado === EstadoTorneo.PROGRAMADO ||
+      estado === EstadoTorneo.ACTIVO
+    );
+  }
+
+  private hasValidPrivateAccessCode(
+    torneo: Pick<TorneoRecord, 'esPublico' | 'codigoAcceso'>,
+    codigoAcceso?: string,
+  ): boolean {
+    if (torneo.esPublico !== false) {
+      return false;
+    }
+
+    const expectedCode = this.toUpperSafe(torneo.codigoAcceso);
+    const providedCode = this.toUpperSafe(codigoAcceso);
+
+    return Boolean(expectedCode && providedCode && expectedCode === providedCode);
+  }
+
+  private canOpenPrivateTournamentWithCode(
+    torneo: Pick<TorneoRecord, 'esPublico' | 'codigoAcceso' | 'estado'>,
+    codigoAcceso?: string,
+  ): boolean {
+    return (
+      this.hasValidPrivateAccessCode(torneo, codigoAcceso) &&
+      this.isPrivateInviteReadableState(torneo.estado)
+    );
+  }
+
   private isParticipantHistoricalState(value: string): boolean {
     return this.toEstadoTorneo(value) === EstadoTorneo.FINALIZADO;
   }
@@ -3209,6 +3247,7 @@ export class TorneosService {
     torneoId: string,
     usuarioId: string,
     userRole: string,
+    codigoAcceso?: string,
   ): Promise<TorneoRecord> {
     const torneo = await this.obtenerTorneoPorId(accessToken, torneoId);
     if (!torneo) {
@@ -3220,6 +3259,19 @@ export class TorneosService {
       accessToken,
       usuarioId,
     );
+    const normalizedUserId = String(usuarioId ?? '').trim();
+    const isJoined = Boolean(
+      sincronizado._id && joinedTournamentIds.has(sincronizado._id),
+    );
+    const isManager = this.canManageTournament(
+      sincronizado,
+      normalizedUserId,
+      userRole,
+    );
+    const canOpenWithPrivateCode = this.canOpenPrivateTournamentWithCode(
+      sincronizado,
+      codigoAcceso,
+    );
 
     if (
       !(await this.canOpenTournamentDetailForViewer(
@@ -3228,7 +3280,18 @@ export class TorneosService {
         usuarioId,
         userRole,
         joinedTournamentIds,
-      ))
+      )) &&
+      !canOpenWithPrivateCode
+    ) {
+      throw new NotFoundException('Torneo no disponible');
+    }
+
+    if (
+      canOpenWithPrivateCode &&
+      this.isPvpTournament(sincronizado) &&
+      !isManager &&
+      !isJoined &&
+      (await this.isPvpTournamentFull(accessToken, sincronizado))
     ) {
       throw new NotFoundException('Torneo no disponible');
     }
@@ -4087,12 +4150,14 @@ export class TorneosService {
     torneoId: string,
     usuarioId: string,
     userRole: string,
+    codigoAcceso?: string,
   ): Promise<TorneoRecord> {
     const sincronizado = await this.getAuthenticatedReadableTournament(
       accessToken,
       torneoId,
       usuarioId,
       userRole,
+      codigoAcceso,
     );
 
     const [enriched] = await this.attachCreatorNames(
@@ -4190,6 +4255,10 @@ export class TorneosService {
             return null;
           }
 
+          const canOpenWithPrivateCode = this.canOpenPrivateTournamentWithCode(
+            torneo,
+            normalizedCode,
+          );
           const canOpen = await this.canOpenTournamentDetailForViewer(
             accessToken,
             torneo,
@@ -4198,14 +4267,25 @@ export class TorneosService {
             joinedTournamentIds,
           );
 
-          if (!canOpen) {
+          if (!canOpen && !canOpenWithPrivateCode) {
             return null;
           }
 
           if (
             !this.canManageTournament(torneo, normalizedUserId, userRole) &&
             !(torneo._id && joinedTournamentIds.has(torneo._id)) &&
-            !this.isBrowsableState(torneo.estado)
+            !this.isBrowsableState(torneo.estado) &&
+            !canOpenWithPrivateCode
+          ) {
+            return null;
+          }
+
+          if (
+            canOpenWithPrivateCode &&
+            this.isPvpTournament(torneo) &&
+            !this.canManageTournament(torneo, normalizedUserId, userRole) &&
+            !(torneo._id && joinedTournamentIds.has(torneo._id)) &&
+            (await this.isPvpTournamentFull(accessToken, torneo))
           ) {
             return null;
           }
@@ -4722,16 +4802,6 @@ export class TorneosService {
       );
     }
 
-    if (
-      estado === EstadoTorneo.ACTIVO &&
-      this.isPvpTournament(torneo) &&
-      !this.isTournamentStartPending(torneo)
-    ) {
-      throw new BadRequestException(
-        'Las inscripciones del torneo PvP se cierran cuando llega la fecha de inicio.',
-      );
-    }
-
     // Evitamos duplicado de inscripción
     const ya = await this.usuarioYaInscrito(accessToken, torneoId, usuarioId);
     if (ya) {
@@ -4759,20 +4829,17 @@ export class TorneosService {
     }
 
     if (torneo.esPublico === false) {
-      if (!codigoAcceso) {
+      const normalizedCode = this.toUpperSafe(codigoAcceso);
+      if (!normalizedCode) {
         throw new BadRequestException(
           'Este torneo es privado y requiere un codigo de acceso valido',
         );
       }
-      if (!torneo.codigoAcceso || codigoAcceso !== torneo.codigoAcceso) {
+      if (
+        !torneo.codigoAcceso ||
+        normalizedCode !== this.toUpperSafe(torneo.codigoAcceso)
+      ) {
         throw new BadRequestException('Codigo de acceso invalido');
-      }
-      if (!codigoAcceso)
-        throw new Error(
-          'Este torneo es privado y requiere un código de acceso valido',
-        );
-      if (!torneo.codigoAcceso || codigoAcceso !== torneo.codigoAcceso) {
-        throw new Error('Código de acceso inválido');
       }
     }
 

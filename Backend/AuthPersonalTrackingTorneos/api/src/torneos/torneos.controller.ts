@@ -3,6 +3,7 @@ import {
   Post,
   Controller,
   Get,
+  Query,
   Req,
   UseGuards,
   Param,
@@ -182,6 +183,7 @@ export class TorneosController {
   async obtener(
     @Req() req: robleAuthGuard.RobleRequest,
     @Param('id') torneoId: string,
+    @Query('codigoAcceso') codigoAcceso?: string,
   ) {
     await this.ensureCurrentUserProfile(req);
     const usuarioId = this.getUserId(req);
@@ -192,6 +194,7 @@ export class TorneosController {
       torneoId,
       usuarioId,
       userRole,
+      codigoAcceso,
     );
   }
 

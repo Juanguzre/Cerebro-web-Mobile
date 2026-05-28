@@ -412,8 +412,15 @@ export const apiClient = {
     })
   },
 
-  getTournament(tournamentId, accessToken) {
-    return request(`torneos/${tournamentId}`, {
+  getTournament(tournamentId, accessToken, options = {}) {
+    const params = new URLSearchParams()
+    const codigoAcceso = String(options?.codigoAcceso || '').trim()
+    if (codigoAcceso) {
+      params.set('codigoAcceso', codigoAcceso)
+    }
+    const query = params.toString()
+
+    return request(`torneos/${tournamentId}${query ? `?${query}` : ''}`, {
       method: 'GET',
       baseUrl: 'auth',
       token: accessToken,
