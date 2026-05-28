@@ -11,10 +11,10 @@ import {
   cloneNotes,
   noteViolatesCurrentBoard,
   useAppPreferences,
-  useAuth,
   useSudokuGame,
   type SudokuSelectedCell,
 } from '@/context';
+import { useAuth } from '@/context/AuthProvider';
 import {
   apiClient,
   calculateProgress,

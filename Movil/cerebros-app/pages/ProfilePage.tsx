@@ -12,7 +12,7 @@ import { ActivityIndicator } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import { appRoutes } from "@/routes";
 import { apiClient, difficultyLevels } from "@/services";
 

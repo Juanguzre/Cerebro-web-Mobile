@@ -43,7 +43,9 @@ export type ApiError = Error & {
   payload?: unknown;
 };
 
-type RequestOptions = {
+export type RequestFn = typeof request;
+
+export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   baseUrl?: ApiBaseUrl;

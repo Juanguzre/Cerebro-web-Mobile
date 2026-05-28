@@ -7,7 +7,7 @@ import { PaperProvider } from 'react-native-paper';
 
 import { ThemeMode, ThemeModeContext, darkTheme, lightTheme } from '@/constants/theme';
 import { AppPreferencesProvider } from '@/context';
-import { AuthProvider } from '@/context/AuthContext';
+import { AuthProvider } from '@/context/AuthProvider';
 import { rootStackScreens } from '@/routes';
 
 export default function RootLayout() {

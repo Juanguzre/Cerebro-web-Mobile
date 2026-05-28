@@ -1,11 +1,9 @@
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext } from 'react';
 
 import {
-  apiClient,
-  authStorage,
   type AuthSession,
   type AuthTokensResponse,
-  type SessionUser,
+  type SessionUser
 } from '@/services';
 
 type LoginCredentials = {
@@ -53,7 +51,7 @@ function getStringField(source: SessionUser = {}, keys: string[]) {
   return '';
 }
 
-function getResolvedUserName(sessionUser: SessionUser = {}, verifiedUser: SessionUser = {}) {
+/* function getResolvedUserName(sessionUser: SessionUser = {}, verifiedUser: SessionUser = {}) {
   const sessionName =
     getStringField(sessionUser, ['name', 'nombre', 'displayName', 'fullName']) ||
     `${getStringField(sessionUser, ['firstName', 'nombre'])} ${getStringField(sessionUser, ['lastName', 'apellido'])}`.trim();
@@ -74,13 +72,13 @@ function getResolvedUserName(sessionUser: SessionUser = {}, verifiedUser: Sessio
     getStringField(verifiedUser, ['email']) || getStringField(sessionUser, ['email']);
 
   return fallbackEmail ? fallbackEmail.split('@')[0] : '';
-}
+} */
 
-function getTemporaryProfileName(sessionUser: SessionUser = {}) {
+/* function getTemporaryProfileName(sessionUser: SessionUser = {}) {
   return getStringField(sessionUser, [TEMPORARY_PROFILE_NAME_KEY]);
-}
+} */
 
-function normalizeSessionUser(sessionUser: SessionUser = {}, verifiedUser: SessionUser = {}) {
+/* function normalizeSessionUser(sessionUser: SessionUser = {}, verifiedUser: SessionUser = {}) {
   const fallbackEmail =
     getStringField(verifiedUser, ['email']) || getStringField(sessionUser, ['email']);
   const verificationFlags = [
@@ -103,8 +101,8 @@ function normalizeSessionUser(sessionUser: SessionUser = {}, verifiedUser: Sessi
     [TEMPORARY_PROFILE_NAME_KEY]: getTemporaryProfileName(sessionUser),
   };
 }
-
-function buildUnifiedSession(sessionLike: AuthSession, verifiedUser: SessionUser = {}) {
+ */
+/* function buildUnifiedSession(sessionLike: AuthSession, verifiedUser: SessionUser = {}) {
   const accessToken = sessionLike.c1AccessToken || sessionLike.accessToken || '';
   const refreshToken =
     sessionLike.c1RefreshToken ||
@@ -133,9 +131,10 @@ async function hydrateSession(session: AuthSession) {
 
   const verification = await apiClient.verifyToken(accessToken);
   return buildUnifiedSession(session, verification?.user || {});
-}
+} */
 
-export function AuthProvider({ children }: PropsWithChildren) {
+
+/* export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -288,9 +287,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
+} */
 
-export function useAuth() {
+/* export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
@@ -298,4 +297,4 @@ export function useAuth() {
   }
 
   return context;
-}
+} */

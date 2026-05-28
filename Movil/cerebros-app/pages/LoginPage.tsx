@@ -6,7 +6,7 @@ import { Button, HelperText, Text, TextInput } from 'react-native-paper';
 
 import { PasswordField } from '@/components/PasswordField';
 import { useAppTheme } from '@/constants/theme';
-import { useAuth } from '@/context';
+import { useAuth } from '@/context/AuthProvider';
 import { useAppStyles } from '@/hooks/useAppStyles';
 import { appRoutes } from '@/routes';
 

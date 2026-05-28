@@ -20,7 +20,7 @@ import {
 } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { appRoutes, buildTournamentDetailRoute } from "@/routes";
 import { apiClient, type SessionUser } from "@/services";

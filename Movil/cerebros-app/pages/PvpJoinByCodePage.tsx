@@ -10,7 +10,7 @@ import {
 import { ActivityIndicator, Button, Text, TextInput } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { apiClient } from "@/services";
 

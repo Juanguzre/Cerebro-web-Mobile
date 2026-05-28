@@ -1,11 +1,11 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
 
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import { appRoutes } from "@/routes";
 import { apiClient } from "@/services";
 
