@@ -1,4 +1,4 @@
-import { PvpJoinByCodePage } from "@/pages";
+import PvpJoinByCodePage from '@/pages/PvpJoinByCodePage';
 
 export default function PvpJoinRoute() {
   return <PvpJoinByCodePage />;

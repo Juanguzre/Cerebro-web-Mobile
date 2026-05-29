@@ -16,10 +16,13 @@ import {
 import {
     buildActiveProgressPayload,
     canPersistActiveProgress,
+    normalizeProgressSnapshot,
     type ActiveProgressState,
     type SavedSudokuSnapshot,
 } from '@/domain/sudoku/sudokuProgress';
-import { type SudokuDifficultyLevel } from '@/services';
+import {
+    type SudokuDifficultyLevel,
+} from '@/services';
 import {
     type AchievementApi,
 } from '@/services/api/achievementApi';
@@ -29,6 +32,9 @@ import {
 import {
     type SudokuApi,
 } from '@/services/api/sudokuApi';
+import {
+    type SudokuProgressStorage,
+} from '@/services/storage/sudokuProgressStorage';
 
 const GAME_ID_SUDOKU = 'uVsB-k2rjora';
 
@@ -101,6 +107,7 @@ export function createSudokuRepository(
   sudokuApi: SudokuApi,
   achievementApi: AchievementApi,
   profileApi: ProfileApi,
+  progressStorage: SudokuProgressStorage,
 ) {
   async function saveActiveProgress(
     snapshot: ActiveProgressState,
@@ -108,16 +115,31 @@ export function createSudokuRepository(
   ) {
     if (!canPersistActiveProgress(snapshot)) return;
 
+    // Sin sesión → guardar local
+    if (!snapshot.isAuthenticated || !snapshot.accessToken) {
+      await progressStorage.setActiveProgress(
+        buildActiveProgressPayload(snapshot) as unknown as SavedSudokuSnapshot,
+      );
+      return;
+    }
+
+    // Con sesión → intentar backend, fallback a local si falla
     try {
       await sudokuApi.upsertActiveSudokuProgress(
         snapshot.accessToken,
         buildActiveProgressPayload(snapshot),
         { skipAuthRefresh: Boolean(options.skipAuthRefresh) },
       );
+      // Si el backend ok, limpiar local por si había fallback previo
+      await progressStorage.clearActiveProgress();
     } catch (error) {
       if (!options.silent) {
-                console.warn('No se pudo guardar la partida activa de Sudoku:', error);
+        console.warn('No se pudo guardar la partida activa de Sudoku:', error);
       }
+      // Fallback → guardar local
+      await progressStorage.setActiveProgress(
+        buildActiveProgressPayload(snapshot) as unknown as SavedSudokuSnapshot,
+      );
     }
   }
 
@@ -126,6 +148,9 @@ export function createSudokuRepository(
     estado: 'descartada' | 'completada' = 'descartada',
     options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
   ) {
+    // Siempre limpiar local
+    await progressStorage.clearActiveProgress();
+
     if (!snapshot.isAuthenticated || !snapshot.accessToken) return;
 
     try {
@@ -142,6 +167,38 @@ export function createSudokuRepository(
         );
       }
     }
+  }
+
+  async function getActiveProgress(
+    accessToken: string | null,
+  ): Promise<SavedSudokuSnapshot | null> {
+    // Con sesión → intentar backend primero
+    if (accessToken) {
+      try {
+        const progressRecord = await sudokuApi.getActiveSudokuProgress(accessToken);
+        const snapshot = normalizeProgressSnapshot(progressRecord);
+        if (snapshot && !snapshot.completed) return snapshot;
+      } catch {
+        // Si falla el backend, intentar local
+      }
+    }
+
+    // Sin sesión o backend falló → leer local
+    const localSnapshot = await progressStorage.getActiveProgress();
+    if (localSnapshot && !localSnapshot.completed) return localSnapshot;
+
+    return null;
+  }
+
+  async function updateBestTime(
+    difficultyLabel: string,
+    seconds: number,
+  ): Promise<boolean> {
+    return progressStorage.updateBestTime(difficultyLabel, seconds);
+  }
+
+  async function getBestTimes(): Promise<Record<string, number>> {
+    return progressStorage.getBestTimes();
   }
 
   async function prefetchOfficialSeed(
@@ -274,6 +331,9 @@ export function createSudokuRepository(
       currentUnlockedBadges,
     } = params;
 
+    // Siempre actualizar mejor tiempo local
+    await progressStorage.updateBestTime(difficulty.label, seconds);
+
     let gameSession: unknown = null;
     let eloChange = 0;
     let result: CompletionResult = 'victoria';
@@ -335,6 +395,9 @@ export function createSudokuRepository(
   return {
     saveActiveProgress,
     closeActiveProgress,
+    getActiveProgress,
+    updateBestTime,
+    getBestTimes,
     prefetchOfficialSeed,
     registerSudokuActivity,
     handleSudokuCompletion,

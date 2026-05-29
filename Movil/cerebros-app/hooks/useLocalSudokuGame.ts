@@ -7,14 +7,14 @@ import { AppState, type AppStateStatus } from 'react-native';
 import { type ProfileBadgeKey } from '@/components/profile/profileCustomization';
 import { useAppPreferences } from '@/context';
 import { useAuth } from '@/context/AuthProvider';
+import { useProfile } from '@/context/ProfileProvider';
 import { useSudokuGame } from '@/context/SudokuGameProvider';
 import { buildGame, buildTrackedGame } from '@/domain/sudoku/sudokuGame';
 import {
   canPersistActiveProgress,
-  normalizeProgressSnapshot,
   snapshotToHydration,
   type ActiveProgressState,
-  type SavedSudokuSnapshot,
+  type SavedSudokuSnapshot
 } from '@/domain/sudoku/sudokuProgress';
 import {
   type AchievementPopupItem,
@@ -62,7 +62,7 @@ const INITIAL_COMPLETION_REWARDS: CompletionRewardsState = {
   result: '',
 };
 
-export function useLocalSudokuGame() {
+export function useLocalSudokuGame(initialDifficultyKey?: string) {
   const isScreenFocused = useIsFocused();
   const { highlightEnabled: preferredHighlightEnabled } = useAppPreferences();
   const { isAuthenticated, accessToken, isVerified, user, isLoading } = useAuth();
@@ -89,7 +89,9 @@ export function useLocalSudokuGame() {
     markCellError,
   } = useSudokuGame();
 
-  const [difficultyKey, setDifficultyKey] = useState(difficultyLevels[2].key);
+  const [difficultyKey, setDifficultyKey] = useState(
+    initialDifficultyKey ?? difficultyLevels[2].key,
+  );
   const [paused, setPaused] = useState(false);
   const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
   const [completed, setCompleted] = useState(false);
@@ -107,7 +109,9 @@ export function useLocalSudokuGame() {
   const [achievementPopupItems, setAchievementPopupItems] = useState<AchievementPopupItem[]>([]);
   const [streakMessage, setStreakMessage] = useState('');
   const [unlockedBadges, setUnlockedBadges] = useState<Set<ProfileBadgeKey>>(new Set());
+  const { recheckSavedGame } = useProfile();
 
+  
   const hintsUsedRef = useRef(0);
   const latestMetricsRef = useRef({ seconds: 0, errorCount: 0, hintsUsed: 0 });
   const gameLoadRequestRef = useRef(0);
@@ -318,77 +322,86 @@ export function useLocalSudokuGame() {
   }
 
   async function finishGame(nextBoard = board) {
-    const metrics = latestMetricsRef.current;
-    const nextScore = calculateScore({
-      puzzle,
-      board: nextBoard,
-      solution,
+  const metrics = latestMetricsRef.current;
+  const nextScore = calculateScore({
+    puzzle,
+    board: nextBoard,
+    solution,
+    seconds: metrics.seconds,
+    errorCount: metrics.errorCount,
+    hintsUsed: metrics.hintsUsed,
+    difficulty,
+  });
+
+  setCompleted(true);
+  setScore(nextScore);
+  setStatus(
+    `Sudoku completado. Puntaje final: ${nextScore} (tiempo: ${metrics.seconds}s, errores: ${metrics.errorCount}, pistas: ${metrics.hintsUsed}).`,
+    true,
+  );
+  setCompletionRewards({ state: 'pending', xpGain: 0, eloChange: 0, result: '' });
+
+  void sudokuRepository.closeActiveProgress(
+    activeProgressStateRef.current,
+    'completada',
+    { silent: true },
+  );
+
+  // Actualizar mejor tiempo local siempre
+  void sudokuRepository.updateBestTime(difficulty.label, metrics.seconds);
+
+  // Invalidar hasSavedGame en el ProfileProvider
+  void recheckSavedGame();
+  void refresh(); 
+  
+  if (!isAuthenticated || !accessToken) {
+    setCompletionRewards({ state: 'unavailable', xpGain: 0, eloChange: 0, result: '' });
+    return;
+  }
+
+  try {
+    const rewards = await sudokuRepository.handleSudokuCompletion(accessToken, {
+      score: nextScore,
       seconds: metrics.seconds,
       errorCount: metrics.errorCount,
       hintsUsed: metrics.hintsUsed,
       difficulty,
+      seed,
+      seedId,
+      currentUnlockedBadges: unlockedBadges,
     });
 
-    setCompleted(true);
-    setScore(nextScore);
-    setStatus(
-      `Sudoku completado. Puntaje final: ${nextScore} (tiempo: ${metrics.seconds}s, errores: ${metrics.errorCount}, pistas: ${metrics.hintsUsed}).`,
-      true,
-    );
-    setCompletionRewards({ state: 'pending', xpGain: 0, eloChange: 0, result: '' });
+    setCompletionRewards({
+      state: rewards.persistenceOk ? 'ready' : 'failed',
+      xpGain: rewards.xpGain,
+      eloChange: rewards.eloChange,
+      result: rewards.result,
+    });
 
-    void sudokuRepository.closeActiveProgress(
-      activeProgressStateRef.current,
-      'completada',
-      { silent: true },
-    );
+    if (rewards.persistenceOk && (rewards.xpGain > 0 || rewards.eloChange !== 0)) {
+      const formattedElo = rewards.eloChange > 0
+        ? `+${rewards.eloChange}`
+        : String(rewards.eloChange);
+      setStatus(`XP ganada: ${rewards.xpGain}. ELO: ${formattedElo} (${rewards.result}).`, true);
+    }
+  } catch (error) {
+    const apiError = error as ApiError;
 
-    if (!isAuthenticated || !accessToken) {
-      setCompletionRewards({ state: 'unavailable', xpGain: 0, eloChange: 0, result: '' });
-      return;
+ if (apiError?.status === 401) {
+      setStatus('No se pudo guardar la partida porque tu sesion expiro. Inicia sesion de nuevo.');
+    } else if (isVerified === false) {
+      setStatus(
+        `No se pudo sincronizar puntaje, XP o ELO porque la cuenta ${String((user as SessionUser | null)?.email || 'actual')} no esta verificada.`,
+      );
+    } else {
+      setStatus('No se pudo sincronizar la partida en este momento. Intenta de nuevo en unos segundos.');
     }
 
-    try {
-      const rewards = await sudokuRepository.handleSudokuCompletion(accessToken, {
-        score: nextScore,
-        seconds: metrics.seconds,
-        errorCount: metrics.errorCount,
-        hintsUsed: metrics.hintsUsed,
-        difficulty,
-        seed,
-        seedId,
-        currentUnlockedBadges: unlockedBadges,
-      });
-
-      setCompletionRewards({
-        state: rewards.persistenceOk ? 'ready' : 'failed',
-        xpGain: rewards.xpGain,
-        eloChange: rewards.eloChange,
-        result: rewards.result,
-      });
-
-      if (rewards.persistenceOk && (rewards.xpGain > 0 || rewards.eloChange !== 0)) {
-        const formattedElo = rewards.eloChange > 0
-          ? `+${rewards.eloChange}`
-          : String(rewards.eloChange);
-        setStatus(`XP ganada: ${rewards.xpGain}. ELO: ${formattedElo} (${rewards.result}).`, true);
-      }
-    } catch (error) {
-      const apiError = error as ApiError;
-
-      if (apiError?.status === 401) {
-        setStatus('No se pudo guardar la partida porque tu sesion expiro. Inicia sesion de nuevo.');
-      } else if (isVerified === false) {
-        setStatus(
-          `No se pudo sincronizar puntaje, XP o ELO porque la cuenta ${String((user as SessionUser | null)?.email || 'actual')} no esta verificada.`,
-        );
-      } else {
-        setStatus('No se pudo sincronizar la partida en este momento. Intenta de nuevo en unos segundos.');
-      }
-
-      setCompletionRewards({ state: 'failed', xpGain: 0, eloChange: 0, result: '' });
-    }
+    setCompletionRewards({ state: 'failed', xpGain: 0, eloChange: 0, result: '' });
   }
+}
+
+
 
   function handleClearCell() {
     if (!selectedCell || paused || completed) return false;
@@ -497,26 +510,31 @@ export function useLocalSudokuGame() {
 
     let cancelled = false;
 
-    async function bootstrapGame() {
-      if (isAuthenticated && accessToken) {
-        try {
-          const progressRecord = await sudokuRepository.prefetchOfficialSeed;
-          const snapshot = normalizeProgressSnapshot(progressRecord);
-          if (!cancelled && snapshot && !snapshot.completed) {
-            setPendingResumeSnapshot(snapshot);
-            setShowResumePrompt(true);
-            setStatus('Encontramos una partida anterior pendiente. Deseas continuarla?');
-            return;
-          }
-        } catch (error) {
-          console.warn('No se pudo consultar la partida activa de Sudoku:', error);
-        }
-      }
+async function bootstrapGame() {
+  if (initialDifficultyKey) {
+    await startNewGame(initialDifficultyKey, { closePreviousActive: true });
+    return;
+  }
 
-      if (!cancelled) {
-        await startNewGame(difficultyLevels[2].key, { closePreviousActive: false });
-      }
+  try {
+    const snapshot = await sudokuRepository.getActiveProgress(
+      isAuthenticated && accessToken ? accessToken : null,
+    );
+
+    if (!cancelled && snapshot && !snapshot.completed) {
+      setPendingResumeSnapshot(snapshot);
+      setShowResumePrompt(true);
+      setStatus('Encontramos una partida anterior pendiente. Deseas continuarla?');
+      return;
     }
+  } catch (error) {
+    console.warn('No se pudo consultar la partida activa de Sudoku:', error);
+  }
+
+  if (!cancelled) {
+    await startNewGame(difficultyLevels[2].key, { closePreviousActive: false });
+  }
+}
 
     void bootstrapGame();
     return () => { cancelled = true; };
@@ -667,8 +685,13 @@ export function useLocalSudokuGame() {
     applyHint,
     undoLastMove,
     clearSelectedCell: handleClearCell,
+    solution,
   };
 }
 
 
+
+function refresh() {
+  throw new Error('Function not implemented.');
+}
 

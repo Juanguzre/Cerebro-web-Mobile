@@ -10,7 +10,10 @@ import {
     type PropsWithChildren,
 } from 'react';
 
-import { type ProfileBadgeKey, type ProfileFrameKey } from '@/components/profile/profileCustomization';
+import {
+    type ProfileBadgeKey,
+    type ProfileFrameKey,
+} from '@/components/profile/profileCustomization';
 import { useAuth } from '@/context/AuthProvider';
 import {
     DEFAULT_BADGES_STATE,
@@ -27,48 +30,69 @@ type ProfileContextValue = {
   modeStats: ProfileModeStats;
   badges: ProfileBadgesState;
   loading: boolean;
+  hasSavedGame: boolean;
   selectedFrame: ProfileFrameKey | null;
   setSelectedFrame: (frame: ProfileFrameKey | null) => void;
   setSelectedBadges: (badges: (ProfileBadgeKey | null)[]) => void;
   refresh: () => Promise<void>;
+  recheckSavedGame: () => Promise<void>;
 };
 
 const ProfileContext = createContext<ProfileContextValue | undefined>(undefined);
 
 export function ProfileProvider({ children }: PropsWithChildren) {
   const { accessToken, isAuthenticated, user } = useAuth();
+
   const [profile, setProfile] = useState<ProfileData>(DEFAULT_PROFILE_DATA);
   const [modeStats, setModeStats] = useState<ProfileModeStats>(DEFAULT_PROFILE_MODE_STATS);
   const [badges, setBadges] = useState<ProfileBadgesState>(DEFAULT_BADGES_STATE);
   const [loading, setLoading] = useState(false);
+  const [hasSavedGame, setHasSavedGame] = useState(false);
   const [selectedFrame, setSelectedFrame] = useState<ProfileFrameKey | null>(null);
 
   const userId = String(user?.sub || user?.id || '').trim();
 
+  const resetState = useCallback(() => {
+    setProfile(DEFAULT_PROFILE_DATA);
+    setModeStats(DEFAULT_PROFILE_MODE_STATS);
+    setBadges(DEFAULT_BADGES_STATE);
+    setHasSavedGame(false);
+    setSelectedFrame(null);
+  }, []);
+
   const loadProfileData = useCallback(async () => {
     if (!isAuthenticated || !accessToken) {
-      setProfile(DEFAULT_PROFILE_DATA);
-      setModeStats(DEFAULT_PROFILE_MODE_STATS);
-      setBadges(DEFAULT_BADGES_STATE);
-      setSelectedFrame(null);
+      resetState();
       return;
     }
 
     try {
       setLoading(true);
-      const result = await profileRepository.loadProfile(
-        accessToken,
-        userId,
-        user ?? null,
-      );
+
+      const [result, savedGame] = await Promise.all([
+        profileRepository.loadProfile(accessToken, userId, user ?? null),
+        profileRepository.checkSavedGame(accessToken),
+      ]);
 
       setProfile(result.profile);
       setModeStats(result.modeStats);
       setBadges(result.badges);
+      setHasSavedGame(savedGame);
     } finally {
       setLoading(false);
     }
-  }, [accessToken, isAuthenticated, userId, user]);
+  }, [accessToken, isAuthenticated, userId, user, resetState]);
+
+  const recheckSavedGame = useCallback(async () => {
+    if (!isAuthenticated || !accessToken) return;
+
+    try {
+      const savedGame = await profileRepository.checkSavedGame(accessToken);
+      setHasSavedGame(savedGame);
+    } catch {
+      // mantener el estado anterior en caso de fallo
+    }
+  }, [accessToken, isAuthenticated]);
 
   useEffect(() => {
     void loadProfileData();
@@ -87,19 +111,23 @@ export function ProfileProvider({ children }: PropsWithChildren) {
       modeStats,
       badges,
       loading,
+      hasSavedGame,
       selectedFrame,
       setSelectedFrame,
       setSelectedBadges,
       refresh: loadProfileData,
+      recheckSavedGame,
     }),
     [
       profile,
       modeStats,
       badges,
       loading,
+      hasSavedGame,
       selectedFrame,
       setSelectedBadges,
       loadProfileData,
+      recheckSavedGame,
     ],
   );
 
@@ -125,7 +153,11 @@ export function useProfileIfAuthenticated() {
   const { isAuthenticated } = useAuth();
 
   if (!isAuthenticated) return null;
-  if (!context) throw new Error('useProfile must be used within ProfileProvider');
+
+  if (!context) {
+    throw new Error('useProfile must be used within ProfileProvider');
+  }
 
   return context;
 }
+

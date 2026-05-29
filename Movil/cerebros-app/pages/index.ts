@@ -1,3 +1,5 @@
+//pages/index.ts
+
 export { default as AccountDeletionPage } from './AccountDeletionPage';
 export { default as AuthRequiredPage } from './AuthRequiredPage';
 export { default as ConfirmEmailPage } from './ConfirmEmailPage';
@@ -17,3 +19,4 @@ export { default as TournamentExplorePage } from './TournamentExplorePage';
 export { default as TournamentJoinedPage } from './TournamentJoinedPage';
 export { default as TournamentOwnedPage } from './TournamentOwnedPage';
 export { default as TournamentStatsPage } from './TournamentStatsPage';
+

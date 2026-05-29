@@ -24,6 +24,7 @@ import { type ProfileApi } from '@/services/api/profileApi';
 import { type PvpApi } from '@/services/api/pvpApi';
 import { type SudokuApi } from '@/services/api/sudokuApi';
 import { type TournamentApi } from '@/services/api/tournamentApi';
+import { normalizeProgressSnapshot } from '../sudoku/sudokuProgress';
 
 const GAME_ID_SUDOKU = 'uVsB-k2rjora';
 
@@ -219,9 +220,22 @@ export function createProfileRepository(
     return { unlocked: allUnlocked, selected };
   }
 
-  return {
-    loadProfile,
-    loadBadgesOnly,
-  };
+  async function checkSavedGame(accessToken: string): Promise<boolean> {
+  try {
+    const progressRecord = await sudokuApi.getActiveSudokuProgress(accessToken);
+    const snapshot = normalizeProgressSnapshot(progressRecord);
+    return Boolean(snapshot && !snapshot.completed);
+  } catch {
+    return false;
+  }
+}
+
+return {
+  loadProfile,
+  loadBadgesOnly,
+  checkSavedGame, // ← nuevo
+};
+
+
 }
 

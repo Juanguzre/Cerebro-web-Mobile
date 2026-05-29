@@ -300,4 +300,52 @@ export function buildPvpStats(ranking: {
   return { elo, victories, defeats, total, winRate };
 }
 
+export function parseBestTimesFromStats(
+  sudokuStats: string[],
+): Record<string, number | null> {
+  const result: Record<string, number | null> = {};
+
+  for (const level of difficultyLevels) {
+    const key = level.label.toLowerCase();
+    const line = sudokuStats.find((stat) =>
+      stat.toLowerCase().startsWith(`mejor tiempo ${key}:`),
+    );
+
+    if (!line) {
+      result[key] = null;
+      continue;
+    }
+
+    const rawValue = line.split(':').slice(1).join(':').trim();
+
+    if (rawValue === '-' || !rawValue) {
+      result[key] = null;
+      continue;
+    }
+
+    const match = rawValue.match(/^(\d+)m\s+(\d+)s$/);
+    if (match) {
+      result[key] = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+      continue;
+    }
+
+    result[key] = null;
+  }
+
+  return result;
+}
+
+export function normalizeLocalBestTimes(
+  raw: Record<string, number>,
+): Record<string, number | null> {
+  const result: Record<string, number | null> = {};
+
+  for (const level of difficultyLevels) {
+    const key = level.label.toLowerCase();
+    result[key] = raw[key] ?? null;
+  }
+
+  return result;
+}
+
 

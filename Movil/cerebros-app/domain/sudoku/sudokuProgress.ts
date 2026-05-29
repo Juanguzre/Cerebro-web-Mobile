@@ -5,7 +5,7 @@ import {
     difficultyLevels,
     getDifficultyByKey,
     getHintLimit,
-} from '@/services/apiServices';
+} from '@/services';
 
 import {
     type SudokuBoard,

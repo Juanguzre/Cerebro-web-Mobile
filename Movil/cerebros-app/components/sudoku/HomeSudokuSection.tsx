@@ -1,11 +1,11 @@
+// components/sudoku/HomeSudokuSection.tsx
+
 import { BlurView } from 'expo-blur';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, IconButton, Menu, Portal, ProgressBar, Text, useTheme } from 'react-native-paper';
+import { Button, Chip, Dialog, IconButton, Portal, ProgressBar, Text, useTheme } from 'react-native-paper';
 
 import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
-import { difficultyLevels } from '@/services';
 
 import { SudokuBoard } from './SudokuBoard';
 import { SudokuControlsPanel } from './SudokuControlsPanel';
@@ -28,10 +28,14 @@ const darkPalette = {
   chipBg: '#31363f',
 };
 
-export function HomeSudokuSection() {
+type HomeSudokuSectionProps = {
+  initialDifficultyKey?: string;
+};
+
+export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionProps) {
   const theme = useTheme();
   const palette = theme.dark ? darkPalette : lightPalette;
-  const [menuVisible, setMenuVisible] = useState(false);
+
   const {
     difficulty,
     difficultyKey,
@@ -62,41 +66,29 @@ export function HomeSudokuSection() {
     applyHint,
     undoLastMove,
     clearSelectedCell,
-  } = useLocalSudokuGame();
+    solution,
+  } = useLocalSudokuGame(initialDifficultyKey);
 
   const locked = paused || completed || showResumePrompt;
   const pauseOverlayVisible = paused && !completed;
   const topControlsLocked = pauseOverlayVisible || showResumePrompt;
 
+  function finishGame(solution: any) {
+    throw new Error('Function not implemented.');
+  }
+
   return (
     <View style={styles.content}>
+
+
+
       <View style={styles.topRow}>
-        <Menu
-          visible={menuVisible}
-          onDismiss={() => setMenuVisible(false)}
-          anchor={
-            <Button
-              mode="outlined"
-              disabled={topControlsLocked}
-              onPress={() => setMenuVisible(true)}
-              textColor={palette.text}
-              style={{ borderColor: palette.border, backgroundColor: palette.surface }}
-            >
-              {difficulty.label}
-            </Button>
-          }
+        <Text
+          variant="titleMedium"
+          style={{ color: palette.text, fontWeight: '700' }}
         >
-          {difficultyLevels.map((level) => (
-            <Menu.Item
-              key={level.key}
-              title={level.label}
-              onPress={() => {
-                setMenuVisible(false);
-                void startNewGame(level.key);
-              }}
-            />
-          ))}
-        </Menu>
+          {difficulty.label}
+        </Text>
         <View style={styles.playerActionsRow}>
           <IconButton
             icon="pause"
@@ -106,15 +98,6 @@ export function HomeSudokuSection() {
             containerColor={palette.chipBg}
             iconColor={palette.text}
             accessibilityLabel="Pausar"
-          />
-          <IconButton
-            icon="plus"
-            mode="contained"
-            disabled={topControlsLocked}
-            onPress={() => void startNewGame(difficultyKey)}
-            containerColor={palette.accent}
-            iconColor="#ffffff"
-            accessibilityLabel="Nuevo juego"
           />
         </View>
       </View>
@@ -221,7 +204,11 @@ export function HomeSudokuSection() {
 
 
       <Portal>
-        <Dialog visible={showResumePrompt} onDismiss={() => undefined} style={styles.dialogNoRadius}>
+        <Dialog
+          visible={showResumePrompt}
+          onDismiss={() => undefined}
+          style={styles.dialogNoRadius}
+        >
           <Dialog.Title>Partida pendiente</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">
@@ -276,8 +263,14 @@ export function HomeSudokuSection() {
             ) : null}
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => void startNewGame(difficultyKey)}>Jugar otra vez</Button>
+            <Button onPress={() => void startNewGame(difficultyKey)}>
+              Jugar otra vez
+            </Button>
+             <Button onPress={() => setShowAchievementPopup(true)}>
+              Cerrar
+            </Button>
           </Dialog.Actions>
+
         </Dialog>
 
         <Dialog
@@ -322,11 +315,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -386,3 +374,5 @@ const styles = StyleSheet.create({
     gap: 2,
   },
 });
+
+

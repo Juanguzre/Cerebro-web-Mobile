@@ -63,6 +63,7 @@ export type ProfileState = {
   modeStats: ProfileModeStats;
   badges: ProfileBadgesState;
   loading: boolean;
+  hasSavedGame: boolean;
 };
 
 export const DEFAULT_PROFILE_DATA: ProfileData = {
@@ -94,3 +95,4 @@ export const DEFAULT_BADGES_STATE: ProfileBadgesState = {
   unlocked: new Set(),
   selected: Array(6).fill(null),
 };
+

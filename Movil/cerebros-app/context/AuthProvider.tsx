@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import { type AuthSession, type SessionUser } from '@/domain/auth/types';
-import { authRepository } from '@/services/instances';
+import { authRepository, sudokuMigration } from '@/services/instances';
 
 type LoginCredentials = {
   email: string;
@@ -75,6 +75,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const login = useCallback(async (credentials: LoginCredentials) => {
     const hydrated = await authRepository.login(credentials);
     setSession(hydrated);
+      const accessToken = hydrated.c1AccessToken || hydrated.accessToken;
+  if (accessToken) {
+    void sudokuMigration.migrateLocalProgress(accessToken);
+  }
     return hydrated;
   }, []);
 
