@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Dialog, IconButton, Menu, Portal, ProgressBar, Text, useTheme } from 'react-native-paper';
 
-import { formatSudokuTime } from '@/context';
+import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
 import { difficultyLevels } from '@/services';
 

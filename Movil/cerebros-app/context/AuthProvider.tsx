@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import { type AuthSession, type SessionUser } from '@/domain/auth/types';
-import { authRepository } from '@/services';
+import { authRepository } from '@/services/instances';
 
 type LoginCredentials = {
   email: string;

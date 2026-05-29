@@ -1,12 +1,6 @@
-import { createContext } from 'react';
 
-import {
-  type AuthSession,
-  type AuthTokensResponse,
-  type SessionUser
-} from '@/services';
 
-type LoginCredentials = {
+/* type LoginCredentials = {
   email: string;
   password: string;
   [key: string]: unknown;
@@ -49,7 +43,7 @@ function getStringField(source: SessionUser = {}, keys: string[]) {
   }
 
   return '';
-}
+} */
 
 /* function getResolvedUserName(sessionUser: SessionUser = {}, verifiedUser: SessionUser = {}) {
   const sessionName =

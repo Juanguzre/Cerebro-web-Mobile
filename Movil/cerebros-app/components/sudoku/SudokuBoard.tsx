@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
 import { Text, useTheme } from 'react-native-paper';
 
-import { useSudokuGame } from '@/context';
+import { useSudokuGame } from '@/context/SudokuGameProvider';
 
 type SudokuBoardProps = {
   ariaLabel?: string;
