@@ -1,19 +1,6 @@
 // pages/HomePage.tsx
 
-/* import { View } from 'react-native';
-import { Text } from 'react-native-paper';
-
-
-
-export default function HomePage() {
-  return (
-    <View>
-      <Text>HomePage</Text>
-    </View>
-  );
-} */
-
- import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -50,7 +37,6 @@ const darkPalette = {
   accent: '#76abae',
 };
 
-//const isFocused = useIsFocused();
 
 export default function HomePage() {
   const router = useRouter();

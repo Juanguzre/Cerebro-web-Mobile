@@ -109,7 +109,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   const [achievementPopupItems, setAchievementPopupItems] = useState<AchievementPopupItem[]>([]);
   const [streakMessage, setStreakMessage] = useState('');
   const [unlockedBadges, setUnlockedBadges] = useState<Set<ProfileBadgeKey>>(new Set());
-  const { recheckSavedGame } = useProfile();
+  const { recheckSavedGame, refresh } = useProfile();
 
   
   const hintsUsedRef = useRef(0);
@@ -686,12 +686,8 @@ async function bootstrapGame() {
     undoLastMove,
     clearSelectedCell: handleClearCell,
     solution,
+    finishGame,
   };
 }
 
-
-
-function refresh() {
-  throw new Error('Function not implemented.');
-}
 

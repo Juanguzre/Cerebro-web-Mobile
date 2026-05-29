@@ -7,6 +7,8 @@ import { Button, Chip, Dialog, IconButton, Portal, ProgressBar, Text, useTheme }
 import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
 
+import React from 'react';
+import { DebugFinishButton } from './DebugFinishButton';
 import { SudokuBoard } from './SudokuBoard';
 import { SudokuControlsPanel } from './SudokuControlsPanel';
 
@@ -66,16 +68,15 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
     applyHint,
     undoLastMove,
     clearSelectedCell,
+    finishGame,
     solution,
   } = useLocalSudokuGame(initialDifficultyKey);
 
   const locked = paused || completed || showResumePrompt;
   const pauseOverlayVisible = paused && !completed;
   const topControlsLocked = pauseOverlayVisible || showResumePrompt;
+  const [isClosedManually, setIsClosedManually] = React.useState(false);
 
-  function finishGame(solution: any) {
-    throw new Error('Function not implemented.');
-  }
 
   return (
     <View style={styles.content}>
@@ -83,6 +84,7 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
 
 
       <View style={styles.topRow}>
+
         <Text
           variant="titleMedium"
           style={{ color: palette.text, fontWeight: '700' }}
@@ -101,6 +103,8 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
           />
         </View>
       </View>
+
+      <DebugFinishButton onFinish={() => void finishGame(solution)} />
 
       <View style={styles.actionsRow}>
         <Chip
@@ -222,7 +226,7 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
         </Dialog>
 
         <Dialog
-          visible={completed}
+          visible={completed && !isClosedManually}
           onDismiss={() => void startNewGame(difficultyKey)}
           style={styles.dialogNoRadius}
         >
@@ -266,7 +270,7 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
             <Button onPress={() => void startNewGame(difficultyKey)}>
               Jugar otra vez
             </Button>
-             <Button onPress={() => setShowAchievementPopup(true)}>
+            <Button onPress={() => setIsClosedManually(true)}>
               Cerrar
             </Button>
           </Dialog.Actions>
@@ -305,9 +309,11 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
 
 const styles = StyleSheet.create({
   content: {
-    gap: 10,
+
+    flex: 1,           // ← ocupar todo el espacio disponible
+    gap: 20,           // ← reducir gap de 30 a 10
     paddingHorizontal: 12,
-    paddingTop: 10,
+    paddingTop: 10,    // ← agregar paddingTop
     paddingBottom: 8,
   },
   topRow: {
