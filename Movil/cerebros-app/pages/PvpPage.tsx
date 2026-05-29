@@ -5,7 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { Button, Text } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { appRoutes } from "@/routes";
 
