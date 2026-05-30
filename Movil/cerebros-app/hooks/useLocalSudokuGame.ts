@@ -11,6 +11,7 @@ import { useProfile } from '@/context/ProfileProvider';
 import { useSudokuGame } from '@/context/SudokuGameProvider';
 import { buildGame, buildTrackedGame } from '@/domain/sudoku/sudokuGame';
 import {
+  buildActiveProgressPayload,
   canPersistActiveProgress,
   snapshotToHydration,
   type ActiveProgressState,
@@ -38,6 +39,7 @@ import {
   type SudokuDifficultyLevel,
 } from '@/services';
 import { sudokuRepository } from '@/services/instances';
+import { sudokuProgressStorage } from '@/services/storage/sudokuProgressStorage';
 
 const ACTIVE_PROGRESS_SAVE_INTERVAL_MS = 30000;
 const UNDO_HISTORY_LIMIT = 200;
@@ -575,6 +577,31 @@ async function bootstrapGame() {
   ]);
 
   useEffect(() => {
+  if (!board.length || completed) return;
+
+  void sudokuProgressStorage.setActiveProgress(
+    buildActiveProgressPayload(
+      activeProgressStateRef.current,
+    ) as unknown as SavedSudokuSnapshot,
+  );
+}, [board]);
+
+// ─── Sincronizar con backend cada 30s — solo si autenticado ──────────────────
+useEffect(() => {
+  if (!isAuthenticated || !accessToken) return undefined;
+  if (!canPersistActiveProgress(activeProgressStateRef.current)) return undefined;
+
+  const interval = setInterval(() => {
+    void sudokuRepository.saveActiveProgress(
+      activeProgressStateRef.current,
+      { silent: true },
+    );
+  }, ACTIVE_PROGRESS_SAVE_INTERVAL_MS);
+
+  return () => clearInterval(interval);
+}, [board.length, completed, isAuthenticated, accessToken, difficultyKey]);
+
+  useEffect(() => {
     if (paused || completed || board.length === 0 || !isGameViewActive) return undefined;
     const interval = setInterval(() => {
       setSeconds((current) => current + 1);
@@ -598,17 +625,7 @@ async function bootstrapGame() {
     void finishGame(board);
   }, [board, completed, solution]);
 
-  useEffect(() => {
-    if (!canPersistActiveProgress(activeProgressStateRef.current)) return undefined;
-    const interval = setInterval(() => {
-      void sudokuRepository.saveActiveProgress(
-        activeProgressStateRef.current,
-        { silent: true },
-      );
-    }, ACTIVE_PROGRESS_SAVE_INTERVAL_MS);
-    return () => clearInterval(interval);
-  }, [board.length, completed, isAuthenticated, accessToken, difficultyKey]);
-
+  
   useEffect(() => {
      const subscription = AppState.addEventListener('change', (nextState) => {
       setAppState(nextState);

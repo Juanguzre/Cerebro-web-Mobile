@@ -1,39 +1,39 @@
 // domain/sudoku/sudokuRepository.ts
 
 import {
-    achievementIdKeyMap,
-    profileBadgeOptions,
-    type ProfileBadgeKey,
+  achievementIdKeyMap,
+  profileBadgeOptions,
+  type ProfileBadgeKey,
 } from '@/components/profile/profileCustomization';
 import {
-    calculateEloDelta,
-    calculatePerformanceState,
-    getVirtualOpponentRating,
-    getXpByDifficulty,
-    resolveCompletionResult,
-    type CompletionResult,
+  calculateEloDelta,
+  calculatePerformanceState,
+  getVirtualOpponentRating,
+  getXpByDifficulty,
+  resolveCompletionResult,
+  type CompletionResult,
 } from '@/domain/sudoku/sudokuElo';
 import {
-    buildActiveProgressPayload,
-    canPersistActiveProgress,
-    normalizeProgressSnapshot,
-    type ActiveProgressState,
-    type SavedSudokuSnapshot,
+  buildActiveProgressPayload,
+  canPersistActiveProgress,
+  normalizeProgressSnapshot,
+  type ActiveProgressState,
+  type SavedSudokuSnapshot,
 } from '@/domain/sudoku/sudokuProgress';
 import {
-    type SudokuDifficultyLevel,
+  type SudokuDifficultyLevel,
 } from '@/services';
 import {
-    type AchievementApi,
+  type AchievementApi,
 } from '@/services/api/achievementApi';
 import {
-    type ProfileApi,
+  type ProfileApi,
 } from '@/services/api/profileApi';
 import {
-    type SudokuApi,
+  type SudokuApi,
 } from '@/services/api/sudokuApi';
 import {
-    type SudokuProgressStorage,
+  type SudokuProgressStorage,
 } from '@/services/storage/sudokuProgressStorage';
 
 const GAME_ID_SUDOKU = 'uVsB-k2rjora';
@@ -109,39 +109,29 @@ export function createSudokuRepository(
   profileApi: ProfileApi,
   progressStorage: SudokuProgressStorage,
 ) {
+
+
   async function saveActiveProgress(
-    snapshot: ActiveProgressState,
-    options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
-  ) {
-    if (!canPersistActiveProgress(snapshot)) return;
+  snapshot: ActiveProgressState,
+  options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
+) {
+  // Solo backend — local lo maneja el hook directamente
+  if (!canPersistActiveProgress(snapshot)) return;
+  if (!snapshot.isAuthenticated || !snapshot.accessToken) return;
 
-    // Sin sesión → guardar local
-    if (!snapshot.isAuthenticated || !snapshot.accessToken) {
-      await progressStorage.setActiveProgress(
-        buildActiveProgressPayload(snapshot) as unknown as SavedSudokuSnapshot,
-      );
-      return;
-    }
-
-    // Con sesión → intentar backend, fallback a local si falla
-    try {
-      await sudokuApi.upsertActiveSudokuProgress(
-        snapshot.accessToken,
-        buildActiveProgressPayload(snapshot),
-        { skipAuthRefresh: Boolean(options.skipAuthRefresh) },
-      );
-      // Si el backend ok, limpiar local por si había fallback previo
-      await progressStorage.clearActiveProgress();
-    } catch (error) {
-      if (!options.silent) {
-        console.warn('No se pudo guardar la partida activa de Sudoku:', error);
-      }
-      // Fallback → guardar local
-      await progressStorage.setActiveProgress(
-        buildActiveProgressPayload(snapshot) as unknown as SavedSudokuSnapshot,
-      );
+  try {
+    await sudokuApi.upsertActiveSudokuProgress(
+      snapshot.accessToken,
+      buildActiveProgressPayload(snapshot),
+      { skipAuthRefresh: Boolean(options.skipAuthRefresh) },
+    );
+  } catch (error) {
+    if (!options.silent) {
+      console.warn('No se pudo guardar la partida activa de Sudoku:', error);
     }
   }
+}
+
 
   async function closeActiveProgress(
     snapshot: ActiveProgressState,

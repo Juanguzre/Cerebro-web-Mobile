@@ -13,7 +13,6 @@ import { request } from '@/services/apiServices';
 import { authStorage } from '@/services/storage/authStorage';
 import { sudokuProgressStorage } from '@/services/storage/sudokuProgressStorage';
 
-
 export const authApi = createAuthApi(request);
 export const achievementApi = createAchievementApi(request);
 export const profileApi = createProfileApi(request);
@@ -35,6 +34,7 @@ export const profileRepository = createProfileRepository(
   achievementApi,
   tournamentApi,
   pvpApi,
+  sudokuProgressStorage
 );
 
 export const sudokuMigration = createSudokuMigration(
