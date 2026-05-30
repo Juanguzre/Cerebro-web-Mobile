@@ -7,7 +7,7 @@ type DebugFinishButtonProps = {
 };
 
 export function DebugFinishButton({ onFinish }: DebugFinishButtonProps) {
-  if (!__DEV__) return null;
+  
 
   return (
     <Button

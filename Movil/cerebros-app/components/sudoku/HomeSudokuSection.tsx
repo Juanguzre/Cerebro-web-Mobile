@@ -7,7 +7,9 @@ import { Button, Chip, Dialog, IconButton, Portal, ProgressBar, Text, useTheme }
 import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
 
+import { useHeaderHeight } from '@react-navigation/elements';
 import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DebugFinishButton } from './DebugFinishButton';
 import { SudokuBoard } from './SudokuBoard';
 import { SudokuControlsPanel } from './SudokuControlsPanel';
@@ -37,7 +39,7 @@ type HomeSudokuSectionProps = {
 export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionProps) {
   const theme = useTheme();
   const palette = theme.dark ? darkPalette : lightPalette;
-
+  const headerHeight = useHeaderHeight();
   const {
     difficulty,
     difficultyKey,
@@ -76,35 +78,36 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
   const pauseOverlayVisible = paused && !completed;
   const topControlsLocked = pauseOverlayVisible || showResumePrompt;
   const [isClosedManually, setIsClosedManually] = React.useState(false);
-
+const insets = useSafeAreaInsets();
 
   return (
-    <View style={styles.content}>
+    <View style={[styles.content, { paddingTop: headerHeight + 10 }]}>
 
 
+      <View style={styles.topControls}>
+        <DebugFinishButton onFinish={() => void finishGame(solution)} />
 
-      <View style={styles.topRow}>
-
-        <Text
-          variant="titleMedium"
-          style={{ color: palette.text, fontWeight: '700' }}
-        >
-          {difficulty.label}
-        </Text>
-        <View style={styles.playerActionsRow}>
-          <IconButton
-            icon="pause"
-            mode="contained"
-            disabled={topControlsLocked || completed}
-            onPress={() => setPaused(true)}
-            containerColor={palette.chipBg}
-            iconColor={palette.text}
-            accessibilityLabel="Pausar"
-          />
+        <View style={styles.topRow}>
+          <Text
+            variant="titleMedium"
+            style={{ color: palette.text, fontWeight: '700' }}
+          >
+            {difficulty.label}
+          </Text>
+          <View style={styles.playerActionsRow}>
+            <IconButton
+              icon="pause"
+              mode="contained"
+              disabled={topControlsLocked || completed}
+              onPress={() => setPaused(true)}
+              containerColor={palette.chipBg}
+              iconColor={palette.text}
+              accessibilityLabel="Pausar"
+            />
+          </View>
         </View>
       </View>
 
-      <DebugFinishButton onFinish={() => void finishGame(solution)} />
 
       <View style={styles.actionsRow}>
         <Chip
@@ -309,12 +312,15 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
 
 const styles = StyleSheet.create({
   content: {
-
-    flex: 1,           // ← ocupar todo el espacio disponible
-    gap: 20,           // ← reducir gap de 30 a 10
+    flex: 1,
+    gap: 20,
     paddingHorizontal: 12,
-    paddingTop: 10,    // ← agregar paddingTop
     paddingBottom: 8,
+    
+  },
+  topControls: {
+    paddingTop: 80,
+    gap: 8,
   },
   topRow: {
     flexDirection: 'row',
