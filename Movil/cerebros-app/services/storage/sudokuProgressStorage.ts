@@ -1,9 +1,9 @@
 // services/storage/sudokuProgressStorage.ts
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { type SavedSudokuSnapshot } from '@/domain/sudoku/sudokuProgress';
-import { resolveConfig } from '@/services/config';
+import { type SavedSudokuSnapshot } from "@/domain/sudoku/sudokuProgress";
+import { resolveConfig } from "@/services/config";
 
 export type LocalSudokuStorage = {
   activeProgress: SavedSudokuSnapshot | null;
@@ -52,6 +52,7 @@ export const sudokuProgressStorage = {
   },
 
   async setActiveProgress(snapshot: SavedSudokuSnapshot): Promise<void> {
+    console.log("Saving active progress to storage", snapshot);
     const data = await readStorage();
     await writeStorage({ ...data, activeProgress: snapshot });
   },

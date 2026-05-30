@@ -23,6 +23,7 @@ import {
   type ProfileData,
   type ProfileModeStats,
 } from '@/domain/profile/types';
+import { type SavedSudokuSnapshot } from '@/domain/sudoku/sudokuProgress';
 import { profileRepository } from '@/services/instances';
 
 type ProfileContextValue = {
@@ -30,10 +31,18 @@ type ProfileContextValue = {
   modeStats: ProfileModeStats;
   badges: ProfileBadgesState;
   loading: boolean;
+  // ─── Session ───────────────────────────────────────────────────────────────
+  // hasSavedGame is kept for backward compat (HomePage, etc.)
   hasSavedGame: boolean;
+  // resolvedSnapshot is the winner after comparing local + remote.
+  // useLocalSudokuGame reads this instead of fetching again on mount.
+  resolvedSnapshot: SavedSudokuSnapshot | null;
+  snapshotLoading: boolean;
+  // ─── Customization ─────────────────────────────────────────────────────────
   selectedFrame: ProfileFrameKey | null;
   setSelectedFrame: (frame: ProfileFrameKey | null) => void;
   setSelectedBadges: (badges: (ProfileBadgeKey | null)[]) => void;
+  // ─── Actions ───────────────────────────────────────────────────────────────
   refresh: () => Promise<void>;
   recheckSavedGame: () => Promise<void>;
 };
@@ -48,6 +57,8 @@ export function ProfileProvider({ children }: PropsWithChildren) {
   const [badges, setBadges] = useState<ProfileBadgesState>(DEFAULT_BADGES_STATE);
   const [loading, setLoading] = useState(false);
   const [hasSavedGame, setHasSavedGame] = useState(false);
+  const [resolvedSnapshot, setResolvedSnapshot] = useState<SavedSudokuSnapshot | null>(null);
+  const [snapshotLoading, setSnapshotLoading] = useState(true);
   const [selectedFrame, setSelectedFrame] = useState<ProfileFrameKey | null>(null);
 
   const userId = String(user?.sub || user?.id || '').trim();
@@ -57,43 +68,65 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     setModeStats(DEFAULT_PROFILE_MODE_STATS);
     setBadges(DEFAULT_BADGES_STATE);
     setHasSavedGame(false);
+    setResolvedSnapshot(null);
     setSelectedFrame(null);
   }, []);
 
   const loadProfileData = useCallback(async () => {
-  if (!isAuthenticated || !accessToken) {
-    resetState();
-    // Sin sesión igual verificar local
-    const savedGame = await profileRepository.checkSavedGame(null);
-    setHasSavedGame(savedGame);
-    return;
-  }
+    const token = isAuthenticated && accessToken ? accessToken : null;
 
-  try {
-    setLoading(true);
-    const [result, savedGame] = await Promise.all([
-      profileRepository.loadProfile(accessToken, userId, user ?? null),
-      profileRepository.checkSavedGame(accessToken),
-    ]);
+    // ─── Session resolution — always runs, for guests too ──────────────────
+    setSnapshotLoading(true);
+    try {
+      const snapshot = await profileRepository.resolveSavedSession(token);
+      setResolvedSnapshot(snapshot);
+      setHasSavedGame(snapshot !== null);
+    } catch {
+      setResolvedSnapshot(null);
+      setHasSavedGame(false);
+    } finally {
+      setSnapshotLoading(false);
+    }
 
-    setProfile(result.profile);
-    setModeStats(result.modeStats);
-    setBadges(result.badges);
-    setHasSavedGame(savedGame);
-  } finally {
-    setLoading(false);
-  }
-}, [accessToken, isAuthenticated, userId, user, resetState]);
+    // ─── Profile data — only for authenticated users ────────────────────────
+    if (!isAuthenticated || !accessToken) {
+      resetState();
+      return;
+    }
 
-const recheckSavedGame = useCallback(async () => {
-  const token = isAuthenticated && accessToken ? accessToken : null;
-  try {
-    const savedGame = await profileRepository.checkSavedGame(token);
-    setHasSavedGame(savedGame);
-  } catch {
-    // mantener estado anterior
-  }
-}, [accessToken, isAuthenticated]);
+    try {
+      setLoading(true);
+      const result = await profileRepository.loadProfile(
+        accessToken,
+        userId,
+        user ?? null,
+      );
+
+      setProfile(result.profile);
+      setModeStats(result.modeStats);
+      setBadges(result.badges);
+    } finally {
+      setLoading(false);
+    }
+  }, [accessToken, isAuthenticated, userId, user, resetState]);
+
+  /**
+   * Refetches the saved session snapshot by comparing local + remote again.
+   * Call this after finishing a game, discarding, or starting a new one.
+   */
+  const recheckSavedGame = useCallback(async () => {
+    const token = isAuthenticated && accessToken ? accessToken : null;
+    setSnapshotLoading(true);
+    try {
+      const snapshot = await profileRepository.resolveSavedSession(token);
+      setResolvedSnapshot(snapshot);
+      setHasSavedGame(snapshot !== null);
+    } catch {
+      // Keep previous state on error
+    } finally {
+      setSnapshotLoading(false);
+    }
+  }, [accessToken, isAuthenticated]);
 
   useEffect(() => {
     void loadProfileData();
@@ -113,6 +146,8 @@ const recheckSavedGame = useCallback(async () => {
       badges,
       loading,
       hasSavedGame,
+      resolvedSnapshot,
+      snapshotLoading,
       selectedFrame,
       setSelectedFrame,
       setSelectedBadges,
@@ -125,6 +160,8 @@ const recheckSavedGame = useCallback(async () => {
       badges,
       loading,
       hasSavedGame,
+      resolvedSnapshot,
+      snapshotLoading,
       selectedFrame,
       setSelectedBadges,
       loadProfileData,
@@ -161,4 +198,3 @@ export function useProfileIfAuthenticated() {
 
   return context;
 }
-

@@ -1,28 +1,29 @@
 // hooks/useLocalSudokuGame.ts
+import { useIsFocused } from "@react-navigation/native";
+import { useEffect, useRef, useState } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 
-import { useIsFocused } from '@react-navigation/native';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
-
-import { type ProfileBadgeKey } from '@/components/profile/profileCustomization';
-import { useAppPreferences } from '@/context';
-import { useAuth } from '@/context/AuthProvider';
-import { useProfile } from '@/context/ProfileProvider';
-import { useSudokuGame } from '@/context/SudokuGameProvider';
-import { buildGame, buildTrackedGame } from '@/domain/sudoku/sudokuGame';
+import { type ProfileBadgeKey } from "@/components/profile/profileCustomization";
+import { useAppPreferences } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
+import { useProfile } from "@/context/ProfileProvider";
+import { useSudokuGame } from "@/context/SudokuGameProvider";
+import { buildGame, buildTrackedGame } from "@/domain/sudoku/sudokuGame";
 import {
-  buildActiveProgressPayload,
-  canPersistActiveProgress,
   snapshotToHydration,
   type ActiveProgressState,
-  type SavedSudokuSnapshot
-} from '@/domain/sudoku/sudokuProgress';
+  type SavedSudokuSnapshot,
+} from "@/domain/sudoku/sudokuProgress";
+import { useSudokuSave } from "@/domain/sudoku/sudokuProgressSync";
 import {
   type AchievementPopupItem,
   type CompletionRewardsResult,
-} from '@/domain/sudoku/sudokuRepository';
-import { removeCandidateFromPeerNotes, revalidateAllNotes } from '@/domain/sudoku/sudokuRules';
-import { cloneNotes } from '@/domain/sudoku/sudokuUtils';
+} from "@/domain/sudoku/sudokuRepository";
+import {
+  removeCandidateFromPeerNotes,
+  revalidateAllNotes,
+} from "@/domain/sudoku/sudokuRules";
+import { cloneNotes } from "@/domain/sudoku/sudokuUtils";
 import {
   calculateProgress,
   calculateScore,
@@ -37,18 +38,17 @@ import {
   type ApiError,
   type SessionUser,
   type SudokuDifficultyLevel,
-} from '@/services';
-import { sudokuRepository } from '@/services/instances';
-import { sudokuProgressStorage } from '@/services/storage/sudokuProgressStorage';
+} from "@/services";
+import { sudokuApi, sudokuRepository } from "@/services/instances";
+import { sudokuProgressStorage } from "@/services/storage/sudokuProgressStorage";
 
-const ACTIVE_PROGRESS_SAVE_INTERVAL_MS = 30000;
 const UNDO_HISTORY_LIMIT = 200;
 
 type CompletionRewardsState = {
-  state: 'idle' | 'pending' | 'ready' | 'failed' | 'unavailable';
+  state: "idle" | "pending" | "ready" | "failed" | "unavailable";
   xpGain: number;
   eloChange: number;
-  result: CompletionRewardsResult['result'];
+  result: CompletionRewardsResult["result"];
 };
 
 type UndoSnapshot = {
@@ -58,16 +58,17 @@ type UndoSnapshot = {
 };
 
 const INITIAL_COMPLETION_REWARDS: CompletionRewardsState = {
-  state: 'idle',
+  state: "idle",
   xpGain: 0,
   eloChange: 0,
-  result: '',
+  result: "",
 };
 
 export function useLocalSudokuGame(initialDifficultyKey?: string) {
   const isScreenFocused = useIsFocused();
   const { highlightEnabled: preferredHighlightEnabled } = useAppPreferences();
-  const { isAuthenticated, accessToken, isVerified, user, isLoading } = useAuth();
+  const { isAuthenticated, accessToken, isVerified, user, isLoading } =
+    useAuth();
   const {
     puzzle,
     solution,
@@ -91,29 +92,49 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     markCellError,
   } = useSudokuGame();
 
+  // ─── Profile context ────────────────────────────────────────────────────────
+  // resolvedSnapshot: winner from local+remote comparison, resolved by ProfileProvider.
+  // snapshotLoading: true while ProfileProvider is still comparing sources.
+  // We wait for snapshotLoading=false before bootstrapping to avoid a race condition.
+  const { resolvedSnapshot, snapshotLoading, recheckSavedGame, refresh } =
+    useProfile();
+
+  // ─── Unified save handle ────────────────────────────────────────────────────
+  // onMove: call after every countable move (place number, note, hint, clear cell)
+  // saveNow: forced full flush (local + remote) — used on blur, background, finish
+  const { onMove, saveNow, resetFirstSave } = useSudokuSave({
+    progressStorage: sudokuProgressStorage,
+    sudokuApi,
+    onFirstSave: recheckSavedGame, // ← tells ProfileProvider a session now exists
+  });
+
   const [difficultyKey, setDifficultyKey] = useState(
     initialDifficultyKey ?? difficultyLevels[2].key,
   );
   const [paused, setPaused] = useState(false);
-  const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
+  const [appState, setAppState] = useState<AppStateStatus>(
+    AppState.currentState,
+  );
   const [completed, setCompleted] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [errorCount, setErrorCount] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [score, setScore] = useState(0);
   const [seed, setSeed] = useState(0);
-  const [seedId, setSeedId] = useState('');
-  const [showResumePrompt, setShowResumePrompt] = useState(false);
-  const [pendingResumeSnapshot, setPendingResumeSnapshot] = useState<SavedSudokuSnapshot | null>(null);
+  const [seedId, setSeedId] = useState("");
   const [canUndo, setCanUndo] = useState(false);
-  const [completionRewards, setCompletionRewards] = useState(INITIAL_COMPLETION_REWARDS);
+  const [completionRewards, setCompletionRewards] = useState(
+    INITIAL_COMPLETION_REWARDS,
+  );
   const [showAchievementPopup, setShowAchievementPopup] = useState(false);
-  const [achievementPopupItems, setAchievementPopupItems] = useState<AchievementPopupItem[]>([]);
-  const [streakMessage, setStreakMessage] = useState('');
-  const [unlockedBadges, setUnlockedBadges] = useState<Set<ProfileBadgeKey>>(new Set());
-  const { recheckSavedGame, refresh } = useProfile();
+  const [achievementPopupItems, setAchievementPopupItems] = useState<
+    AchievementPopupItem[]
+  >([]);
+  const [streakMessage, setStreakMessage] = useState("");
+  const [unlockedBadges, setUnlockedBadges] = useState<Set<ProfileBadgeKey>>(
+    new Set(),
+  );
 
-  
   const hintsUsedRef = useRef(0);
   const latestMetricsRef = useRef({ seconds: 0, errorCount: 0, hintsUsed: 0 });
   const gameLoadRequestRef = useRef(0);
@@ -123,7 +144,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   const undoHistoryRef = useRef<UndoSnapshot[]>([]);
   const activeProgressStateRef = useRef<ActiveProgressState>({
     isAuthenticated: false,
-    accessToken: '',
+    accessToken: "",
     difficultyKey: difficultyLevels[2].key,
     difficultyLabel: getDifficultyByKey(difficultyLevels[2].key).label,
     board: [],
@@ -139,12 +160,12 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     errorCount: 0,
     hintsUsed: 0,
     seed: 0,
-    seedId: '',
-    status: '',
+    seedId: "",
+    status: "",
   });
 
   const difficulty: SudokuDifficultyLevel = getDifficultyByKey(difficultyKey);
-  const isGameViewActive = isScreenFocused && appState === 'active';
+  const isGameViewActive = isScreenFocused && appState === "active";
 
   function clearUndoHistory() {
     undoHistoryRef.current = [];
@@ -158,7 +179,10 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   function syncHintsUsed(nextHintsUsed: number) {
     const normalized = Math.max(0, Number(nextHintsUsed) || 0);
     hintsUsedRef.current = normalized;
-    latestMetricsRef.current = { ...latestMetricsRef.current, hintsUsed: normalized };
+    latestMetricsRef.current = {
+      ...latestMetricsRef.current,
+      hintsUsed: normalized,
+    };
     setHintsUsed(normalized);
     return normalized;
   }
@@ -168,7 +192,9 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     return {
       board: cloneBoard(board),
       notes: cloneNotes(notes),
-      selectedCell: selectedCell ? { row: selectedCell.row, col: selectedCell.col } : null,
+      selectedCell: selectedCell
+        ? { row: selectedCell.row, col: selectedCell.col }
+        : null,
     };
   }
 
@@ -187,7 +213,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     const previous = undoHistoryRef.current[undoHistoryRef.current.length - 1];
     if (!previous) {
       setCanUndo(false);
-      setStatus('No hay movimientos para deshacer.');
+      setStatus("No hay movimientos para deshacer.");
       return;
     }
 
@@ -197,8 +223,11 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
 
     setBoard(cloneBoard(previous.board));
     setNotes(cloneNotes(previous.notes));
-    setSelectedCell(previous.selectedCell ? { ...previous.selectedCell } : null);
-    setStatus('Movimiento deshecho.', true);
+    setSelectedCell(
+      previous.selectedCell ? { ...previous.selectedCell } : null,
+    );
+    setStatus("Movimiento deshecho.", true);
+    // Undo does NOT call onMove — it reverses a move, not adds one
   }
 
   function pauseActiveGame() {
@@ -219,7 +248,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     syncHintsUsed(Number(snapshot.hintsUsed || 0));
     setScore(0);
     setSeed(Number(snapshot.seed || 0) || 0);
-    setSeedId(String(snapshot.seedId || ''));
+    setSeedId(String(snapshot.seedId || ""));
     latestMetricsRef.current = {
       seconds: Number(snapshot.seconds || 0),
       errorCount: Number(snapshot.errorCount || 0),
@@ -227,27 +256,8 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     };
     clearUndoHistory();
     resetCompletionRewards();
-    setStreakMessage('');
-    setStatus(snapshot.statusMessage || 'Partida anterior reanudada.', true);
-  }
-
-  function resumeSavedGame() {
-    if (!pendingResumeSnapshot) return;
-    hydrateFromSavedSnapshot(pendingResumeSnapshot);
-    setPendingResumeSnapshot(null);
-    setShowResumePrompt(false);
-    setStatus('Partida anterior reanudada.', true);
-  }
-
-  async function discardSavedGame() {
-    setPendingResumeSnapshot(null);
-    setShowResumePrompt(false);
-    await sudokuRepository.closeActiveProgress(
-      activeProgressStateRef.current,
-      'descartada',
-      { silent: true },
-    );
-    await startNewGame(difficultyLevels[2].key, { closePreviousActive: false });
+    setStreakMessage("");
+    setStatus(snapshot.statusMessage || "Partida anterior reanudada.", true);
   }
 
   async function startNewGame(
@@ -256,23 +266,26 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   ) {
     if (
       options.closePreviousActive === true &&
-      canPersistActiveProgress(activeProgressStateRef.current)
+      activeProgressStateRef.current.board.length > 0
     ) {
       void sudokuRepository.closeActiveProgress(
         activeProgressStateRef.current,
-        'descartada',
+        "descartada",
         { silent: true },
       );
     }
+
+    resetFirstSave();
 
     const requestId = gameLoadRequestRef.current + 1;
     gameLoadRequestRef.current = requestId;
     const nextDifficulty = getDifficultyByKey(nextDifficultyKey);
 
     setDifficultyKey(nextDifficultyKey);
-    setStatus('Cargando tablero...');
+    setStatus("Cargando tablero...");
 
-    const cachedSeed = prefetchedSeedByDifficultyRef.current.get(nextDifficultyKey) || null;
+    const cachedSeed =
+      prefetchedSeedByDifficultyRef.current.get(nextDifficultyKey) || null;
     if (cachedSeed) {
       prefetchedSeedByDifficultyRef.current.delete(nextDifficultyKey);
     }
@@ -283,7 +296,6 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
 
     if (requestId !== gameLoadRequestRef.current) return;
 
-    
     hydrateGame({
       puzzle: nextGame.puzzle,
       solution: nextGame.solution,
@@ -302,16 +314,14 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     syncHintsUsed(0);
     setScore(0);
     setSeed(nextGame.seed);
-    setSeedId(nextGame.seedId || '');
-    setPendingResumeSnapshot(null);
-    setShowResumePrompt(false);
+    setSeedId(nextGame.seedId || "");
     setAchievementPopupItems([]);
     setShowAchievementPopup(false);
-    setStreakMessage('');
+    setStreakMessage("");
     latestMetricsRef.current = { seconds: 0, errorCount: 0, hintsUsed: 0 };
     clearUndoHistory();
     resetCompletionRewards();
-    setStatus('Selecciona una celda para comenzar. Las pistas son ilimitadas.');
+    setStatus("Selecciona una celda para comenzar. Las pistas son ilimitadas.");
 
     if (accessToken) {
       void sudokuRepository.prefetchOfficialSeed(
@@ -324,92 +334,122 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   }
 
   async function finishGame(nextBoard = board) {
-  const metrics = latestMetricsRef.current;
-  const nextScore = calculateScore({
-    puzzle,
-    board: nextBoard,
-    solution,
-    seconds: metrics.seconds,
-    errorCount: metrics.errorCount,
-    hintsUsed: metrics.hintsUsed,
-    difficulty,
-  });
-
-  setCompleted(true);
-  setScore(nextScore);
-  setStatus(
-    `Sudoku completado. Puntaje final: ${nextScore} (tiempo: ${metrics.seconds}s, errores: ${metrics.errorCount}, pistas: ${metrics.hintsUsed}).`,
-    true,
-  );
-  setCompletionRewards({ state: 'pending', xpGain: 0, eloChange: 0, result: '' });
-
-  void sudokuRepository.closeActiveProgress(
-    activeProgressStateRef.current,
-    'completada',
-    { silent: true },
-  );
-
-  // Actualizar mejor tiempo local siempre
-  void sudokuRepository.updateBestTime(difficulty.label, metrics.seconds);
-
-  // Invalidar hasSavedGame en el ProfileProvider
-  void recheckSavedGame();
-  void refresh(); 
-  
-  if (!isAuthenticated || !accessToken) {
-    setCompletionRewards({ state: 'unavailable', xpGain: 0, eloChange: 0, result: '' });
-    return;
-  }
-
-  try {
-    const rewards = await sudokuRepository.handleSudokuCompletion(accessToken, {
-      score: nextScore,
+    const metrics = latestMetricsRef.current;
+    const nextScore = calculateScore({
+      puzzle,
+      board: nextBoard,
+      solution,
       seconds: metrics.seconds,
       errorCount: metrics.errorCount,
       hintsUsed: metrics.hintsUsed,
       difficulty,
-      seed,
-      seedId,
-      currentUnlockedBadges: unlockedBadges,
     });
 
+    setCompleted(true);
+    setScore(nextScore);
+    setStatus(
+      `Sudoku completado. Puntaje final: ${nextScore} (tiempo: ${metrics.seconds}s, errores: ${metrics.errorCount}, pistas: ${metrics.hintsUsed}).`,
+      true,
+    );
     setCompletionRewards({
-      state: rewards.persistenceOk ? 'ready' : 'failed',
-      xpGain: rewards.xpGain,
-      eloChange: rewards.eloChange,
-      result: rewards.result,
+      state: "pending",
+      xpGain: 0,
+      eloChange: 0,
+      result: "",
     });
 
-    if (rewards.persistenceOk && (rewards.xpGain > 0 || rewards.eloChange !== 0)) {
-      const formattedElo = rewards.eloChange > 0
-        ? `+${rewards.eloChange}`
-        : String(rewards.eloChange);
-      setStatus(`XP ganada: ${rewards.xpGain}. ELO: ${formattedElo} (${rewards.result}).`, true);
-    }
-  } catch (error) {
-    const apiError = error as ApiError;
+    // Force full flush on completion — local + remote
+    await saveNow(activeProgressStateRef.current);
 
- if (apiError?.status === 401) {
-      setStatus('No se pudo guardar la partida porque tu sesion expiro. Inicia sesion de nuevo.');
-    } else if (isVerified === false) {
-      setStatus(
-        `No se pudo sincronizar puntaje, XP o ELO porque la cuenta ${String((user as SessionUser | null)?.email || 'actual')} no esta verificada.`,
+    void sudokuRepository.closeActiveProgress(
+      activeProgressStateRef.current,
+      "completada",
+      { silent: true },
+    );
+
+    void sudokuRepository.updateBestTime(difficulty.label, metrics.seconds);
+    void recheckSavedGame();
+    void refresh();
+
+    if (!isAuthenticated || !accessToken) {
+      setCompletionRewards({
+        state: "unavailable",
+        xpGain: 0,
+        eloChange: 0,
+        result: "",
+      });
+      return;
+    }
+
+    try {
+      const rewards = await sudokuRepository.handleSudokuCompletion(
+        accessToken,
+        {
+          score: nextScore,
+          seconds: metrics.seconds,
+          errorCount: metrics.errorCount,
+          hintsUsed: metrics.hintsUsed,
+          difficulty,
+          seed,
+          seedId,
+          currentUnlockedBadges: unlockedBadges,
+        },
       );
-    } else {
-      setStatus('No se pudo sincronizar la partida en este momento. Intenta de nuevo en unos segundos.');
+
+      setCompletionRewards({
+        state: rewards.persistenceOk ? "ready" : "failed",
+        xpGain: rewards.xpGain,
+        eloChange: rewards.eloChange,
+        result: rewards.result,
+      });
+
+      if (
+        rewards.persistenceOk &&
+        (rewards.xpGain > 0 || rewards.eloChange !== 0)
+      ) {
+        const formattedElo =
+          rewards.eloChange > 0
+            ? `+${rewards.eloChange}`
+            : String(rewards.eloChange);
+        setStatus(
+          `XP ganada: ${rewards.xpGain}. ELO: ${formattedElo} (${rewards.result}).`,
+          true,
+        );
+      }
+    } catch (error) {
+      const apiError = error as ApiError;
+
+      if (apiError?.status === 401) {
+        setStatus(
+          "No se pudo guardar la partida porque tu sesion expiro. Inicia sesion de nuevo.",
+        );
+      } else if (isVerified === false) {
+        setStatus(
+          `No se pudo sincronizar puntaje, XP o ELO porque la cuenta ${String((user as SessionUser | null)?.email || "actual")} no esta verificada.`,
+        );
+      } else {
+        setStatus(
+          "No se pudo sincronizar la partida en este momento. Intenta de nuevo en unos segundos.",
+        );
+      }
+
+      setCompletionRewards({
+        state: "failed",
+        xpGain: 0,
+        eloChange: 0,
+        result: "",
+      });
     }
-
-    setCompletionRewards({ state: 'failed', xpGain: 0, eloChange: 0, result: '' });
   }
-}
-
-
 
   function handleClearCell() {
     if (!selectedCell || paused || completed) return false;
     const snapshot = captureUndoSnapshot();
     const didClear = clearSelectedCell();
-    if (didClear) pushUndoSnapshot(snapshot);
+    if (didClear) {
+      pushUndoSnapshot(snapshot);
+      onMove(activeProgressStateRef.current); // ← counts as a move
+    }
     return didClear;
   }
 
@@ -419,13 +459,16 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     if (asNote) {
       const snapshot = captureUndoSnapshot();
       const updated = toggleSelectedNote(num);
-      if (updated) pushUndoSnapshot(snapshot);
+      if (updated) {
+        pushUndoSnapshot(snapshot);
+        onMove(activeProgressStateRef.current); // ← counts as a move
+      }
       return;
     }
 
     const { row, col } = selectedCell;
     if (puzzle[row]?.[col] !== 0) {
-      setStatus('No puedes modificar una celda fija.');
+      setStatus("No puedes modificar una celda fija.");
       return;
     }
 
@@ -454,15 +497,21 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
       if (num !== solution[row]?.[col]) {
         markCellError(row, col, true);
         const currentErrors = latestMetricsRef.current.errorCount;
-        const nextErrors = previousValue !== num ? currentErrors + 1 : currentErrors;
-        latestMetricsRef.current = { ...latestMetricsRef.current, errorCount: nextErrors };
+        const nextErrors =
+          previousValue !== num ? currentErrors + 1 : currentErrors;
+        latestMetricsRef.current = {
+          ...latestMetricsRef.current,
+          errorCount: nextErrors,
+        };
         setErrorCount(nextErrors);
         setStatus(`Numero incorrecto. Errores: ${nextErrors}.`);
+        onMove(activeProgressStateRef.current); // ← counts as a move even on error
         return nextBoard;
       }
 
       clearCellError(row, col);
-      setStatus('Movimiento aplicado', true);
+      setStatus("Movimiento aplicado", true);
+      onMove(activeProgressStateRef.current); // ← counts as a move
       return nextBoard;
     });
   }
@@ -471,7 +520,11 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     if (paused || completed) return;
 
     const currentHintsUsed = hintsUsedRef.current;
-    const result = getRandomHint(board, solution, seed + seconds + currentHintsUsed + 1);
+    const result = getRandomHint(
+      board,
+      solution,
+      seed + seconds + currentHintsUsed + 1,
+    );
 
     if (!result.ok) {
       setStatus(result.message);
@@ -490,67 +543,66 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     setNotes((currentNotes) => {
       const nextNotes = cloneNotes(currentNotes);
       clearNotesCell(nextNotes, result.row, result.col);
-      removeCandidateFromPeerNotes(nextNotes, result.row, result.col, result.value);
+      removeCandidateFromPeerNotes(
+        nextNotes,
+        result.row,
+        result.col,
+        result.value,
+      );
       const hintedBoard = board.map((line) => [...line]);
       hintedBoard[result.row][result.col] = result.value;
       revalidateAllNotes(puzzle, hintedBoard, nextNotes);
       return nextNotes;
-    
     });
 
     clearCellError(result.row, result.col);
     const nextHintsUsed = syncHintsUsed(currentHintsUsed + 1);
     setStatus(`Pista aplicada. Pistas usadas: ${nextHintsUsed}.`, true);
+    onMove(activeProgressStateRef.current); // ← hint counts as a move
   }
 
   // ─── Effects ────────────────────────────────────────────────────────────────
 
+  // Bootstrap — waits for ProfileProvider to finish resolving the snapshot
+  // before deciding whether to resume or start fresh.
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || snapshotLoading) return;
     if (didBootstrapGameRef.current) return;
     didBootstrapGameRef.current = true;
 
-    let cancelled = false;
+    async function bootstrapGame() {
+      // If a specific difficulty was requested, always start fresh
+      if (initialDifficultyKey) {
+        await startNewGame(initialDifficultyKey, { closePreviousActive: true });
+        return;
+      }
 
-async function bootstrapGame() {
-  if (initialDifficultyKey) {
-    await startNewGame(initialDifficultyKey, { closePreviousActive: true });
-    return;
-  }
+      // resolvedSnapshot already compared local + remote — hydrate directly,
+      // no prompt needed since the user already chose "Continuar" in HomePage
+      if (resolvedSnapshot && !resolvedSnapshot.completed) {
+        hydrateFromSavedSnapshot(resolvedSnapshot);
+        return;
+      }
 
-  try {
-    const snapshot = await sudokuRepository.getActiveProgress(
-      isAuthenticated && accessToken ? accessToken : null,
-    );
-
-    if (!cancelled && snapshot && !snapshot.completed) {
-      setPendingResumeSnapshot(snapshot);
-      setShowResumePrompt(true);
-      setStatus('Encontramos una partida anterior pendiente. Deseas continuarla?');
-      return;
+      await startNewGame(difficultyLevels[2].key, {
+        closePreviousActive: false,
+      });
     }
-  } catch (error) {
-    console.warn('No se pudo consultar la partida activa de Sudoku:', error);
-  }
-
-  if (!cancelled) {
-    await startNewGame(difficultyLevels[2].key, { closePreviousActive: false });
-  }
-}
 
     void bootstrapGame();
-    return () => { cancelled = true; };
-  }, [isLoading, isAuthenticated, accessToken]);
+  }, [isLoading, snapshotLoading]);
 
+  // Sync latest metrics into ref on every change
   useEffect(() => {
     hintsUsedRef.current = hintsUsed;
     latestMetricsRef.current = { seconds, errorCount, hintsUsed };
   }, [seconds, errorCount, hintsUsed]);
 
+  // Keep activeProgressStateRef always up to date
   useEffect(() => {
     activeProgressStateRef.current = {
       isAuthenticated: Boolean(isAuthenticated),
-      accessToken: accessToken || '',
+      accessToken: accessToken || "",
       difficultyKey,
       difficultyLabel: difficulty.label,
       board,
@@ -570,83 +622,65 @@ async function bootstrapGame() {
       status,
     };
   }, [
-    isAuthenticated, accessToken, difficultyKey, difficulty.label,
-    board, puzzle, solution, notes, selectedCell, noteMode,
-    highlightEnabled, paused, completed, seconds, errorCount,
-    hintsUsed, seed, seedId, status,
+    isAuthenticated,
+    accessToken,
+    difficultyKey,
+    difficulty.label,
+    board,
+    puzzle,
+    solution,
+    notes,
+    selectedCell,
+    noteMode,
+    highlightEnabled,
+    paused,
+    completed,
+    seconds,
+    errorCount,
+    hintsUsed,
+    seed,
+    seedId,
+    status,
   ]);
 
+  // Timer — only runs when screen is focused, app is active, not paused, not completed
   useEffect(() => {
-  if (!board.length || completed) return;
-
-  void sudokuProgressStorage.setActiveProgress(
-    buildActiveProgressPayload(
-      activeProgressStateRef.current,
-    ) as unknown as SavedSudokuSnapshot,
-  );
-}, [board]);
-
-// ─── Sincronizar con backend cada 30s — solo si autenticado ──────────────────
-useEffect(() => {
-  if (!isAuthenticated || !accessToken) return undefined;
-  if (!canPersistActiveProgress(activeProgressStateRef.current)) return undefined;
-
-  const interval = setInterval(() => {
-    void sudokuRepository.saveActiveProgress(
-      activeProgressStateRef.current,
-      { silent: true },
-    );
-  }, ACTIVE_PROGRESS_SAVE_INTERVAL_MS);
-
-  return () => clearInterval(interval);
-}, [board.length, completed, isAuthenticated, accessToken, difficultyKey]);
-
-  useEffect(() => {
-    if (paused || completed || board.length === 0 || !isGameViewActive) return undefined;
+    if (paused || completed || board.length === 0 || !isGameViewActive)
+      return undefined;
     const interval = setInterval(() => {
       setSeconds((current) => current + 1);
     }, 1000);
     return () => clearInterval(interval);
   }, [paused, completed, board.length, isGameViewActive]);
 
+  // Screen blur — pause + forced save
   useEffect(() => {
     if (isScreenFocused) return;
     if (!pauseActiveGame()) return;
-    if (!canPersistActiveProgress(activeProgressStateRef.current)) return;
-    void sudokuRepository.saveActiveProgress(
-      activeProgressStateRef.current,
-      { silent: true },
-    );
+    void saveNow(activeProgressStateRef.current);
   }, [isScreenFocused]);
 
+  // Board solved check
   useEffect(() => {
     if (!board.length || completed || !solution.length) return;
     if (!isBoardSolved(board, solution)) return;
     void finishGame(board);
   }, [board, completed, solution]);
 
-  
+  // AppState — pause + forced save when app goes to background
   useEffect(() => {
-     const subscription = AppState.addEventListener('change', (nextState) => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
       setAppState(nextState);
-      if (nextState === 'active') return;
+      if (nextState === "active") return;
 
       pauseActiveGame();
-      if (!canPersistActiveProgress(activeProgressStateRef.current)) return;
-      void sudokuRepository.saveActiveProgress(
-        activeProgressStateRef.current,
-        { silent: true, skipAuthRefresh: true },
-      );
+      void saveNow(activeProgressStateRef.current);
     });
 
     return () => {
       subscription.remove();
-      if (canPersistActiveProgress(activeProgressStateRef.current)) {
-        void sudokuRepository.saveActiveProgress(
-          activeProgressStateRef.current,
-          { silent: true },
-        );
-      }
+      // Final forced save on unmount
+      void saveNow(activeProgressStateRef.current);
     };
   }, []);
 
@@ -684,8 +718,6 @@ useEffect(() => {
     statusOk,
     progress,
     correctCounts,
-    showResumePrompt,
-    pendingResumeSnapshot,
     showAchievementPopup,
     achievementPopupItems,
     streakMessage,
@@ -693,11 +725,9 @@ useEffect(() => {
     setPaused,
     setNoteMode,
     setHighlightEnabled,
-    setShowResumePrompt,
+
     setShowAchievementPopup,
     startNewGame,
-    resumeSavedGame,
-    discardSavedGame,
     applyValue,
     applyHint,
     undoLastMove,
@@ -706,5 +736,3 @@ useEffect(() => {
     finishGame,
   };
 }
-
-

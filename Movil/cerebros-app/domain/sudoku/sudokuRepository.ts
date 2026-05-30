@@ -4,7 +4,7 @@ import {
   achievementIdKeyMap,
   profileBadgeOptions,
   type ProfileBadgeKey,
-} from '@/components/profile/profileCustomization';
+} from "@/components/profile/profileCustomization";
 import {
   calculateEloDelta,
   calculatePerformanceState,
@@ -12,31 +12,20 @@ import {
   getXpByDifficulty,
   resolveCompletionResult,
   type CompletionResult,
-} from '@/domain/sudoku/sudokuElo';
+} from "@/domain/sudoku/sudokuElo";
 import {
   buildActiveProgressPayload,
   canPersistActiveProgress,
-  normalizeProgressSnapshot,
   type ActiveProgressState,
   type SavedSudokuSnapshot,
-} from '@/domain/sudoku/sudokuProgress';
-import {
-  type SudokuDifficultyLevel,
-} from '@/services';
-import {
-  type AchievementApi,
-} from '@/services/api/achievementApi';
-import {
-  type ProfileApi,
-} from '@/services/api/profileApi';
-import {
-  type SudokuApi,
-} from '@/services/api/sudokuApi';
-import {
-  type SudokuProgressStorage,
-} from '@/services/storage/sudokuProgressStorage';
+} from "@/domain/sudoku/sudokuProgress";
+import { type SudokuDifficultyLevel } from "@/services";
+import { type AchievementApi } from "@/services/api/achievementApi";
+import { type ProfileApi } from "@/services/api/profileApi";
+import { type SudokuApi } from "@/services/api/sudokuApi";
+import { type SudokuProgressStorage } from "@/services/storage/sudokuProgressStorage";
 
-const GAME_ID_SUDOKU = 'uVsB-k2rjora';
+const GAME_ID_SUDOKU = "uVsB-k2rjora";
 
 export type AchievementPopupItem = {
   key: ProfileBadgeKey;
@@ -70,9 +59,8 @@ function toAchievementPopupItems(
 ): AchievementPopupItem[] {
   return Array.from(new Set(keys))
     .map((key) => profileBadgeOptions.find((badge) => badge.key === key))
-    .filter(
-      (badge): badge is (typeof profileBadgeOptions)[number] =>
-        Boolean(badge),
+    .filter((badge): badge is (typeof profileBadgeOptions)[number] =>
+      Boolean(badge),
     )
     .map((badge) => ({
       key: badge.key,
@@ -109,75 +97,55 @@ export function createSudokuRepository(
   profileApi: ProfileApi,
   progressStorage: SudokuProgressStorage,
 ) {
+  /**
+   * Flushes the current game state to the remote backend.
+   * Local persistence is handled by useSudokuSave in the hook layer.
+   * Only runs if the snapshot is eligible (authenticated, board valid, not completed).
+   */
+  async function flushToRemote(
+    snapshot: ActiveProgressState,
+    options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
+  ): Promise<void> {
+    if (!canPersistActiveProgress(snapshot)) return;
+    if (!snapshot.isAuthenticated || !snapshot.accessToken) return;
 
-
-  async function saveActiveProgress(
-  snapshot: ActiveProgressState,
-  options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
-) {
-  // Solo backend — local lo maneja el hook directamente
-  if (!canPersistActiveProgress(snapshot)) return;
-  if (!snapshot.isAuthenticated || !snapshot.accessToken) return;
-
-  try {
-    await sudokuApi.upsertActiveSudokuProgress(
-      snapshot.accessToken,
-      buildActiveProgressPayload(snapshot),
-      { skipAuthRefresh: Boolean(options.skipAuthRefresh) },
-    );
-  } catch (error) {
-    if (!options.silent) {
-      console.warn('No se pudo guardar la partida activa de Sudoku:', error);
+    try {
+      await sudokuApi.upsertActiveSudokuProgress(
+        snapshot.accessToken,
+        buildActiveProgressPayload(snapshot),
+        { skipAuthRefresh: Boolean(options.skipAuthRefresh) },
+      );
+    } catch (error) {
+      if (!options.silent) {
+        console.warn("No se pudo guardar la partida activa de Sudoku:", error);
+      }
     }
   }
-}
 
-
+  /**
+   * Closes the active game session.
+   * Always clears local storage.
+   * If authenticated, also closes the remote session.
+   */
   async function closeActiveProgress(
     snapshot: ActiveProgressState,
-    estado: 'descartada' | 'completada' = 'descartada',
+    estado: "descartada" | "completada" = "descartada",
     options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
-  ) {
-    // Siempre limpiar local
+  ): Promise<void> {
+    // Always clear local regardless of auth state
     await progressStorage.clearActiveProgress();
 
     if (!snapshot.isAuthenticated || !snapshot.accessToken) return;
 
     try {
-      await sudokuApi.closeActiveSudokuProgress(
-        snapshot.accessToken,
-        estado,
-        { skipAuthRefresh: Boolean(options.skipAuthRefresh) },
-      );
+      await sudokuApi.closeActiveSudokuProgress(snapshot.accessToken, estado, {
+        skipAuthRefresh: Boolean(options.skipAuthRefresh),
+      });
     } catch (error) {
       if (!options.silent) {
-        console.warn(
-          `No se pudo cerrar la partida activa (${estado}):`,
-          error,
-        );
+        console.warn(`No se pudo cerrar la partida activa (${estado}):`, error);
       }
     }
-  }
-
-  async function getActiveProgress(
-    accessToken: string | null,
-  ): Promise<SavedSudokuSnapshot | null> {
-    // Con sesión → intentar backend primero
-    if (accessToken) {
-      try {
-        const progressRecord = await sudokuApi.getActiveSudokuProgress(accessToken);
-        const snapshot = normalizeProgressSnapshot(progressRecord);
-        if (snapshot && !snapshot.completed) return snapshot;
-      } catch {
-        // Si falla el backend, intentar local
-      }
-    }
-
-    // Sin sesión o backend falló → leer local
-    const localSnapshot = await progressStorage.getActiveProgress();
-    if (localSnapshot && !localSnapshot.completed) return localSnapshot;
-
-    return null;
   }
 
   async function updateBestTime(
@@ -196,7 +164,7 @@ export function createSudokuRepository(
     difficulty: SudokuDifficultyLevel,
     cache: Map<string, SavedSudokuSnapshot>,
     inFlight: Map<string, Promise<void>>,
-  ) {
+  ): Promise<void> {
     const key = String(difficulty.key).trim();
     if (!key || !accessToken) return;
     if (cache.has(key) || inFlight.has(key)) return;
@@ -209,7 +177,7 @@ export function createSudokuRepository(
         }
       })
       .catch(() => {
-        // La seed oficial es opcional, no debe bloquear el juego local.
+        // Official seed is optional, must not block local gameplay
       })
       .finally(() => {
         inFlight.delete(key);
@@ -226,7 +194,7 @@ export function createSudokuRepository(
     gameSession: unknown,
   ): Promise<RegisterActivityResult> {
     let achievementsBefore: Awaited<
-      ReturnType<AchievementApi['getMyAchievements']>
+      ReturnType<AchievementApi["getMyAchievements"]>
     > = [];
 
     try {
@@ -241,18 +209,15 @@ export function createSudokuRepository(
     );
 
     const nextUnlocked = new Set<ProfileBadgeKey>(currentUnlockedBadges);
-    if (nextScore > 500) nextUnlocked.add('score-over-500');
+    if (nextScore > 500) nextUnlocked.add("score-over-500");
 
     try {
-      const stats = await sudokuApi.getMyGameStats(
-        accessToken,
-        GAME_ID_SUDOKU,
-      );
+      const stats = await sudokuApi.getMyGameStats(accessToken, GAME_ID_SUDOKU);
       const partidasJugadas = Number(stats?.partidasJugadas || 0);
 
-      if (partidasJugadas >= 1) nextUnlocked.add('first-game');
-      if (partidasJugadas >= 5) nextUnlocked.add('five-games');
-      if (partidasJugadas >= 10) nextUnlocked.add('ten-games');
+      if (partidasJugadas >= 1) nextUnlocked.add("first-game");
+      if (partidasJugadas >= 5) nextUnlocked.add("five-games");
+      if (partidasJugadas >= 10) nextUnlocked.add("ten-games");
 
       await unlockRemoteAchievements(
         achievementApi,
@@ -273,7 +238,8 @@ export function createSudokuRepository(
       const newlyUnlockedKeys = [...afterKeys].filter(
         (key) => !beforeKeys.has(key),
       );
-      const newlyUnlockedAchievements = toAchievementPopupItems(newlyUnlockedKeys);
+      const newlyUnlockedAchievements =
+        toAchievementPopupItems(newlyUnlockedKeys);
 
       let streak: number | null = null;
 
@@ -286,13 +252,13 @@ export function createSudokuRepository(
             streak = rawStreak;
           }
         } catch (error) {
-          console.warn('Error sincronizando la racha:', error);
+          console.warn("Error sincronizando la racha:", error);
         }
       }
 
       return { recorded: true, newlyUnlockedAchievements, streak };
     } catch (error) {
-      console.warn('Error registrando actividad de Sudoku:', error);
+      console.warn("Error registrando actividad de Sudoku:", error);
       return { recorded: false, newlyUnlockedAchievements: [], streak: null };
     }
   }
@@ -321,12 +287,12 @@ export function createSudokuRepository(
       currentUnlockedBadges,
     } = params;
 
-    // Siempre actualizar mejor tiempo local
+    // Always update local best time
     await progressStorage.updateBestTime(difficulty.label, seconds);
 
     let gameSession: unknown = null;
     let eloChange = 0;
-    let result: CompletionResult = 'victoria';
+    let result: CompletionResult = "victoria";
     let xpGain = 0;
     let persistenceOk = false;
 
@@ -346,12 +312,12 @@ export function createSudokuRepository(
       eloChange = calculateEloDelta(currentElo, opponentElo, result);
 
       if (
-        difficulty.label === 'Principiante' &&
+        difficulty.label === "Principiante" &&
         performance < 0.35 &&
         currentElo > 600
       ) {
         eloChange = Math.min(-5, eloChange);
-        result = 'derrota';
+        result = "derrota";
       }
 
       xpGain = getXpByDifficulty(score, difficulty);
@@ -369,7 +335,7 @@ export function createSudokuRepository(
       await profileApi.addExperience(accessToken, xpGain);
       persistenceOk = true;
     } catch (error) {
-      console.warn('No se pudo persistir la sesion de Sudoku:', error);
+      console.warn("No se pudo persistir la sesion de Sudoku:", error);
     }
 
     await registerSudokuActivity(
@@ -383,9 +349,9 @@ export function createSudokuRepository(
   }
 
   return {
-    saveActiveProgress,
+    // Renamed from saveActiveProgress — remote only flush
+    flushToRemote,
     closeActiveProgress,
-    getActiveProgress,
     updateBestTime,
     getBestTimes,
     prefetchOfficialSeed,
@@ -393,5 +359,3 @@ export function createSudokuRepository(
     handleSudokuCompletion,
   };
 }
-
-

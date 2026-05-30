@@ -55,7 +55,6 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
     correctCounts,
     canUndo,
     completionRewards,
-    showResumePrompt,
     showAchievementPopup,
     achievementPopupItems,
     streakMessage,
@@ -64,8 +63,6 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
     setHighlightEnabled,
     setShowAchievementPopup,
     startNewGame,
-    resumeSavedGame,
-    discardSavedGame,
     applyValue,
     applyHint,
     undoLastMove,
@@ -74,15 +71,17 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
     solution,
   } = useLocalSudokuGame(initialDifficultyKey);
 
-  const locked = paused || completed || showResumePrompt;
+  // showResumePrompt, resumeSavedGame, discardSavedGame removed —
+  // resume decision is now handled in HomePage before navigation
+
+  const locked = paused || completed;
   const pauseOverlayVisible = paused && !completed;
-  const topControlsLocked = pauseOverlayVisible || showResumePrompt;
+  const topControlsLocked = pauseOverlayVisible;
   const [isClosedManually, setIsClosedManually] = React.useState(false);
-const insets = useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={[styles.content, { paddingTop: headerHeight + 10 }]}>
-
 
       <View style={styles.topControls}>
         <DebugFinishButton onFinish={() => void finishGame(solution)} />
@@ -107,7 +106,6 @@ const insets = useSafeAreaInsets();
           </View>
         </View>
       </View>
-
 
       <View style={styles.actionsRow}>
         <Chip
@@ -208,25 +206,8 @@ const insets = useSafeAreaInsets();
         getNumberCount={(num) => correctCounts[num] ?? 0}
       />
 
-
-
       <Portal>
-        <Dialog
-          visible={showResumePrompt}
-          onDismiss={() => undefined}
-          style={styles.dialogNoRadius}
-        >
-          <Dialog.Title>Partida pendiente</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">
-              Encontramos una partida anterior de Sudoku. Puedes continuarla o empezar una nueva.
-            </Text>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => void discardSavedGame()}>Nueva partida</Button>
-            <Button onPress={resumeSavedGame}>Continuar</Button>
-          </Dialog.Actions>
-        </Dialog>
+        {/* Partida pendiente dialog removed — resume is handled in HomePage */}
 
         <Dialog
           visible={completed && !isClosedManually}
@@ -277,7 +258,6 @@ const insets = useSafeAreaInsets();
               Cerrar
             </Button>
           </Dialog.Actions>
-
         </Dialog>
 
         <Dialog
@@ -316,7 +296,6 @@ const styles = StyleSheet.create({
     gap: 20,
     paddingHorizontal: 12,
     paddingBottom: 8,
-    
   },
   topControls: {
     paddingTop: 80,

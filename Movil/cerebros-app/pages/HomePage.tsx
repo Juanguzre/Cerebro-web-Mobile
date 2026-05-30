@@ -19,8 +19,6 @@ import { useAppStyles } from '@/hooks/useAppStyles';
 import { appRoutes, buildSudokuBoardRoute } from '@/routes';
 import { sudokuRepository } from '@/services/instances';
 
-
-
 const lightPalette = {
   surface: '#ffffff',
   border: '#d0d0d0',
@@ -37,7 +35,6 @@ const darkPalette = {
   accent: '#76abae',
 };
 
-
 export default function HomePage() {
   const router = useRouter();
   const theme = useAppTheme();
@@ -45,12 +42,14 @@ export default function HomePage() {
   const palette = paperTheme.dark ? darkPalette : lightPalette;
   const ui = useAppStyles();
   const { isAuthenticated } = useAuth();
-  const { modeStats, hasSavedGame } = useProfile();
+  const { modeStats, hasSavedGame, snapshotLoading } = useProfile();
   const [difficultyModalVisible, setDifficultyModalVisible] = useState(false);
   const [localBestTimes, setLocalBestTimes] = useState<
     Record<string, number | null>
   >({});
 
+  // Best times for guest users — still read from local storage directly
+  // since modeStats is only populated for authenticated users
   useEffect(() => {
     if (isAuthenticated) return;
 
@@ -60,29 +59,31 @@ export default function HomePage() {
       .catch(() => setLocalBestTimes({}));
   }, [isAuthenticated]);
 
- useFocusEffect(
-  useCallback(() => {
-    if (isAuthenticated) return;
+  useFocusEffect(
+    useCallback(() => {
+      if (isAuthenticated) return;
 
-    sudokuRepository
-      .getBestTimes()
-      .then((raw) => setLocalBestTimes(normalizeLocalBestTimes(raw)))
-      .catch(() => setLocalBestTimes({}));
-  }, [isAuthenticated]),
-);
+      sudokuRepository
+        .getBestTimes()
+        .then((raw) => setLocalBestTimes(normalizeLocalBestTimes(raw)))
+        .catch(() => setLocalBestTimes({}));
+    }, [isAuthenticated]),
+  );
 
   const bestTimes = isAuthenticated
     ? parseBestTimesFromStats(modeStats.sudoku)
     : localBestTimes;
 
-function handleSelectDifficulty(difficultyKey: string) {
-  setDifficultyModalVisible(false);
-  router.push(buildSudokuBoardRoute(difficultyKey));
-}
+  function handleSelectDifficulty(difficultyKey: string) {
+    setDifficultyModalVisible(false);
+    router.push(buildSudokuBoardRoute(difficultyKey));
+  }
 
-function handleContinue() {
-  router.push(appRoutes.sudokuBoard);
-}
+  function handleContinue() {
+    router.push(appRoutes.sudokuBoard);
+  }
+
+  console.log("HomePage render", { hasSavedGame, snapshotLoading, bestTimes });
 
   return (
     <View
@@ -114,7 +115,8 @@ function handleContinue() {
           </Text>
 
           <View style={styles.actions}>
-            {hasSavedGame ? (
+            {/* Show continue button only when snapshot is resolved and valid */}
+            {!snapshotLoading && hasSavedGame ? (
               <Button
                 mode="contained"
                 onPress={handleContinue}
@@ -127,7 +129,7 @@ function handleContinue() {
             ) : null}
 
             <Button
-              mode={hasSavedGame ? 'outlined' : 'contained'}
+              mode={!snapshotLoading && hasSavedGame ? 'outlined' : 'contained'}
               onPress={() => setDifficultyModalVisible(true)}
               style={styles.button}
               contentStyle={styles.buttonContent}
@@ -174,4 +176,3 @@ const styles = StyleSheet.create({
   },
 });
 
- 

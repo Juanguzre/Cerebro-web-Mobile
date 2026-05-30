@@ -1,6 +1,6 @@
 // domain/profile/profileRepository.ts
 
-import { type SessionUser } from '@/domain/auth/types';
+import { type SessionUser } from "@/domain/auth/types";
 import {
   buildBestSudokuTimeStats,
   buildPvpStats,
@@ -11,23 +11,24 @@ import {
   getUnlockedKeysByRules,
   toNumber,
   xpParaSiguienteNivel,
-} from '@/domain/profile/profileUtils';
+} from "@/domain/profile/profileUtils";
 import {
   type ProfileBadgesState,
   type ProfileData,
   type ProfileModeStats,
   DEFAULT_PROFILE_DATA,
-  DEFAULT_PROFILE_MODE_STATS
-} from '@/domain/profile/types';
-import { type AchievementApi } from '@/services/api/achievementApi';
-import { type ProfileApi } from '@/services/api/profileApi';
-import { type PvpApi } from '@/services/api/pvpApi';
-import { type SudokuApi } from '@/services/api/sudokuApi';
-import { type TournamentApi } from '@/services/api/tournamentApi';
-import { SudokuProgressStorage } from '@/services/storage/sudokuProgressStorage';
-import { normalizeProgressSnapshot } from '../sudoku/sudokuProgress';
+  DEFAULT_PROFILE_MODE_STATS,
+} from "@/domain/profile/types";
+import { type SavedSudokuSnapshot } from "@/domain/sudoku/sudokuProgress";
+import { resolveSession } from "@/domain/sudoku/sudokuProgressSync";
+import { type AchievementApi } from "@/services/api/achievementApi";
+import { type ProfileApi } from "@/services/api/profileApi";
+import { type PvpApi } from "@/services/api/pvpApi";
+import { type SudokuApi } from "@/services/api/sudokuApi";
+import { type TournamentApi } from "@/services/api/tournamentApi";
+import { type SudokuProgressStorage } from "@/services/storage/sudokuProgressStorage";
 
-const GAME_ID_SUDOKU = 'uVsB-k2rjora';
+const GAME_ID_SUDOKU = "uVsB-k2rjora";
 
 export type ProfileRepository = ReturnType<typeof createProfileRepository>;
 
@@ -43,7 +44,7 @@ export function createProfileRepository(
   achievementApi: AchievementApi,
   tournamentApi: TournamentApi,
   pvpApi: PvpApi,
-   progressStorage: SudokuProgressStorage,
+  progressStorage: SudokuProgressStorage,
 ) {
   async function loadProfile(
     accessToken: string,
@@ -72,7 +73,7 @@ export function createProfileRepository(
       achievementApi.getMyAchievements(accessToken).catch(() => []),
     ]);
 
-    // ─── Perfil base ─────────────────────────────────────────────────────────
+    // ─── Base profile ─────────────────────────────────────────────────────────
 
     const profileResponse = (profileResponseRaw ?? null) as Record<
       string,
@@ -83,10 +84,7 @@ export function createProfileRepository(
       unknown
     > | null;
 
-    const level = Math.max(
-      1,
-      Math.floor(toNumber(profileResponse?.nivel, 1)),
-    );
+    const level = Math.max(1, Math.floor(toNumber(profileResponse?.nivel, 1)));
     const experience = Math.max(
       0,
       Math.floor(toNumber(profileResponse?.experiencia, 0)),
@@ -109,12 +107,9 @@ export function createProfileRepository(
       frame: getProfileFrame(profileResponse, sudokuStats),
     };
 
-        // ─── Stats de Sudoku ─────────────────────────────────────────────────────
+    // ─── Sudoku stats ─────────────────────────────────────────────────────────
 
-    const sudokuElo = Math.max(
-      0,
-      Math.floor(toNumber(sudokuStats?.elo, 0)),
-    );
+    const sudokuElo = Math.max(0, Math.floor(toNumber(sudokuStats?.elo, 0)));
     const sudokuGamesPlayed = Math.max(
       0,
       Math.floor(toNumber(sudokuStats?.partidasJugadas, 0)),
@@ -123,10 +118,14 @@ export function createProfileRepository(
     const bestSudokuTimes = Array.isArray(
       (bestSudokuTimesRaw as { mejoresTiempos?: unknown })?.mejoresTiempos,
     )
-      ? (bestSudokuTimesRaw as { mejoresTiempos: { dificultad?: string; tiempo?: number | null }[] }).mejoresTiempos
+      ? (
+          bestSudokuTimesRaw as {
+            mejoresTiempos: { dificultad?: string; tiempo?: number | null }[];
+          }
+        ).mejoresTiempos
       : null;
 
-    // ─── Stats de torneos ─────────────────────────────────────────────────────
+    // ─── Tournament stats ─────────────────────────────────────────────────────
 
     const tournamentResults = Array.isArray(tournamentResultsRaw)
       ? (tournamentResultsRaw as { torneoId?: string; puntaje?: number }[])
@@ -135,7 +134,7 @@ export function createProfileRepository(
     const { uniqueTournamentCount, participaciones, bestScore, averageScore } =
       buildTournamentStats(tournamentResults);
 
-    // ─── Stats de PvP ─────────────────────────────────────────────────────────
+    // ─── PvP stats ────────────────────────────────────────────────────────────
 
     const pvpStats = buildPvpStats(
       (pvpRankingRaw ?? null) as {
@@ -157,8 +156,8 @@ export function createProfileRepository(
       torneos: [
         `Torneos jugados: ${uniqueTournamentCount}`,
         `Participaciones: ${participaciones}`,
-        `Mejor puntaje: ${bestScore ?? '-'}`,
-        `Puntaje promedio: ${averageScore ?? '-'}`,
+        `Mejor puntaje: ${bestScore ?? "-"}`,
+        `Puntaje promedio: ${averageScore ?? "-"}`,
       ],
       pvp: pvpStats
         ? [
@@ -174,7 +173,9 @@ export function createProfileRepository(
 
     const remoteUnlocked = Array.isArray(achievementsRaw)
       ? new Set(achievementApi.resolveUnlockedKeys(achievementsRaw))
-      : new Set<import('@/components/profile/profileCustomization').ProfileBadgeKey>();
+      : new Set<
+          import("@/components/profile/profileCustomization").ProfileBadgeKey
+        >();
 
     const localUnlocked = new Set(
       getUnlockedKeysByRules(sudokuGamesPlayed, sudokuElo),
@@ -205,10 +206,7 @@ export function createProfileRepository(
       achievementApi.resolveUnlockedKeys(achievementsRaw),
     );
 
-    const allUnlocked = new Set([
-      ...currentBadges.unlocked,
-      ...remoteUnlocked,
-    ]);
+    const allUnlocked = new Set([...currentBadges.unlocked, ...remoteUnlocked]);
 
     const selected = [...currentBadges.selected];
     const unlockedArray = Array.from(allUnlocked);
@@ -222,33 +220,32 @@ export function createProfileRepository(
     return { unlocked: allUnlocked, selected };
   }
 
-async function checkSavedGame(
+  /**
+   * Resolves the best available saved game snapshot by comparing
+   * local and remote sources in parallel.
+   * Works for both authenticated and guest users.
+   * Uses compareSnapshots() to pick the one with more progress.
+   */
+  async function resolveSavedSession(
     accessToken: string | null,
-  ): Promise<boolean> {
-    if (accessToken) {
-      try {
-        const progressRecord = await sudokuApi.getActiveSudokuProgress(accessToken);
-        const snapshot = normalizeProgressSnapshot(progressRecord);
-        if (snapshot && !snapshot.completed) return true;
-      } catch {
-        // fallback a local
-      }
-    }
-
-    try {
-      const localSnapshot = await progressStorage.getActiveProgress();
-      return Boolean(localSnapshot && !localSnapshot.completed);
-    } catch {
-            return false;
-    }
+  ): Promise<SavedSudokuSnapshot | null> {
+    return resolveSession(progressStorage, sudokuApi, accessToken);
   }
 
-return {
-  loadProfile,
-  loadBadgesOnly,
-  checkSavedGame, // ← nuevo
-};
+  /**
+   * Returns true if there is any valid unfinished saved game,
+   * either locally or remotely.
+   * Derived from resolveSavedSession — no duplicate fetching.
+   */
+  async function checkSavedGame(accessToken: string | null): Promise<boolean> {
+    const snapshot = await resolveSavedSession(accessToken);
+    return snapshot !== null;
+  }
 
-
+  return {
+    loadProfile,
+    loadBadgesOnly,
+    resolveSavedSession,
+    checkSavedGame,
+  };
 }
-
