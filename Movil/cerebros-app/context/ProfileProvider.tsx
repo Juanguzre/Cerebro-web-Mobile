@@ -118,6 +118,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
    * Call this after finishing a game, discarding, or starting a new one.
    */
   const recheckSavedGame = useCallback(async () => {
+    console.log('🔄 recheckSavedGame START — timestamp:', Date.now());
     const token = isAuthenticated && accessToken ? accessToken : null;
     setSnapshotLoading(true);
     try {

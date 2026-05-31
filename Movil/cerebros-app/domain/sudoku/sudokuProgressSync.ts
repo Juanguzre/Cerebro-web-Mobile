@@ -143,12 +143,12 @@ export function useSudokuSave({
       if (state.completed || !state.board.length) return;
       try {
         const payload = buildActiveProgressPayload(state);
-        await progressStorage.setActiveProgress(
+        const wasWritten = await progressStorage.setActiveProgress(
           payload as unknown as SavedSudokuSnapshot,
         );
 
         // Notify once after the first successful local save
-        if (!didNotifyFirstSaveRef.current && onFirstSave) {
+        if (wasWritten && !didNotifyFirstSaveRef.current && onFirstSave) {
           didNotifyFirstSaveRef.current = true;
           onFirstSave();
         }

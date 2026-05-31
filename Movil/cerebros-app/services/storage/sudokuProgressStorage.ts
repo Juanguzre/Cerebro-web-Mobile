@@ -69,8 +69,18 @@ export const sudokuProgressStorage = {
     return deserialized;
   },
 
-  async setActiveProgress(snapshot: SavedSudokuSnapshot): Promise<void> {
-    //console.log("Saving active progress to storage", snapshot);
+  async setActiveProgress(snapshot: SavedSudokuSnapshot): Promise<boolean> {
+    const hasAtLeastOneFilledCell = snapshot.board.some((row, rowIndex) =>
+      row.some(
+        (cell, colIndex) =>
+          snapshot.puzzle[rowIndex]?.[colIndex] === 0 && cell !== 0,
+      ),
+    );
+
+    if (!hasAtLeastOneFilledCell) {
+      console.log("⏭️ Skipping save — no valid moves made yet");
+      return false; // ← signals that nothing was written
+    }
 
     snapshot = {
       ...snapshot,
@@ -81,12 +91,9 @@ export const sudokuProgressStorage = {
 
     const data = await readStorage();
     await writeStorage({ ...data, activeProgress: snapshot });
-    console.log(
-      "✅ Write to storage COMPLETE — seconds:",
-      snapshot.seconds,
-      "notes sample [0,2]:",
-      Array.from((snapshot.notes[0]?.[2] as Set<number>) ?? []),
-    );
+    console.log("✅ Write to storage COMPLETE — seconds:", snapshot.seconds);
+
+    return true; // ← signals that write happened
   },
 
   async clearActiveProgress(): Promise<void> {

@@ -133,8 +133,9 @@ export function createSudokuRepository(
     options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
   ): Promise<void> {
     // Always clear local regardless of auth state
+    console.log("🔒 closeActiveProgress START — estado:", estado);
     await progressStorage.clearActiveProgress();
-
+    console.log("🔒 closeActiveProgress — local cleared");
     if (!snapshot.isAuthenticated || !snapshot.accessToken) return;
 
     try {
@@ -146,6 +147,8 @@ export function createSudokuRepository(
         console.warn(`No se pudo cerrar la partida activa (${estado}):`, error);
       }
     }
+
+    console.log("🔒 closeActiveProgress DONE");
   }
 
   async function updateBestTime(
