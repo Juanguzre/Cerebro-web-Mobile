@@ -83,7 +83,7 @@ export default function HomePage() {
     router.push(appRoutes.sudokuBoard);
   }
 
-  console.log("HomePage render", { hasSavedGame, snapshotLoading, bestTimes });
+  //console.log("HomePage render", { hasSavedGame, snapshotLoading, bestTimes });
 
   return (
     <View

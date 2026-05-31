@@ -2,8 +2,12 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-import { type SavedSudokuSnapshot } from "@/domain/sudoku/sudokuProgress";
+import {
+  deserializeNotes,
+  type SavedSudokuSnapshot,
+} from "@/domain/sudoku/sudokuProgress";
 import { resolveConfig } from "@/services/config";
+import { printSnapshotDiff } from "@/services/debug/snapshotDebug";
 
 export type LocalSudokuStorage = {
   activeProgress: SavedSudokuSnapshot | null;
@@ -48,13 +52,34 @@ async function writeStorage(data: LocalSudokuStorage): Promise<void> {
 export const sudokuProgressStorage = {
   async getActiveProgress(): Promise<SavedSudokuSnapshot | null> {
     const data = await readStorage();
-    return data.activeProgress;
+    if (!data.activeProgress) return null;
+
+    printSnapshotDiff("GET ACTIVE PROGRESS", data.activeProgress);
+
+    const deserialized = {
+      ...data.activeProgress,
+      notes: deserializeNotes(data.activeProgress.notes),
+    };
+
+    console.log(
+      "Deserialized notes sample (row 0, col 0):",
+      Array.from(deserialized.notes[0]?.[0] ?? []),
+    );
+
+    return deserialized;
   },
 
   async setActiveProgress(snapshot: SavedSudokuSnapshot): Promise<void> {
-    console.log("Saving active progress to storage", snapshot);
+    //console.log("Saving active progress to storage", snapshot);
+    printSnapshotDiff("SET ACTIVE PROGRESS", snapshot);
     const data = await readStorage();
     await writeStorage({ ...data, activeProgress: snapshot });
+    console.log(
+      "✅ Write to storage COMPLETE — seconds:",
+      snapshot.seconds,
+      "notes sample [0,2]:",
+      Array.from((snapshot.notes[0]?.[2] as Set<number>) ?? []),
+    );
   },
 
   async clearActiveProgress(): Promise<void> {

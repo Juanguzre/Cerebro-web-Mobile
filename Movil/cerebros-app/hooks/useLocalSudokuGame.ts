@@ -1,6 +1,6 @@
 // hooks/useLocalSudokuGame.ts
 import { useIsFocused } from "@react-navigation/native";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
 import { type ProfileBadgeKey } from "@/components/profile/profileCustomization";
@@ -10,6 +10,7 @@ import { useProfile } from "@/context/ProfileProvider";
 import { useSudokuGame } from "@/context/SudokuGameProvider";
 import { buildGame, buildTrackedGame } from "@/domain/sudoku/sudokuGame";
 import {
+  buildActiveProgressPayload,
   snapshotToHydration,
   type ActiveProgressState,
   type SavedSudokuSnapshot,
@@ -39,7 +40,12 @@ import {
   type SessionUser,
   type SudokuDifficultyLevel,
 } from "@/services";
-import { sudokuApi, sudokuRepository } from "@/services/instances";
+import { printSnapshotDiff } from "@/services/debug/snapshotDebug";
+import {
+  profileRepository,
+  sudokuApi,
+  sudokuRepository,
+} from "@/services/instances";
 import { sudokuProgressStorage } from "@/services/storage/sudokuProgressStorage";
 
 const UNDO_HISTORY_LIMIT = 200;
@@ -96,8 +102,37 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   // resolvedSnapshot: winner from local+remote comparison, resolved by ProfileProvider.
   // snapshotLoading: true while ProfileProvider is still comparing sources.
   // We wait for snapshotLoading=false before bootstrapping to avoid a race condition.
-  const { resolvedSnapshot, snapshotLoading, recheckSavedGame, refresh } =
-    useProfile();
+  const {
+    resolvedSnapshot,
+    snapshotLoading,
+    recheckSavedGame,
+    refresh,
+    setResolvedSnapshot,
+  } = useProfile();
+
+  const recheckRef = useRef(recheckSavedGame);
+  useEffect(() => {
+    if (recheckRef.current !== recheckSavedGame) {
+      console.log("recheckSavedGame reference changed");
+      recheckRef.current = recheckSavedGame;
+    }
+  });
+
+  const setResolvedSnapshotRef = useRef(setResolvedSnapshot);
+  useEffect(() => {
+    setResolvedSnapshotRef.current = setResolvedSnapshot;
+  }, [setResolvedSnapshot]);
+
+  const onFirstSaveCallback = useCallback(() => {
+    // Just tell ProfileProvider a session exists — HomePage will show "Continuar"
+    // Bootstrap always reads fresh from storage so resolvedSnapshot accuracy
+    // here doesn't matter anymore
+    const current = activeProgressStateRef.current;
+    if (!current.board.length || current.completed) return;
+
+    const payload = buildActiveProgressPayload(current);
+    setResolvedSnapshotRef.current(payload as unknown as SavedSudokuSnapshot);
+  }, []);
 
   // ─── Unified save handle ────────────────────────────────────────────────────
   // onMove: call after every countable move (place number, note, hint, clear cell)
@@ -106,6 +141,14 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     progressStorage: sudokuProgressStorage,
     sudokuApi,
     onFirstSave: recheckSavedGame, // ← tells ProfileProvider a session now exists
+  });
+
+  const onMoveRef = useRef(onMove);
+  useEffect(() => {
+    if (onMoveRef.current !== onMove) {
+      console.log("onMove reference changed");
+      onMoveRef.current = onMove;
+    }
   });
 
   const [difficultyKey, setDifficultyKey] = useState(
@@ -239,6 +282,8 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   }
 
   function hydrateFromSavedSnapshot(snapshot: SavedSudokuSnapshot) {
+    printSnapshotDiff("HYDRATE FROM SAVED SNAPSHOT", snapshot);
+
     hydrateGame(snapshotToHydration(snapshot));
     setDifficultyKey(snapshot.difficultyKey);
     setPaused(Boolean(snapshot.paused));
@@ -368,6 +413,8 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     );
 
     void sudokuRepository.updateBestTime(difficulty.label, metrics.seconds);
+
+    // Full recheck is correct here — session is over, clear the resolved snapshot
     void recheckSavedGame();
     void refresh();
 
@@ -425,7 +472,9 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
         );
       } else if (isVerified === false) {
         setStatus(
-          `No se pudo sincronizar puntaje, XP o ELO porque la cuenta ${String((user as SessionUser | null)?.email || "actual")} no esta verificada.`,
+          `No se pudo sincronizar puntaje, XP o ELO porque la cuenta ${String(
+            (user as SessionUser | null)?.email || "actual",
+          )} no esta verificada.`,
         );
       } else {
         setStatus(
@@ -448,6 +497,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     const didClear = clearSelectedCell();
     if (didClear) {
       pushUndoSnapshot(snapshot);
+      console.log("Cleared cell", { selectedCell });
       onMove(activeProgressStateRef.current); // ← counts as a move
     }
     return didClear;
@@ -457,15 +507,39 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     if (!selectedCell || paused || completed) return;
 
     if (asNote) {
+      const { row, col } = selectedCell;
       const snapshot = captureUndoSnapshot();
+
+      // Compute next notes here so we can patch the ref before onMove.
+      // toggleSelectedNote calls setNotes internally so the ref won't
+      // have the new notes yet when onMove fires.
+      const nextNotes = cloneNotes(notes);
+      if (nextNotes[row]?.[col]) {
+        if (nextNotes[row][col].has(num)) {
+          nextNotes[row][col].delete(num);
+        } else {
+          nextNotes[row][col].add(num);
+        }
+      }
+
+      // toggleSelectedNote still owns validation + setNotes + status
       const updated = toggleSelectedNote(num);
+
       if (updated) {
         pushUndoSnapshot(snapshot);
-        onMove(activeProgressStateRef.current); // ← counts as a move
+
+        // Patch ref with computed next notes BEFORE onMove
+        activeProgressStateRef.current = {
+          ...activeProgressStateRef.current,
+          notes: nextNotes,
+        };
+
+        onMove(activeProgressStateRef.current); // ← has correct notes ✅
       }
       return;
     }
 
+    // ... rest of applyValue unchanged (the number placement logic)
     const { row, col } = selectedCell;
     if (puzzle[row]?.[col] !== 0) {
       setStatus("No puedes modificar una celda fija.");
@@ -475,51 +549,56 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     const snapshot = captureUndoSnapshot();
     pushUndoSnapshot(snapshot);
 
-    setBoard((currentBoard) => {
-      const previousValue = currentBoard[row]?.[col] ?? 0;
-      const nextBoard = currentBoard.map((line) => [...line]);
-      if (!nextBoard[row]) return currentBoard;
+    const currentBoard = board;
+    const nextBoard = currentBoard.map((line) => [...line]);
+    if (!nextBoard[row]) return;
 
-      nextBoard[row][col] = num;
+    nextBoard[row][col] = num;
 
-      setNotes((currentNotes) => {
-        const nextNotes = cloneNotes(currentNotes);
-        clearNotesCell(nextNotes, row, col);
+    setBoard(() => nextBoard);
 
-        if (num === solution[row]?.[col]) {
-          removeCandidateFromPeerNotes(nextNotes, row, col, num);
-          revalidateAllNotes(puzzle, nextBoard, nextNotes);
-        }
+    setNotes((currentNotes) => {
+      const nextNotes = cloneNotes(currentNotes);
+      clearNotesCell(nextNotes, row, col);
 
-        return nextNotes;
-      });
-
-      if (num !== solution[row]?.[col]) {
-        markCellError(row, col, true);
-        const currentErrors = latestMetricsRef.current.errorCount;
-        const nextErrors =
-          previousValue !== num ? currentErrors + 1 : currentErrors;
-        latestMetricsRef.current = {
-          ...latestMetricsRef.current,
-          errorCount: nextErrors,
-        };
-        setErrorCount(nextErrors);
-        setStatus(`Numero incorrecto. Errores: ${nextErrors}.`);
-        onMove(activeProgressStateRef.current); // ← counts as a move even on error
-        return nextBoard;
+      if (num === solution[row]?.[col]) {
+        removeCandidateFromPeerNotes(nextNotes, row, col, num);
+        revalidateAllNotes(puzzle, nextBoard, nextNotes);
       }
 
+      return nextNotes;
+    });
+
+    if (num !== solution[row]?.[col]) {
+      markCellError(row, col, true);
+      const currentErrors = latestMetricsRef.current.errorCount;
+      const previousValue = currentBoard[row]?.[col] ?? 0;
+      const nextErrors =
+        previousValue !== num ? currentErrors + 1 : currentErrors;
+      latestMetricsRef.current = {
+        ...latestMetricsRef.current,
+        errorCount: nextErrors,
+      };
+      setErrorCount(nextErrors);
+      setStatus(`Numero incorrecto. Errores: ${nextErrors}.`);
+    } else {
       clearCellError(row, col);
       setStatus("Movimiento aplicado", true);
-      onMove(activeProgressStateRef.current); // ← counts as a move
-      return nextBoard;
-    });
+    }
+
+    activeProgressStateRef.current = {
+      ...activeProgressStateRef.current,
+      board: nextBoard,
+    };
+
+    onMove(activeProgressStateRef.current);
   }
 
   function applyHint() {
     if (paused || completed) return;
 
     const currentHintsUsed = hintsUsedRef.current;
+
     const result = getRandomHint(
       board,
       solution,
@@ -533,12 +612,11 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
 
     clearUndoHistory();
 
-    setBoard((currentBoard) => {
-      const nextBoard = currentBoard.map((line) => [...line]);
-      if (!nextBoard[result.row]) return currentBoard;
-      nextBoard[result.row][result.col] = result.value;
-      return nextBoard;
-    });
+    const nextBoard = board.map((line) => [...line]);
+    if (!nextBoard[result.row]) return;
+    nextBoard[result.row][result.col] = result.value;
+
+    setBoard(() => nextBoard);
 
     setNotes((currentNotes) => {
       const nextNotes = cloneNotes(currentNotes);
@@ -549,16 +627,22 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
         result.col,
         result.value,
       );
-      const hintedBoard = board.map((line) => [...line]);
-      hintedBoard[result.row][result.col] = result.value;
-      revalidateAllNotes(puzzle, hintedBoard, nextNotes);
+      revalidateAllNotes(puzzle, nextBoard, nextNotes);
       return nextNotes;
     });
 
     clearCellError(result.row, result.col);
     const nextHintsUsed = syncHintsUsed(currentHintsUsed + 1);
     setStatus(`Pista aplicada. Pistas usadas: ${nextHintsUsed}.`, true);
-    onMove(activeProgressStateRef.current); // ← hint counts as a move
+
+    // Update ref with new board AND new hintsUsed BEFORE calling onMove
+    activeProgressStateRef.current = {
+      ...activeProgressStateRef.current,
+      board: nextBoard,
+      hintsUsed: nextHintsUsed,
+    };
+
+    onMove(activeProgressStateRef.current); // ← now has the correct board ✅
   }
 
   // ─── Effects ────────────────────────────────────────────────────────────────
@@ -571,16 +655,22 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     didBootstrapGameRef.current = true;
 
     async function bootstrapGame() {
-      // If a specific difficulty was requested, always start fresh
+      console.log("🚀 bootstrapGame START — timestamp:", Date.now());
+
       if (initialDifficultyKey) {
         await startNewGame(initialDifficultyKey, { closePreviousActive: true });
         return;
       }
 
-      // resolvedSnapshot already compared local + remote — hydrate directly,
-      // no prompt needed since the user already chose "Continuar" in HomePage
-      if (resolvedSnapshot && !resolvedSnapshot.completed) {
-        hydrateFromSavedSnapshot(resolvedSnapshot);
+      const token = isAuthenticated && accessToken ? accessToken : null;
+      console.log("📖 About to read storage — timestamp:", Date.now());
+      const freshSnapshot = await profileRepository.resolveSavedSession(token);
+      console.log("📖 Storage read COMPLETE — timestamp:", Date.now());
+
+      printSnapshotDiff("BOOTSTRAP - RESOLVED SNAPSHOT", freshSnapshot);
+
+      if (freshSnapshot && !freshSnapshot.completed) {
+        hydrateFromSavedSnapshot(freshSnapshot);
         return;
       }
 

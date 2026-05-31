@@ -38,6 +38,8 @@ type ProfileContextValue = {
   // useLocalSudokuGame reads this instead of fetching again on mount.
   resolvedSnapshot: SavedSudokuSnapshot | null;
   snapshotLoading: boolean;
+  setResolvedSnapshot: (snapshot: SavedSudokuSnapshot | null) => void;
+
   // ─── Customization ─────────────────────────────────────────────────────────
   selectedFrame: ProfileFrameKey | null;
   setSelectedFrame: (frame: ProfileFrameKey | null) => void;
@@ -79,6 +81,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     setSnapshotLoading(true);
     try {
       const snapshot = await profileRepository.resolveSavedSession(token);
+      console.log('loadProfileData resolved snapshot seconds:', snapshot?.seconds ?? null);
       setResolvedSnapshot(snapshot);
       setHasSavedGame(snapshot !== null);
     } catch {
@@ -119,6 +122,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     setSnapshotLoading(true);
     try {
       const snapshot = await profileRepository.resolveSavedSession(token);
+      console.log('recheckSavedGame resolved', { seconds: snapshot?.seconds ?? null });
       setResolvedSnapshot(snapshot);
       setHasSavedGame(snapshot !== null);
     } catch {
@@ -149,6 +153,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
       resolvedSnapshot,
       snapshotLoading,
       selectedFrame,
+      setResolvedSnapshot,
       setSelectedFrame,
       setSelectedBadges,
       refresh: loadProfileData,
@@ -163,6 +168,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
       resolvedSnapshot,
       snapshotLoading,
       selectedFrame,
+      setResolvedSnapshot,
       setSelectedBadges,
       loadProfileData,
       recheckSavedGame,

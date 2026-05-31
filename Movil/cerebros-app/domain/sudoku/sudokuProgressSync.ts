@@ -90,6 +90,15 @@ export async function resolveSession(
   const validLocal = local && !local.completed ? local : null;
   const validRemote = remote && !remote.completed ? remote : null;
 
+  console.log("resolveSession result", {
+    localSeconds: validLocal?.seconds ?? null,
+    remoteSeconds: validRemote?.seconds ?? null,
+    winner:
+      compareSnapshots(validLocal, validRemote) === validLocal
+        ? "local"
+        : "remote",
+  });
+
   return compareSnapshots(validLocal, validRemote);
 }
 
@@ -126,6 +135,8 @@ export function useSudokuSave({
 }: UseSudokuSaveOptions): SudokuSaveHandle {
   const moveCountRef = useRef(0);
   const didNotifyFirstSaveRef = useRef(false); // ← new
+
+  //console.log("Initializing useSudokuSave", { onFirstSave: !!onFirstSave });
 
   const saveLocal = useCallback(
     async (state: ActiveProgressState): Promise<void> => {
