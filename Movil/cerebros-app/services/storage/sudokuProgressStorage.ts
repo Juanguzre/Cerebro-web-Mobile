@@ -71,7 +71,14 @@ export const sudokuProgressStorage = {
 
   async setActiveProgress(snapshot: SavedSudokuSnapshot): Promise<void> {
     //console.log("Saving active progress to storage", snapshot);
+
+    snapshot = {
+      ...snapshot,
+      paused: false,
+    };
+
     printSnapshotDiff("SET ACTIVE PROGRESS", snapshot);
+
     const data = await readStorage();
     await writeStorage({ ...data, activeProgress: snapshot });
     console.log(

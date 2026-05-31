@@ -49,7 +49,8 @@ export function printSnapshotDiff(
   console.log(`Hints used : ${snapshot.hintsUsed}`);
   console.log(`Completed  : ${snapshot.completed}`);
   console.log(`Seed       : ${snapshot.seed}`);
-  console.log("statusMessage:", snapshot.statusMessage);
+  //console.log("statusMessage:", snapshot.statusMessage);
+  console.log("Paused:", snapshot.paused ? "Yes" : "No");
   console.log("─── Changed cells ───────────────────────");
   if (changedCells.length === 0) {
     console.log("  (none)");
