@@ -108,6 +108,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     recheckSavedGame,
     refresh,
     setResolvedSnapshot,
+    refreshModeStats,
   } = useProfile();
 
   const recheckRef = useRef(recheckSavedGame);
@@ -117,6 +118,11 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
       recheckRef.current = recheckSavedGame;
     }
   });
+
+  const refreshModeStatsRef = useRef(refreshModeStats);
+  useEffect(() => {
+    refreshModeStatsRef.current = refreshModeStats;
+  }, [refreshModeStats]);
 
   const setResolvedSnapshotRef = useRef(setResolvedSnapshot);
   useEffect(() => {
@@ -177,6 +183,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   const [unlockedBadges, setUnlockedBadges] = useState<Set<ProfileBadgeKey>>(
     new Set(),
   );
+  const [improvedBestTime, setImprovedBestTime] = useState(false);
 
   const hintsUsedRef = useRef(0);
   const latestMetricsRef = useRef({ seconds: 0, errorCount: 0, hintsUsed: 0 });
@@ -329,15 +336,42 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     setDifficultyKey(nextDifficultyKey);
     setStatus("Cargando tablero...");
 
+    // ─── Seed resolution ──────────────────────────────────────────────────────
+    // Priority:
+    //   1. Prefetched remote seed from previous game (instant, no wait)
+    //   2. Fresh remote seed fetch (authenticated users, small wait)
+    //   3. Local seed generation (guests or fallback on fetch failure)
+
+    let nextGame;
     const cachedSeed =
       prefetchedSeedByDifficultyRef.current.get(nextDifficultyKey) || null;
+
     if (cachedSeed) {
       prefetchedSeedByDifficultyRef.current.delete(nextDifficultyKey);
-    }
+      console.log("🌱 Using prefetched remote seed");
+      nextGame = buildTrackedGame(nextDifficultyKey, cachedSeed as never);
+    } else if (accessToken) {
+      const officialSeed = await sudokuRepository.fetchOfficialSeed(
+        accessToken,
+        nextDifficulty,
+      );
 
-    const nextGame = cachedSeed
-      ? buildTrackedGame(nextDifficultyKey, cachedSeed as never)
-      : buildGame(nextDifficultyKey);
+      if (requestId !== gameLoadRequestRef.current) return;
+
+      if (officialSeed) {
+        console.log("🌱 Using fresh remote seed:", officialSeed);
+        nextGame = buildTrackedGame(nextDifficultyKey, {
+          seed: officialSeed.seed,
+          seedId: officialSeed.seedId,
+        } as never);
+      } else {
+        console.log("🌱 Remote seed unavailable — using local seed");
+        nextGame = buildGame(nextDifficultyKey);
+      }
+    } else {
+      console.log("🌱 Guest — using local seed");
+      nextGame = buildGame(nextDifficultyKey);
+    }
 
     if (requestId !== gameLoadRequestRef.current) return;
 
@@ -363,11 +397,13 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     setAchievementPopupItems([]);
     setShowAchievementPopup(false);
     setStreakMessage("");
+    setImprovedBestTime(false);
     latestMetricsRef.current = { seconds: 0, errorCount: 0, hintsUsed: 0 };
     clearUndoHistory();
     resetCompletionRewards();
     setStatus("Selecciona una celda para comenzar. Las pistas son ilimitadas.");
 
+    // Prefetch next seed in background for the following game
     if (accessToken) {
       void sudokuRepository.prefetchOfficialSeed(
         accessToken,
@@ -379,6 +415,12 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
   }
 
   async function finishGame(nextBoard = board) {
+    console.log("🏁 finishGame", {
+      isAuthenticated,
+      hasAccessToken: Boolean(accessToken),
+      isVerified,
+    });
+
     const metrics = latestMetricsRef.current;
     const nextScore = calculateScore({
       puzzle,
@@ -412,8 +454,23 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
       { silent: true },
     );
 
-    void sudokuRepository.updateBestTime(difficulty.label, metrics.seconds);
+    const currentBestTimes = await sudokuRepository.getBestTimes();
+    console.log("🏆 current local best times before update:", currentBestTimes);
+    console.log("🏆 attempting to update:", {
+      difficulty: difficulty.label,
+      seconds: metrics.seconds,
+    });
 
+    const improved = await sudokuRepository.updateBestTime(
+      difficulty.label,
+      metrics.seconds,
+    );
+    console.log("🏆 updateBestTime result:", {
+      improved,
+      difficulty: difficulty.label,
+      seconds: metrics.seconds,
+    });
+    setImprovedBestTime(improved);
     // Full recheck is correct here — session is over, clear the resolved snapshot
     void recheckSavedGame();
     void refresh();
@@ -443,6 +500,12 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
         },
       );
 
+      console.log("🏆 handleSudokuCompletion result:", {
+        persistenceOk: rewards.persistenceOk,
+        improved,
+        willRefreshBestTimes: improved && rewards.persistenceOk,
+      });
+
       setCompletionRewards({
         state: rewards.persistenceOk ? "ready" : "failed",
         xpGain: rewards.xpGain,
@@ -462,6 +525,13 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
           `XP ganada: ${rewards.xpGain}. ELO: ${formattedElo} (${rewards.result}).`,
           true,
         );
+      }
+
+      // Refresh best times after backend persistence confirmed
+      // Only triggered if local time actually improved
+      if (improved && rewards.persistenceOk) {
+        console.log("🏆 Calling refreshModeStats...");
+        void refreshModeStats();
       }
     } catch (error) {
       const apiError = error as ApiError;
@@ -812,6 +882,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     achievementPopupItems,
     streakMessage,
     unlockedBadges,
+    improvedBestTime,
     setPaused,
     setNoteMode,
     setHighlightEnabled,

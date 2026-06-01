@@ -47,6 +47,7 @@ type ProfileContextValue = {
   // ─── Actions ───────────────────────────────────────────────────────────────
   refresh: () => Promise<void>;
   recheckSavedGame: () => Promise<void>;
+  refreshModeStats: () => Promise<void>;
 };
 
 const ProfileContext = createContext<ProfileContextValue | undefined>(undefined);
@@ -144,6 +145,25 @@ export function ProfileProvider({ children }: PropsWithChildren) {
     [],
   );
 
+  const refreshModeStats = useCallback(async () => {
+    if (!isAuthenticated || !accessToken) return;
+    try {
+      const updatedSudokuStats = await profileRepository.refreshBestTimes(
+        accessToken,
+        userId,
+      );
+      if (updatedSudokuStats) {
+        setModeStats((current) => ({
+          ...current,
+          sudoku: updatedSudokuStats,
+        }));
+      }
+    } catch {
+      // Keep previous state on error
+    }
+  }, [accessToken, isAuthenticated, userId]);
+
+
   const value = useMemo<ProfileContextValue>(
     () => ({
       profile,
@@ -159,6 +179,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
       setSelectedBadges,
       refresh: loadProfileData,
       recheckSavedGame,
+      refreshModeStats
     }),
     [
       profile,
@@ -173,6 +194,7 @@ export function ProfileProvider({ children }: PropsWithChildren) {
       setSelectedBadges,
       loadProfileData,
       recheckSavedGame,
+      refreshModeStats,
     ],
   );
 

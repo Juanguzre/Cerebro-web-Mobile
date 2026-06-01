@@ -125,6 +125,8 @@ export function createProfileRepository(
         ).mejoresTiempos
       : null;
 
+    await syncBestTimesToLocal(bestSudokuTimes);
+
     // ─── Tournament stats ─────────────────────────────────────────────────────
 
     const tournamentResults = Array.isArray(tournamentResultsRaw)
@@ -242,10 +244,76 @@ export function createProfileRepository(
     return snapshot !== null;
   }
 
+  async function refreshBestTimes(
+    accessToken: string,
+    userId: string,
+  ): Promise<ProfileModeStats["sudoku"] | null> {
+    try {
+      const [sudokuStatsRaw, bestSudokuTimesRaw] = await Promise.all([
+        sudokuApi.getMyGameStats(accessToken, GAME_ID_SUDOKU).catch(() => null),
+        sudokuApi
+          .getBestSudokuTimesByDifficulty(accessToken, userId)
+          .catch(() => null),
+      ]);
+
+      const sudokuStats = (sudokuStatsRaw ?? null) as Record<
+        string,
+        unknown
+      > | null;
+      const sudokuElo = Math.max(0, Math.floor(toNumber(sudokuStats?.elo, 0)));
+      const sudokuGamesPlayed = Math.max(
+        0,
+        Math.floor(toNumber(sudokuStats?.partidasJugadas, 0)),
+      );
+
+      const bestSudokuTimes = Array.isArray(
+        (bestSudokuTimesRaw as { mejoresTiempos?: unknown })?.mejoresTiempos,
+      )
+        ? (
+            bestSudokuTimesRaw as {
+              mejoresTiempos: { dificultad?: string; tiempo?: number | null }[];
+            }
+          ).mejoresTiempos
+        : null;
+
+      return [
+        `Partidas jugadas: ${sudokuGamesPlayed}`,
+        `Elo: ${sudokuElo}`,
+        `Liga: ${getLeagueByElo(sudokuElo)}`,
+        ...buildBestSudokuTimeStats(bestSudokuTimes),
+      ];
+    } catch {
+      return null;
+    }
+  }
+
+  async function syncBestTimesToLocal(
+    bestSudokuTimes: { dificultad?: string; tiempo?: number | null }[] | null,
+  ): Promise<void> {
+    if (!Array.isArray(bestSudokuTimes)) return;
+
+    for (const item of bestSudokuTimes) {
+      const label = String(item?.dificultad || "").trim();
+      const seconds = item?.tiempo;
+      if (
+        !label ||
+        seconds == null ||
+        !Number.isFinite(seconds) ||
+        seconds <= 0
+      )
+        continue;
+
+      console.log("📥 syncBestTimesToLocal:", { label, seconds });
+      await progressStorage.forceUpdateBestTime(label, seconds);
+    }
+  }
+
   return {
     loadProfile,
     loadBadgesOnly,
     resolveSavedSession,
     checkSavedGame,
+    refreshBestTimes,
+    syncBestTimesToLocal,
   };
 }

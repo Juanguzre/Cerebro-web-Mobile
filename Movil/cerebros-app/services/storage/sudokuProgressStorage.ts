@@ -116,6 +116,13 @@ export const sudokuProgressStorage = {
     const data = await readStorage();
     const current = data.bestTimes[key];
 
+    console.log("⏱️ updateBestTime:", {
+      key,
+      current,
+      new: seconds,
+      wouldImprove: current === undefined || current > seconds,
+    });
+
     if (current !== undefined && current <= seconds) return false;
 
     await writeStorage({
@@ -132,5 +139,17 @@ export const sudokuProgressStorage = {
 
   async getAll(): Promise<LocalSudokuStorage> {
     return readStorage();
+  },
+
+  async forceUpdateBestTime(
+    difficultyLabel: string,
+    seconds: number,
+  ): Promise<void> {
+    const key = difficultyLabel.toLowerCase();
+    const data = await readStorage();
+    await writeStorage({
+      ...data,
+      bestTimes: { ...data.bestTimes, [key]: seconds },
+    });
   },
 };

@@ -144,10 +144,12 @@ export function createSudokuRepository(
     difficultyLabel: string,
     seconds: number,
   ): Promise<boolean> {
+    console.log("🏆 updateBestTime called with:", { difficultyLabel, seconds });
     return progressStorage.updateBestTime(difficultyLabel, seconds);
   }
 
   async function getBestTimes(): Promise<Record<string, number>> {
+    console.log("🏆 getBestTimes called");
     return progressStorage.getBestTimes();
   }
 
@@ -165,6 +167,10 @@ export function createSudokuRepository(
       .getSudokuSeed(accessToken, difficulty.label)
       .then((remoteSeedConfig) => {
         if (remoteSeedConfig) {
+          console.log(
+            "✅ Prefetched official seed for difficulty:",
+            remoteSeedConfig,
+          );
           cache.set(key, remoteSeedConfig as unknown as SavedSudokuSnapshot);
         }
       })
@@ -324,6 +330,8 @@ export function createSudokuRepository(
         seed,
       });
 
+      console.log("✅ gameSession created:", gameSession);
+
       await profileApi.addExperience(accessToken, xpGain);
       persistenceOk = true;
     } catch (error) {
@@ -340,6 +348,36 @@ export function createSudokuRepository(
     return { xpGain, eloChange, result, gameSession, persistenceOk };
   }
 
+  async function fetchOfficialSeed(
+    accessToken: string,
+    difficulty: SudokuDifficultyLevel,
+  ): Promise<{ seed: number; seedId: string } | null> {
+    try {
+      const remoteSeedConfig = await sudokuApi.getSudokuSeed(
+        accessToken,
+        difficulty.label,
+      );
+      if (!remoteSeedConfig) return null;
+
+      const seed = Number((remoteSeedConfig as Record<string, unknown>).seed);
+      const seedId = String(
+        (remoteSeedConfig as Record<string, unknown>).seedId || "",
+      ).trim();
+
+      if (!Number.isFinite(seed) || seed <= 0) return null;
+
+      console.log("✅ fetchOfficialSeed:", {
+        seed,
+        seedId,
+        difficulty: difficulty.label,
+      });
+      return { seed, seedId };
+    } catch {
+      console.log("⚠️ fetchOfficialSeed failed — falling back to local seed");
+      return null;
+    }
+  }
+
   return {
     // Renamed from saveActiveProgress — remote only flush
     flushToRemote,
@@ -349,5 +387,6 @@ export function createSudokuRepository(
     prefetchOfficialSeed,
     registerSudokuActivity,
     handleSudokuCompletion,
+    fetchOfficialSeed,
   };
 }

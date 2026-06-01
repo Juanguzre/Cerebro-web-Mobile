@@ -2,7 +2,7 @@
 
 import { BlurView } from 'expo-blur';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, IconButton, Portal, ProgressBar, Text, useTheme } from 'react-native-paper';
+import { Button, Chip, IconButton, Portal, ProgressBar, Text, useTheme } from 'react-native-paper';
 
 import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
@@ -10,6 +10,7 @@ import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
 import { useHeaderHeight } from '@react-navigation/elements';
 import React from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CompletionDialog } from './CompletionDialog';
 import { DebugFinishButton } from './DebugFinishButton';
 import { SudokuBoard } from './SudokuBoard';
 import { SudokuControlsPanel } from './SudokuControlsPanel';
@@ -58,6 +59,7 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
     showAchievementPopup,
     achievementPopupItems,
     streakMessage,
+    improvedBestTime,
     setPaused,
     setNoteMode,
     setHighlightEnabled,
@@ -209,58 +211,24 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
       <Portal>
         {/* Partida pendiente dialog removed — resume is handled in HomePage */}
 
-        <Dialog
+        <CompletionDialog
           visible={completed && !isClosedManually}
-          onDismiss={() => void startNewGame(difficultyKey)}
-          style={styles.dialogNoRadius}
-        >
-          <Dialog.Title>Sudoku completado</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">Puntaje: {score}</Text>
-            <Text variant="bodyMedium">
-              Tiempo: {formatSudokuTime(seconds)} | Errores: {errorCount} | Pistas: {hintsUsed}
-            </Text>
-            {completionRewards.state === 'pending' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                Sincronizando resultados...
-              </Text>
-            ) : null}
-            {completionRewards.state === 'ready' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                XP: {completionRewards.xpGain} | ELO:{' '}
-                {completionRewards.eloChange > 0
-                  ? `+${completionRewards.eloChange}`
-                  : completionRewards.eloChange}{' '}
-                ({completionRewards.result})
-              </Text>
-            ) : null}
-            {completionRewards.state === 'unavailable' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                Inicia sesion para sincronizar puntaje, XP y ELO.
-              </Text>
-            ) : null}
-            {completionRewards.state === 'failed' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                La partida se completo, pero no pudimos sincronizar las recompensas.
-              </Text>
-            ) : null}
-            {streakMessage ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                {streakMessage}
-              </Text>
-            ) : null}
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => void startNewGame(difficultyKey)}>
-              Jugar otra vez
-            </Button>
-            <Button onPress={() => setIsClosedManually(true)}>
-              Cerrar
-            </Button>
-          </Dialog.Actions>
-        </Dialog>
+          score={score}
+          seconds={seconds}
+          errorCount={errorCount}
+          hintsUsed={hintsUsed}
+          difficultyLabel={difficulty.label}
+          completionRewards={completionRewards}
+          streakMessage={streakMessage}
+          improvedBestTime={improvedBestTime}
+          onPlayAgain={() => {
+            setIsClosedManually(false);
+            void startNewGame(difficultyKey);
+          }}
+          onClose={() => setIsClosedManually(true)}
+        />
 
-        <Dialog
+        {/* <Dialog
           visible={showAchievementPopup}
           onDismiss={() => setShowAchievementPopup(false)}
           style={styles.dialogNoRadius}
@@ -284,7 +252,7 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
           <Dialog.Actions>
             <Button onPress={() => setShowAchievementPopup(false)}>Cerrar</Button>
           </Dialog.Actions>
-        </Dialog>
+        </Dialog>*/}
       </Portal>
     </View>
   );

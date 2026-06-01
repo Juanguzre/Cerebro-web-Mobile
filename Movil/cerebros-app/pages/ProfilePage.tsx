@@ -1,9 +1,8 @@
-// app/ProfilePage.tsx
-
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
+  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
@@ -72,14 +71,25 @@ function ProfilePageContent() {
     selectedFrame,
     setSelectedFrame,
     setSelectedBadges,
+    refresh,
   } = useProfile();
 
+  const [refreshing, setRefreshing] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState<ProfileAvatar>('♔');
   const [badgeModalVisible, setBadgeModalVisible] = useState(false);
   const [activeBadgeSlot, setActiveBadgeSlot] = useState<number | null>(null);
   const [customizationVisible, setCustomizationVisible] = useState(false);
   const [streakModalVisible, setStreakModalVisible] = useState(false);
   const [customizationTab, setCustomizationTab] = useState<'avatar' | 'frame'>('avatar');
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
@@ -95,8 +105,16 @@ function ProfilePageContent() {
           },
         ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void onRefresh()}
+            colors={[theme.colors.primary]}
+            tintColor={theme.colors.primary}
+          />
+        }
       >
-        {loading ? (
+        {loading && !refreshing ? (
           <View style={styles.inlineLoading}>
             <ActivityIndicator size="small" color={theme.colors.primary} />
           </View>
@@ -125,7 +143,7 @@ function ProfilePageContent() {
         />
 
         <ProfileModeStats
-          loading={loading}
+          loading={loading && !refreshing}
           stats={modeStats}
           onPressTournamentStats={() => router.push(appRoutes.tournamentStats)}
         />
