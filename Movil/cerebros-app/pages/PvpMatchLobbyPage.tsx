@@ -990,6 +990,7 @@ function PvpMatchPageContent({
                     onToggleHighlight={() => setHighlightEnabled((current) => !current)}
                     getNumberHidden={(num) => correctCounts[num] >= 9}
                     getNumberDisabled={(num) => correctCounts[num] >= 9}
+                    getNumberCount={(num) => correctCounts[num] ?? 0}
                   >
                     <View
                       style={[
