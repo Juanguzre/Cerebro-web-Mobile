@@ -97,8 +97,10 @@ export const sudokuProgressStorage = {
   },
 
   async clearActiveProgress(): Promise<void> {
+    console.log("🗑️ clearActiveProgress called");
     const data = await readStorage();
     await writeStorage({ ...data, activeProgress: null });
+    console.log("🗑️ clearActiveProgress DONE");
   },
 
   async getBestTimes(): Promise<Record<string, number>> {

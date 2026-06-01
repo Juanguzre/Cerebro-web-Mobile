@@ -406,7 +406,7 @@ export function useLocalSudokuGame(initialDifficultyKey?: string) {
     // Force full flush on completion — local + remote
     await saveNow(activeProgressStateRef.current);
 
-    void sudokuRepository.closeActiveProgress(
+    await sudokuRepository.closeActiveProgress(
       activeProgressStateRef.current,
       "completada",
       { silent: true },
