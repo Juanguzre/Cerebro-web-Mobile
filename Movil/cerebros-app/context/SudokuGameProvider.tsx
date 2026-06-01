@@ -1,12 +1,14 @@
+// context/SudokuGameProvider.tsx
+
 import {
-    createContext,
-    useContext,
-    useEffect,
-    useMemo,
-    useState,
-    type Dispatch,
-    type PropsWithChildren,
-    type SetStateAction,
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type PropsWithChildren,
+  type SetStateAction,
 } from 'react';
 
 import { useAppPreferences } from '@/context/AppPreferencesContext';
@@ -15,25 +17,25 @@ import { clearNotesCell, createEmptyNotes, toggleNote } from '@/services';
 import { defaultEditableRule, noteViolatesCurrentBoard } from '@/domain/sudoku/sudokuRules';
 import { cloneNotes, getCellKey } from '@/domain/sudoku/sudokuUtils';
 import {
-    type SudokuBoard,
-    type SudokuCellErrors,
-    type SudokuEditableRuleParams,
-    type SudokuEditableState,
-    type SudokuErrorMode,
-    type SudokuGameHydration,
-    type SudokuNotes,
-    type SudokuSelectedCell,
+  type SudokuBoard,
+  type SudokuCellErrors,
+  type SudokuEditableRuleParams,
+  type SudokuEditableState,
+  type SudokuErrorMode,
+  type SudokuGameHydration,
+  type SudokuNotes,
+  type SudokuSelectedCell,
 } from '@/domain/sudoku/types';
 
 export type {
-    SudokuBoard,
-    SudokuCellErrors,
-    SudokuEditableRuleParams,
-    SudokuEditableState,
-    SudokuErrorMode,
-    SudokuGameHydration,
-    SudokuNotes,
-    SudokuSelectedCell
+  SudokuBoard,
+  SudokuCellErrors,
+  SudokuEditableRuleParams,
+  SudokuEditableState,
+  SudokuErrorMode,
+  SudokuGameHydration,
+  SudokuNotes,
+  SudokuSelectedCell
 };
 
 export type SudokuGameContextValue = {
@@ -207,7 +209,7 @@ export function SudokuGameProvider({
     const { row, col } = selectedCell;
     const editableState = resolveEditableState(row, col);
 
-       if (!editableState.editable) {
+    if (!editableState.editable) {
       setGameStatus(editableState.message || 'No puedes agregar notas en esta celda.');
       return false;
     }

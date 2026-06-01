@@ -8,6 +8,7 @@ import { Button, Text, useTheme } from 'react-native-paper';
 
 import { Header } from '@/components/Header';
 import { DifficultyPickerModal } from '@/components/sudoku/DifficultyPickerModal';
+import { TwoLineButton } from '@/components/ui/TwoLineButton';
 import { useAppTheme } from '@/constants/theme';
 import { useAuth } from '@/context/AuthProvider';
 import { useProfile } from '@/context/ProfileProvider';
@@ -15,6 +16,8 @@ import {
   normalizeLocalBestTimes,
   parseBestTimesFromStats,
 } from '@/domain/profile/profileUtils';
+import { type SavedSudokuSnapshot } from '@/domain/sudoku/sudokuProgress';
+import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useAppStyles } from '@/hooks/useAppStyles';
 import { appRoutes, buildSudokuBoardRoute } from '@/routes';
 import { sudokuRepository } from '@/services/instances';
@@ -35,6 +38,25 @@ const darkPalette = {
   accent: '#76abae',
 };
 
+function getSnapshotProgress(snapshot: SavedSudokuSnapshot) {
+  let correct = 0;
+  let editable = 0;
+
+  for (let row = 0; row < 9; row++) {
+    for (let col = 0; col < 9; col++) {
+      if (snapshot.puzzle[row]?.[col] === 0) {
+        editable++;
+        if (snapshot.board[row]?.[col] !== 0) {
+          correct++;
+        }
+      }
+    }
+  }
+
+  const percentage = editable > 0 ? Math.round((correct / editable) * 100) : 0;
+  return { correct, editable, percentage };
+}
+
 export default function HomePage() {
   const router = useRouter();
   const theme = useAppTheme();
@@ -42,17 +64,14 @@ export default function HomePage() {
   const palette = paperTheme.dark ? darkPalette : lightPalette;
   const ui = useAppStyles();
   const { isAuthenticated } = useAuth();
-  const { modeStats, hasSavedGame, snapshotLoading } = useProfile();
+  const { modeStats, hasSavedGame, snapshotLoading, resolvedSnapshot } = useProfile();
   const [difficultyModalVisible, setDifficultyModalVisible] = useState(false);
   const [localBestTimes, setLocalBestTimes] = useState<
     Record<string, number | null>
   >({});
 
-  // Best times for guest users — still read from local storage directly
-  // since modeStats is only populated for authenticated users
   useEffect(() => {
     if (isAuthenticated) return;
-
     sudokuRepository
       .getBestTimes()
       .then((raw) => setLocalBestTimes(normalizeLocalBestTimes(raw)))
@@ -62,7 +81,6 @@ export default function HomePage() {
   useFocusEffect(
     useCallback(() => {
       if (isAuthenticated) return;
-
       sudokuRepository
         .getBestTimes()
         .then((raw) => setLocalBestTimes(normalizeLocalBestTimes(raw)))
@@ -74,6 +92,10 @@ export default function HomePage() {
     ? parseBestTimesFromStats(modeStats.sudoku)
     : localBestTimes;
 
+  const savedGameInfo = !snapshotLoading && hasSavedGame && resolvedSnapshot
+    ? getSnapshotProgress(resolvedSnapshot)
+    : null;
+
   function handleSelectDifficulty(difficultyKey: string) {
     setDifficultyModalVisible(false);
     router.push(buildSudokuBoardRoute(difficultyKey));
@@ -82,8 +104,6 @@ export default function HomePage() {
   function handleContinue() {
     router.push(appRoutes.sudokuBoard);
   }
-
-  console.log("HomePage render", { hasSavedGame, snapshotLoading });
 
   return (
     <View
@@ -115,17 +135,14 @@ export default function HomePage() {
           </Text>
 
           <View style={styles.actions}>
-            {/* Show continue button only when snapshot is resolved and valid */}
-            {!snapshotLoading && hasSavedGame ? (
-              <Button
+            {!snapshotLoading && hasSavedGame && resolvedSnapshot ? (
+              <TwoLineButton
                 mode="contained"
                 onPress={handleContinue}
-                style={styles.button}
-                contentStyle={styles.buttonContent}
                 icon="play"
-              >
-                Continuar
-              </Button>
+                title="Continuar"
+                subtitle={`${resolvedSnapshot.difficultyLabel} · ${formatSudokuTime(resolvedSnapshot.seconds)} · ${savedGameInfo?.percentage ?? 0}% completado`}
+              />
             ) : null}
 
             <Button
@@ -175,4 +192,3 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
 });
-

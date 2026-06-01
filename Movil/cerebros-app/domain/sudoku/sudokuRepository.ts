@@ -132,22 +132,11 @@ export function createSudokuRepository(
     estado: "descartada" | "completada" = "descartada",
     options: { silent?: boolean; skipAuthRefresh?: boolean } = {},
   ): Promise<void> {
-    // Always clear local regardless of auth state
+    // Single player: local clear only.
+    // Remote close API (closeActiveSudokuProgress) reserved for PvP — not called here.
     console.log("🔒 closeActiveProgress START — estado:", estado);
     await progressStorage.clearActiveProgress();
     console.log("🔒 closeActiveProgress — local cleared");
-    if (!snapshot.isAuthenticated || !snapshot.accessToken) return;
-
-    try {
-      await sudokuApi.closeActiveSudokuProgress(snapshot.accessToken, estado, {
-        skipAuthRefresh: Boolean(options.skipAuthRefresh),
-      });
-    } catch (error) {
-      if (!options.silent) {
-        console.warn(`No se pudo cerrar la partida activa (${estado}):`, error);
-      }
-    }
-
     console.log("🔒 closeActiveProgress DONE");
   }
 

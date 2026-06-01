@@ -5,7 +5,6 @@ import { useCallback, useRef } from "react";
 import {
   buildActiveProgressPayload,
   canPersistActiveProgress,
-  normalizeProgressSnapshot,
   type ActiveProgressState,
   type SavedSudokuSnapshot,
 } from "@/domain/sudoku/sudokuProgress";
@@ -71,35 +70,19 @@ export async function resolveSession(
   sudokuApi: SudokuApi,
   accessToken: string | null,
 ): Promise<SavedSudokuSnapshot | null> {
-  const localPromise = progressStorage
+  // Single player progress is local only.
+  // Remote active progress API is reserved for PvP.
+  const local = await progressStorage
     .getActiveProgress()
     .catch((): SavedSudokuSnapshot | null => null);
 
-  const remotePromise: Promise<SavedSudokuSnapshot | null> = accessToken
-    ? sudokuApi
-        .getActiveSudokuProgress(accessToken)
-        .then((record) => {
-          const snapshot = normalizeProgressSnapshot(record);
-          return snapshot && !snapshot.completed ? snapshot : null;
-        })
-        .catch((): SavedSudokuSnapshot | null => null)
-    : Promise.resolve(null);
-
-  const [local, remote] = await Promise.all([localPromise, remotePromise]);
-
   const validLocal = local && !local.completed ? local : null;
-  const validRemote = remote && !remote.completed ? remote : null;
 
   console.log("resolveSession result", {
     localSeconds: validLocal?.seconds ?? null,
-    remoteSeconds: validRemote?.seconds ?? null,
-    winner:
-      compareSnapshots(validLocal, validRemote) === validLocal
-        ? "local"
-        : "remote",
   });
 
-  return compareSnapshots(validLocal, validRemote);
+  return validLocal;
 }
 
 // ─── useSudokuSave hook ──────────────────────────────────────────────────────
@@ -130,13 +113,11 @@ export type SudokuSaveHandle = {
  */
 export function useSudokuSave({
   progressStorage,
-  sudokuApi,
-  onFirstSave, // ← new
+  sudokuApi, // kept for PvP use
+  onFirstSave,
 }: UseSudokuSaveOptions): SudokuSaveHandle {
   const moveCountRef = useRef(0);
-  const didNotifyFirstSaveRef = useRef(false); // ← new
-
-  //console.log("Initializing useSudokuSave", { onFirstSave: !!onFirstSave });
+  const didNotifyFirstSaveRef = useRef(false);
 
   const saveLocal = useCallback(
     async (state: ActiveProgressState): Promise<void> => {
@@ -161,6 +142,7 @@ export function useSudokuSave({
 
   const flushRemote = useCallback(
     async (state: ActiveProgressState): Promise<void> => {
+      // Reserved for PvP — not called in single player
       if (!canPersistActiveProgress(state)) return;
       try {
         await sudokuApi.upsertActiveSudokuProgress(
@@ -177,26 +159,23 @@ export function useSudokuSave({
 
   const onMove = useCallback(
     (state: ActiveProgressState): void => {
+      // Single player: local only
+      // flushRemote reserved for PvP — not called here
       void saveLocal(state);
-
       moveCountRef.current += 1;
-
-      if (moveCountRef.current % REMOTE_FLUSH_EVERY_N_MOVES === 0) {
-        void flushRemote(state);
-      }
     },
-    [saveLocal, flushRemote],
+    [saveLocal],
   );
 
   const saveNow = useCallback(
     async (state: ActiveProgressState): Promise<void> => {
+      // Single player: local only
+      // flushRemote reserved for PvP — not called here
       await saveLocal(state);
-      await flushRemote(state);
     },
-    [saveLocal, flushRemote],
+    [saveLocal],
   );
 
-  // Reset the first save flag when a new game starts
   const resetFirstSave = useCallback(() => {
     didNotifyFirstSaveRef.current = false;
   }, []);
