@@ -12,6 +12,7 @@ export const appRoutes = {
   tos: "/tos" as const,
   tournamentCreate: "/tournament-create" as const,
   tournamentExplore: "/tournament-explore" as const,
+  tournamentGame: "/tournament-game" as const,
   tournamentJoined: "/tournament-joined" as const,
   tournamentOwned: "/tournament-owned" as const,
   tournamentStats: "/tournament-stats" as const,
@@ -26,6 +27,13 @@ export function buildTournamentDetailRoute(tournamentId: string) {
     String(tournamentId || "").trim(),
   );
   return `/tournament?tournamentId=${normalizedTournamentId}` as const;
+}
+
+export function buildTournamentGameRoute(tournamentId: string) {
+  const normalizedTournamentId = encodeURIComponent(
+    String(tournamentId || "").trim(),
+  );
+  return `/tournament-game?tournamentId=${normalizedTournamentId}` as const;
 }
 
 export const rootStackScreens = [
@@ -76,6 +84,10 @@ export const rootStackScreens = [
   {
     name: "tournament-explore" as const,
     options: { title: "Explorar torneos" },
+  },
+  {
+    name: "tournament-game" as const,
+    options: { title: "Jugar torneo" },
   },
   {
     name: "tournament-joined" as const,

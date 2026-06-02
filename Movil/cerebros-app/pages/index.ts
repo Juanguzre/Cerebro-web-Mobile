@@ -16,4 +16,5 @@ export { default as TournamentDetailPage } from './TournamentDetailPage';
 export { default as TournamentExplorePage } from './TournamentExplorePage';
 export { default as TournamentJoinedPage } from './TournamentJoinedPage';
 export { default as TournamentOwnedPage } from './TournamentOwnedPage';
+export { default as TournamentSudokuPage } from './TournamentSudokuPage';
 export { default as TournamentStatsPage } from './TournamentStatsPage';

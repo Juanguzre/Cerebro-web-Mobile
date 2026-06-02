@@ -166,9 +166,16 @@ function isOfficialTournament(tournament: TournamentRecord) {
   return tournament.esOficial === true || config.esOficial === true;
 }
 
-function sortTournaments(rows: TournamentRecord[], user: SessionUser | null) {
+function hasVisibleTournamentState(tournament: TournamentRecord, kind: TournamentCollectionKind) {
+  const normalized = toText(tournament.estado).toUpperCase();
+  if (normalized === "PROGRAMADO" || normalized === "ACTIVO") return true;
+  if (kind === "owned" && normalized === "BORRADOR") return true;
+  return false;
+}
+
+function sortTournaments(rows: TournamentRecord[], user: SessionUser | null, kind: TournamentCollectionKind) {
   return [...rows]
-    .filter((row) => row.estado !== "CANCELADO")
+    .filter((row) => hasVisibleTournamentState(row, kind))
     .sort((left, right) => {
       const leftOfficial = isOfficialTournament(left) ? 1 : 0;
       const rightOfficial = isOfficialTournament(right) ? 1 : 0;
@@ -347,7 +354,7 @@ export function TournamentCollectionPage({
         : [];
 
       console.log("Torneos cargados:", rows.length);
-      setTournaments(sortTournaments(rows, user));
+      setTournaments(sortTournaments(rows, user, kind));
     } catch (error) {
       if (!canApply()) return;
 

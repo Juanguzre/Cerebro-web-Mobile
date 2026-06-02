@@ -16,13 +16,32 @@ import {
   Button,
   Menu,
   Text,
+  TextInput,
 } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
 import { useAuth } from "@/context";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
-import { appRoutes } from "@/routes";
+import { appRoutes, buildTournamentGameRoute } from "@/routes";
 import { apiClient, type ApiError, type SessionUser } from "@/services";
+
+function isUserEnrolled(
+  tournament: TournamentRecord | null,
+  participants: ParticipantRecord[],
+  user: SessionUser | null,
+) {
+  if (tournament?.inscrito === true) return true;
+
+  const currentUserId = toText(user?.sub || user?.id);
+  if (!currentUserId) return false;
+
+  return participants.some((participant) => {
+    const participantId = toText(
+      participant.usuarioId || participant.userId || participant.id || participant._id,
+    );
+    return participantId === currentUserId;
+  });
+}
 
 type TournamentRecord = Record<string, unknown>;
 type ParticipantRecord = Record<string, unknown>;
@@ -682,10 +701,13 @@ export default function TournamentDetailPage() {
     : rawTournamentId ?? "";
   const normalizedTournamentId = String(tournamentId).trim();
 
-  const [tabIndex, setTabIndex] = useState(0);
+const [tabIndex, setTabIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actionsMenuVisible, setActionsMenuVisible] = useState(false);
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [playBusy, setPlayBusy] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
   const [screenError, setScreenError] = useState("");
   const [participantsError, setParticipantsError] = useState("");
   const [rankingError, setRankingError] = useState("");
@@ -694,6 +716,13 @@ export default function TournamentDetailPage() {
   const [ranking, setRanking] = useState<RankingRecord[]>([]);
 
   const sortedRanking = useMemo(() => sortRankingRows(ranking), [ranking]);
+
+  const isOwner = canManageTournament(tournament, user);
+  const isParticipant = isUserEnrolled(tournament, participants, user);
+  const currentState = toText(tournament?.estado).toUpperCase();
+  const isClosedState = currentState === "FINALIZADO" || currentState === "CANCELADO";
+  const isActiveState = currentState === "ACTIVO" || currentState === "PROGRAMADO";
+  const canPlayTournament = isParticipant && isActiveState;
 
   useEffect(() => {
     navigation.setOptions({
@@ -825,7 +854,7 @@ export default function TournamentDetailPage() {
     Alert.alert("Copiado", successMessage);
   }
 
-  async function handleOpenTournamentInWeb() {
+async function handleOpenTournamentInWeb() {
     const tournamentId =
       toText(tournament?._id) ||
       toText(tournament?.id) ||
@@ -848,6 +877,52 @@ export default function TournamentDetailPage() {
         "No se pudo abrir el torneo",
         "Intenta de nuevo en unos segundos.",
       );
+    }
+  }
+
+  async function handleJoinTournament() {
+    if (!accessToken || !normalizedTournamentId) return;
+
+    setJoinBusy(true);
+    setScreenError("");
+
+    try {
+      const requiresCode =
+        tournament?.esPublico === false && !joinCode.trim();
+      const payload =
+        requiresCode || joinCode.trim()
+          ? { codigoAcceso: joinCode.trim() || toText(tournament?.codigoAcceso) }
+          : {};
+
+      await apiClient.joinTournament(normalizedTournamentId, payload, accessToken);
+      Alert.alert("Inscrito", "Te uniste al torneo correctamente.");
+      setJoinCode("");
+      await loadTournamentData({ silent: true });
+    } catch (error) {
+      Alert.alert(
+        "No fue posible inscribirse",
+        getErrorMessage(error, "No se pudo completar la inscripcion."),
+      );
+    } finally {
+      setJoinBusy(false);
+    }
+  }
+
+  async function handlePlayTournament() {
+    if (!accessToken || !normalizedTournamentId) return;
+
+    setPlayBusy(true);
+    setScreenError("");
+
+    try {
+      router.replace(buildTournamentGameRoute(normalizedTournamentId));
+    } catch (error) {
+      Alert.alert(
+        "No fue posible iniciar",
+        getErrorMessage(error, "No se pudo iniciar la sesion de juego."),
+      );
+    } finally {
+      setPlayBusy(false);
     }
   }
 
@@ -1063,24 +1138,98 @@ export default function TournamentDetailPage() {
             </Text>
           </View>
         ) : null}
-        </View>
+</View>
 
-        <View style={styles.actionsRow}>
-          <Button
-            mode="contained"
-            onPress={() => undefined}
-            contentStyle={styles.playButtonContent}
-            style={[
-              styles.playButton,
-              { backgroundColor: theme.colors.primary },
-            ]}
-            labelStyle={[
-              styles.playButtonLabel,
-              { color: theme.colors.onPrimary },
-            ]}
-          >
-            Jugar
-          </Button>
+        {!isParticipant && !isClosedState && tournament?.esPublico === false && !isOwner ? (
+          <View style={[styles.joinCodeBox, { backgroundColor: theme.dark ? theme.colors.elevation.level2 : theme.colors.surface }]}>
+            <Text style={[styles.joinCodeLabel, { color: theme.colors.onSurfaceVariant }]}>
+              Codigo de acceso
+            </Text>
+            <TextInput
+              mode="outlined"
+              value={joinCode}
+              onChangeText={setJoinCode}
+              placeholder="Ingresa el codigo"
+              disabled={joinBusy}
+              autoCapitalize="characters"
+              style={styles.joinCodeInput}
+            />
+            <Text style={[styles.joinCodeHint, { color: theme.colors.onSurfaceVariant }]}>
+              Pide al creador el codigo o el enlace de invitacion para poder unirte.
+            </Text>
+          </View>
+        ) : null}
+
+<View style={styles.actionsRow}>
+          {canPlayTournament ? (
+            <Button
+              mode="contained"
+              onPress={() => void handlePlayTournament()}
+              loading={playBusy}
+              disabled={playBusy}
+              contentStyle={styles.playButtonContent}
+              style={[
+                styles.playButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              labelStyle={[
+                styles.playButtonLabel,
+                { color: theme.colors.onPrimary },
+              ]}
+            >
+              {playBusy ? "Iniciando..." : "Jugar"}
+            </Button>
+          ) : isParticipant ? (
+            <Button
+              mode="contained"
+              onPress={undefined}
+              contentStyle={styles.playButtonContent}
+              style={[
+                styles.playButton,
+                { backgroundColor: theme.colors.surfaceVariant },
+              ]}
+              labelStyle={[
+                styles.playButtonLabel,
+                { color: theme.colors.onSurface },
+              ]}
+            >
+              {isClosedState ? "Torneo finalizado" : "Ya estas inscrito"}
+            </Button>
+          ) : isClosedState ? (
+            <Button
+              mode="contained"
+              onPress={undefined}
+              contentStyle={styles.playButtonContent}
+              style={[
+                styles.playButton,
+                { backgroundColor: theme.colors.surfaceVariant },
+              ]}
+              labelStyle={[
+                styles.playButtonLabel,
+                { color: theme.colors.onSurface },
+              ]}
+            >
+              Inscripciones cerradas
+            </Button>
+          ) : (
+            <Button
+              mode="contained"
+              onPress={() => void handleJoinTournament()}
+              loading={joinBusy}
+              disabled={joinBusy}
+              contentStyle={styles.playButtonContent}
+              style={[
+                styles.playButton,
+                { backgroundColor: theme.colors.primary },
+              ]}
+              labelStyle={[
+                styles.playButtonLabel,
+                { color: theme.colors.onPrimary },
+              ]}
+            >
+              {joinBusy ? "Inscribiendo..." : "Inscribirse"}
+            </Button>
+          )}
 
           <Menu
             visible={actionsMenuVisible}
@@ -1231,6 +1380,23 @@ const styles = StyleSheet.create({
   },
   topSection: {
     gap: 10,
+  },
+  joinCodeBox: {
+    borderRadius: 18,
+    padding: 16,
+    gap: 10,
+  },
+  joinCodeLabel: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  joinCodeInput: {
+    minHeight: 48,
+  },
+  joinCodeHint: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   heroCard: {
     borderRadius: 30,

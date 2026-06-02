@@ -37,7 +37,8 @@ import {
   toDateTimeLocal,
   tournamentFormTypeOptions,
   tournamentRecurrenceOptions,
-  type TournamentFormValues,
+tournamentStateOptions,
+type TournamentFormValues,
 } from "@/services";
 
 type SelectOption = {
@@ -495,7 +496,10 @@ export default function TournamentCreatePage() {
     const payload = {
       nombre,
       descripcion,
-      esPublico: Boolean(formData.esPublico),
+esPublico: Boolean(formData.esPublico),
+      estado: String(formData.estado || "ACTIVO")
+        .trim()
+        .toUpperCase(),
       tipo: tournamentType,
       fechaInicio,
       fechaFin,
@@ -524,6 +528,18 @@ export default function TournamentCreatePage() {
       )) as Record<string, unknown>;
       const accessCode = String(created.codigoAcceso || "").trim();
       const createdId = String(created._id || "").trim();
+
+      if (createdId) {
+        try {
+          await apiClient.updateTournamentState(
+            createdId,
+            { estado: "ACTIVO" },
+            accessToken,
+          );
+        } catch {
+          // El torneo se creo correctamente; la transicion de estado es opcional.
+        }
+      }
 
       setCopyButtonLabel("Copiar codigo");
       setCreatedAccessCode(accessCode || createdId);
@@ -785,7 +801,21 @@ export default function TournamentCreatePage() {
 
                   <StaticField label="Formato de llave">
                     Eliminacion simple
-                  </StaticField>
+</StaticField>
+
+                  <SelectField
+                    label="Estado"
+                    value={formData.estado}
+                    options={tournamentStateOptions}
+                    menuKey="estado"
+                    openMenu={openMenu}
+                    disabled={submitting}
+                    onOpen={setOpenMenu}
+                    onClose={() => setOpenMenu(null)}
+                    onSelect={(value) =>
+                      setField("estado", value as TournamentFormValues["estado"])
+                    }
+                  />
 
                   <StaticField label="Reglas fijas">
                     <View style={styles.stackCopy}>
@@ -840,6 +870,20 @@ export default function TournamentCreatePage() {
                     onChangeText={(value) => setField("duracionMaximaMin", value)}
                     disabled={submitting}
                     keyboardType="number-pad"
+/>
+
+                  <SelectField
+                    label="Estado"
+                    value={formData.estado}
+                    options={tournamentStateOptions}
+                    menuKey="estado"
+                    openMenu={openMenu}
+                    disabled={submitting}
+                    onOpen={setOpenMenu}
+                    onClose={() => setOpenMenu(null)}
+                    onSelect={(value) =>
+                      setField("estado", value as TournamentFormValues["estado"])
+                    }
                   />
 
                   <StaticField label="Reglas fijas">
@@ -909,7 +953,21 @@ export default function TournamentCreatePage() {
                           ? "Ascendente: dos tableros por cada dificultad."
                           : "Ascendente: un tablero por cada dificultad."}
                     </StaticField>
-                  )}
+)}
+
+                  <SelectField
+                    label="Estado"
+                    value={formData.estado}
+                    options={tournamentStateOptions}
+                    menuKey="estado"
+                    openMenu={openMenu}
+                    disabled={submitting}
+                    onOpen={setOpenMenu}
+                    onClose={() => setOpenMenu(null)}
+                    onSelect={(value) =>
+                      setField("estado", value as TournamentFormValues["estado"])
+                    }
+                  />
 
                   <StaticField label="Reglas fijas">
                     <View style={styles.stackCopy}>
