@@ -445,6 +445,159 @@ En la practica, sin configuracion valida de ROBLE el equipo puede avanzar en par
 - En cambios sobre PvP, torneos o administracion, es recomendable complementar la prueba automatizada con una validacion manual del flujo integrado, porque parte del comportamiento solo se observa cuando varios servicios interactuan entre si.
 - Si no se cuenta con acceso completo al entorno externo, una estrategia razonable es desarrollar con mocks, pruebas unitarias, e2e controladas y reconstruccion local de contenedores, dejando las verificaciones dependientes de ROBLE para una etapa posterior de integracion.
 
+### 9.4 Estructura de tablas en ROBLE
+
+La persistencia del proyecto se organiza en dos bases de datos ROBLE separadas: una base central asociada a `AuthPersonalTrackingTorneos` y una base especializada asociada al backend `PvP`. Esta separacion mantiene aislados los datos generales de usuario, progreso y torneos frente al estado operativo de las partidas competitivas.
+
+Las estructuras descritas a continuacion se derivan de los endpoints, DTOs, interfaces y operaciones `read`, `insert` y `update` implementadas en el repositorio. ROBLE administra la creacion fisica de las tablas por fuera del codigo fuente, por lo que esta seccion documenta el contrato que consume la aplicacion y no reemplaza una exportacion oficial del esquema configurado en ROBLE.
+
+Convenciones generales:
+
+- ROBLE suele exponer `_id` como identificador de fila autogenerado. Algunas tablas sincronizadas tambien aceptan `id` por compatibilidad.
+- Los sufijos `?` indican campos opcionales y `| null` indica campos que pueden almacenarse sin valor.
+- El identificador del usuario proviene de ROBLE Auth. No existe una tabla local `Usuarios`: las tablas de negocio referencian el `sub` o identificador externo mediante variantes como `usuarioId`, `usuarioID` o `user_id`.
+- Algunos campos complejos se persisten como objetos o JSON serializado, por ejemplo `configuracion`, `snapshot`, `serieProgress` y `eventos`.
+- Existen variantes historicas de nombres de columna. Deben conservarse al modificar servicios existentes para no romper registros previos.
+
+#### 9.4.1 Base de datos central: usuarios, progreso y catalogos
+
+| Tabla | Campos observados | Uso principal |
+| --- | --- | --- |
+| `Perfil` | `_id`, `usuarioId`, `nombre?`, `correo?`, `nivel`, `experiencia`, `rachaActual`, `rachaMaxima`, `salvadoresRacha`, `tituloActivo?`, `marco?`, `activa?` | Perfil y progresion general del usuario. |
+| `Juego` | `_id`, `nombre`, `descripcion?`, `esRankeado?` | Catalogo de juegos disponible para inicializar estadisticas. |
+| `EstadisticasJuegoUsuario` | `_id`, `usuarioId`, `juegoId`, `elo`, `partidasJugadas`, `victorias`, `derrotas`, `empates`, `ligaId?` | Estadisticas acumuladas por usuario y juego. |
+| `SesionJuego` | `_id`, `usuarioID`, `juegoId`, `puntaje`, `resultado`, `cambioElo`, `tiempo?`, `idseed?`, `seed?`, `dificultad?`, `jugadoEn` | Historial de partidas individuales y datos importados desde invitado. |
+| `seedsSudoku` | `id?`, `_id?`, `seed`, `dificultad`, `huecos` | Catalogo de semillas reproducibles clasificadas por dificultad. |
+| `PartidaSudokuActiva` | `_id`, `usuarioID`, `juegoId`, `estado`, `snapshot`, campos de fecha | Persistencia temporal para reanudar una partida individual de Sudoku. |
+| `Logro` | `_id`, `nombre`, `descripcion`, `xpRequerido`, `icono?`, `esSecreto` | Catalogo de logros disponibles. |
+| `LogroUsuario` | `_id`, `usuarioId`, `logroId`, `desbloqueadoEn` | Relacion de logros desbloqueados por usuario. |
+| `Titulo` | `_id`, `nombre`, `descripcion`, `rareza`, `iconoUrl?`, `creadoEn?` | Catalogo de titulos que pueden mostrarse en el perfil. |
+
+El campo `snapshot` de `PartidaSudokuActiva` guarda el estado necesario para continuar un tablero:
+
+```text
+snapshot = {
+  difficultyKey, difficultyLabel,
+  board, puzzle, solution, notes,
+  selectedCell?, noteMode, highlightEnabled,
+  paused, completed, seconds,
+  errorCount, hintsUsed, hintsRemaining, hintLimit,
+  seed?, seedId?, statusMessage?
+}
+```
+
+En `PartidaSudokuActiva`, `estado` toma los valores `activa`, `completada` o `descartada`. Para fechas existen columnas de compatibilidad como `creadaEn`, `ultimaActividadEn`, `ultimaActi`, `cerradoEn`, `createdAt`, `updatedAt`, `lastActivityAt` y `closedAt`. El servicio intenta usar `ultimaActividadEn` y recurre a `ultimaActi` cuando la configuracion existente de ROBLE no admite la primera columna.
+
+#### 9.4.2 Base de datos central: torneos
+
+| Tabla | Campos observados | Uso principal |
+| --- | --- | --- |
+| `Torneos` | `_id`, `nombre`, `descripcion`, `creadorId`, `creadorNombre?`, `codigoAcceso`, `esPublico`, `estado`, `tipo`, `fechaInicio`, `fechaFin`, `recurrencia`, `configuracion`, `fechaCreacion` | Definicion y estado general de cada torneo. |
+| `Participantes` | `_id`, `torneoId`, `usuarioId`, `usuarioNombre?`, `fechaUnion` | Inscripciones de usuarios a torneos. |
+| `SesionesTorneo` | `_id`, `torneoId`, `usuarioId`, `usuarioNombre?`, `juegoId`, `estado`, `seed`, `seedId`, `intentoNumero`, `fechaInicio`, `fechaFin`, `tiempoTranscurrido`, `puntajeFinal`, `errores`, `pistasUsadas`, `serieProgress?` | Ejecucion oficial de una participacion en torneo. |
+| `ResultadosTorneo` | `_id`, `torneoId`, `usuarioId`, `usuarioNombre?`, `puntaje`, `tiempo`, `fechaRegistro`, `puestoFinal?`, `victorias?`, `resultadoPvp?` | Resultado consolidado y ranking del torneo. |
+| `BracketTorneoPvp` | `_id`, `torneoId`, `rondaNumero`, `rondaTitulo`, `matchNumero`, `estado`, `jugadorAId`, `jugadorANombre?`, `jugadorBId`, `jugadorBNombre?`, `ganadorId`, `ganadorNombre?`, `siguienteRondaNumero`, `siguienteMatchNumero`, `siguienteSlot`, `pvpMatchId`, `fechaCreacion`, `fechaActualizacion` | Llaves eliminatorias de los torneos PvP. |
+
+`Torneos.configuracion` es un objeto flexible cuyo contenido depende del tipo de torneo:
+
+```text
+SERIE:
+{
+  serieVersion?,
+  numeroTableros?,
+  dificultad?,
+  ...opciones de control temporal
+}
+
+PVP:
+{
+  bracketMode?,
+  bracketSize?,
+  difficultyKey?,
+  maxErrores?,
+  bracketSnapshot?
+}
+```
+
+`SesionesTorneo.serieProgress` contiene el avance detallado cuando un torneo `SERIE` usa varios tableros. `BracketTorneoPvp.siguienteSlot` usa `A` o `B` para indicar en que posicion debe ubicarse el ganador dentro del siguiente cruce.
+
+#### 9.4.3 Base de datos central: historial sincronizado de PvP
+
+El backend `PvP` envia snapshots al endpoint `POST /pvp-history/sync` del backend central. Esto permite consultar tiempos y resultados competitivos desde el perfil, estadisticas agregadas y dashboard sin depender directamente del estado operativo del servicio PvP.
+
+| Tabla | Campos observados | Uso principal |
+| --- | --- | --- |
+| `pvp_matches` | `id?`, `_id?`, `external_match_id`, `seed`, `difficulty_key`, `mode`, `torneo_id`, `status`, `winner_user_id`, `created_at`, `started_at`, `finished_at`, `duration_ms`, `ended_reason`, `forfeited_by_user_id` | Snapshot consolidado de cada match PvP. |
+| `pvp_match_players` | `id?`, `_id?`, `match_id`, `user_id`, `slot`, `result`, `final_score`, `mistakes`, `correct_cells`, `finished`, `finished_at`, `duration_ms`, `elo_before`, `elo_after` | Resultado individual de cada jugador dentro de un match sincronizado. |
+
+`pvp_matches.mode` usa `standalone` o `torneo`. `pvp_matches.status` usa `WAITING`, `ACTIVE`, `FINISHED` o `FORFEIT`. La relacion entre estas tablas se realiza mediante `pvp_match_players.match_id -> pvp_matches.id/_id`.
+
+#### 9.4.4 Base de datos especializada del backend PvP
+
+| Tabla | Campos observados | Uso principal |
+| --- | --- | --- |
+| `Matches` | `_id`, `torneoId`, `jugador1Id`, `jugador2Id`, `estado`, `seed`, `solution`, `puntaje1`, `puntaje2`, `ganadorId`, `fechaCreacion`, `fechaInicio`, `fechaFin`, `maxErrores?` | Estado operativo y solucion oficial de una partida PvP. |
+| `MovimientosPvP` | `_id`, `matchId`, `usuarioId`, `row`, `col`, `value`, `esCorrecta`, `timestamp` | Registro auditable de intentos y eventos de compatibilidad de un match. |
+| `RankingPvP` | `_id`, `usuarioId`, `elo`, `victorias`, `derrotas`, `fechaActualizacion` | Historial de variaciones ELO. El ranking vigente es el registro mas reciente por usuario. |
+| `WebhookSuscripciones` | `_id`, `usuarioId`, `url`, `eventos`, `fechaCreacion` | Suscripciones para notificar eventos relevantes de PvP. |
+
+En `Matches`, `torneoId` tambien se usa para distinguir partidas independientes mediante el prefijo `standalone:` seguido del codigo de invitacion y, cuando aplica, la dificultad. La respuesta expuesta al cliente elimina `solution`: la solucion se conserva unicamente en backend para validar cada jugada.
+
+`MovimientosPvP` conserva jugadas normales con filas y columnas entre `0` y `8`, pero tambien utiliza valores especiales en `row` para compatibilidad con registros historicos:
+
+| Valor de `row` | Significado |
+| --- | --- |
+| `-1` | Union del segundo jugador al match. |
+| `-2` | Abandono o `forfeit`. |
+| `-3` | Finalizacion de la partida. |
+| `-4` | Configuracion del match; actualmente permite persistir `maxErrores`. |
+
+`WebhookSuscripciones.eventos` se almacena como texto JSON y se interpreta como una lista de nombres de evento, por ejemplo `match.started`, `player.finished`, `match.finished`, `player.forfeit` y `match.forfeit`.
+
+#### 9.4.5 Relaciones principales
+
+```text
+ROBLE Auth.sub
+  -> Perfil.usuarioId
+  -> EstadisticasJuegoUsuario.usuarioId
+  -> SesionJuego.usuarioID
+  -> Participantes.usuarioId
+  -> SesionesTorneo.usuarioId
+  -> ResultadosTorneo.usuarioId
+
+Juego._id
+  -> EstadisticasJuegoUsuario.juegoId
+  -> SesionJuego.juegoId
+
+Logro._id
+  -> LogroUsuario.logroId
+
+Titulo._id
+  -> Perfil.tituloActivo
+
+Torneos._id
+  -> Participantes.torneoId
+  -> SesionesTorneo.torneoId
+  -> ResultadosTorneo.torneoId
+  -> BracketTorneoPvp.torneoId
+
+seedsSudoku.id/_id
+  -> SesionJuego.idseed
+  -> SesionesTorneo.seedId
+
+Matches._id
+  -> MovimientosPvP.matchId
+  -> BracketTorneoPvp.pvpMatchId
+  -> pvp_matches.external_match_id
+
+pvp_matches.id/_id
+  -> pvp_match_players.match_id
+```
+
+Las flechas representan referencias logicas consumidas por la aplicacion, no restricciones de clave foranea declaradas en ROBLE. En particular, `BracketTorneoPvp.pvpMatchId` y `pvp_matches.external_match_id` enlazan datos de la base central con el identificador generado por la base especializada de PvP.
+
+El backend administrativo no define tablas persistentes propias. Consulta datos agregados desde los otros servicios y lee tablas como `SesionJuego`, `seedsSudoku`, `pvp_matches` y `pvp_match_players` para construir metricas. Los heartbeats y snapshots de actividad en vivo se mantienen en memoria dentro de `ContenedorAdmin`, por lo que no deben asumirse como persistencia historica.
+
 ## 10. Convenciones del proyecto
 
 Las convenciones del proyecto buscan mantener consistencia entre varios servicios, clientes y documentos que evolucionan en paralelo. Dado que Cerebro no es una unica aplicacion sino un conjunto de modulos relacionados, seguir convenciones comunes reduce errores de integracion, facilita la lectura del codigo y hace mas simple que nuevos equipos entiendan la solucion sin depender demasiado del contexto oral del equipo anterior.
