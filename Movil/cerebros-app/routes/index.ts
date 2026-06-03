@@ -15,7 +15,16 @@ export const appRoutes = {
   tournamentJoined: "/tournament-joined" as const,
   tournamentOwned: "/tournament-owned" as const,
   tournamentStats: "/tournament-stats" as const,
+  sudokuBoard: '/sudoku-board' as const,
 };
+
+
+export function buildSudokuBoardRoute(difficultyKey?: string) {
+  if (!difficultyKey) return '/sudoku-board' as const;
+  return `/sudoku-board?difficultyKey=${difficultyKey}` as const;
+}
+
+
 
 export function buildPvpMatchRoute(matchId: string) {
   return `/pvp/${String(matchId || "").trim()}` as const;
@@ -92,5 +101,14 @@ export const rootStackScreens = [
   {
     name: "tournament" as const,
     options: { title: "Torneo" },
+  },
+  {
+    name: 'sudoku-board' as const,
+    options: {
+      headerShown: true,
+      headerTransparent: true,
+      headerTitle: '',
+      headerShadowVisible: false,
+    },
   },
 ];

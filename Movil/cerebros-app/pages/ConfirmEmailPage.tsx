@@ -5,10 +5,10 @@ import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { Button, HelperText, Text, TextInput } from 'react-native-paper';
 
 import { useAppTheme } from '@/constants/theme';
-import { useAuth } from '@/context';
+import { useAuth } from '@/context/AuthProvider';
 import { useAppStyles } from '@/hooks/useAppStyles';
-import { apiClient } from '@/services';
 import { appRoutes } from '@/routes';
+import { apiClient } from '@/services';
 
 function normalizeApiError(error: unknown) {
   if (error instanceof Error && error.message.trim()) {

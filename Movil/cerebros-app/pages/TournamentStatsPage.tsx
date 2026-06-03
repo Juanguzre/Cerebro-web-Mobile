@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text, useTheme } from 'react-native-paper';
 
+import { useAuth } from "@/context/AuthProvider";
 import AuthRequiredPage from '@/pages/AuthRequiredPage';
-import { useAuth } from '@/context';
 import { apiClient } from '@/services';
 
 type TournamentHistoryItem = Record<string, unknown>;

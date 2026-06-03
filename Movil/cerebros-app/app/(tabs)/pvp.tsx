@@ -1,4 +1,4 @@
-import { PvpPage } from '@/pages';
+import PvpPage from '@/pages/PvpPage';
 
 export default function PvpTabRoute() {
   return <PvpPage />;

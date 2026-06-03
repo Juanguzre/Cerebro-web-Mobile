@@ -1,12 +1,17 @@
+// components/sudoku/HomeSudokuSection.tsx
+
 import { BlurView } from 'expo-blur';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Chip, Dialog, IconButton, Menu, Portal, ProgressBar, Text, useTheme } from 'react-native-paper';
+import { Button, Chip, IconButton, Portal, ProgressBar, Text, useTheme } from 'react-native-paper';
 
-import { formatSudokuTime } from '@/context';
+import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
-import { difficultyLevels } from '@/services';
 
+import { useHeaderHeight } from '@react-navigation/elements';
+import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CompletionDialog } from './CompletionDialog';
+import { DebugFinishButton } from './DebugFinishButton';
 import { SudokuBoard } from './SudokuBoard';
 import { SudokuControlsPanel } from './SudokuControlsPanel';
 
@@ -28,10 +33,14 @@ const darkPalette = {
   chipBg: '#31363f',
 };
 
-export function HomeSudokuSection() {
+type HomeSudokuSectionProps = {
+  initialDifficultyKey?: string;
+};
+
+export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionProps) {
   const theme = useTheme();
   const palette = theme.dark ? darkPalette : lightPalette;
-  const [menuVisible, setMenuVisible] = useState(false);
+  const headerHeight = useHeaderHeight();
   const {
     difficulty,
     difficultyKey,
@@ -47,75 +56,56 @@ export function HomeSudokuSection() {
     correctCounts,
     canUndo,
     completionRewards,
-    showResumePrompt,
     showAchievementPopup,
     achievementPopupItems,
     streakMessage,
+    improvedBestTime,
     setPaused,
     setNoteMode,
     setHighlightEnabled,
     setShowAchievementPopup,
     startNewGame,
-    resumeSavedGame,
-    discardSavedGame,
     applyValue,
     applyHint,
     undoLastMove,
     clearSelectedCell,
-  } = useLocalSudokuGame();
+    finishGame,
+    solution,
+  } = useLocalSudokuGame(initialDifficultyKey);
 
-  const locked = paused || completed || showResumePrompt;
+  // showResumePrompt, resumeSavedGame, discardSavedGame removed —
+  // resume decision is now handled in HomePage before navigation
+
+  const locked = paused || completed;
   const pauseOverlayVisible = paused && !completed;
-  const topControlsLocked = pauseOverlayVisible || showResumePrompt;
+  const topControlsLocked = pauseOverlayVisible;
+  const [isClosedManually, setIsClosedManually] = React.useState(false);
+  const insets = useSafeAreaInsets();
 
   return (
-    <View style={styles.content}>
-      <View style={styles.topRow}>
-        <Menu
-          visible={menuVisible}
-          onDismiss={() => setMenuVisible(false)}
-          anchor={
-            <Button
-              mode="outlined"
-              disabled={topControlsLocked}
-              onPress={() => setMenuVisible(true)}
-              textColor={palette.text}
-              style={{ borderColor: palette.border, backgroundColor: palette.surface }}
-            >
-              {difficulty.label}
-            </Button>
-          }
-        >
-          {difficultyLevels.map((level) => (
-            <Menu.Item
-              key={level.key}
-              title={level.label}
-              onPress={() => {
-                setMenuVisible(false);
-                void startNewGame(level.key);
-              }}
+    <View style={[styles.content, { paddingTop: headerHeight + 10 }]}>
+
+      <View style={styles.topControls}>
+        <DebugFinishButton onFinish={() => void finishGame(solution)} />
+
+        <View style={styles.topRow}>
+          <Text
+            variant="titleMedium"
+            style={{ color: palette.text, fontWeight: '700' }}
+          >
+            {difficulty.label}
+          </Text>
+          <View style={styles.playerActionsRow}>
+            <IconButton
+              icon="pause"
+              mode="contained"
+              disabled={topControlsLocked || completed}
+              onPress={() => setPaused(true)}
+              containerColor={palette.chipBg}
+              iconColor={palette.text}
+              accessibilityLabel="Pausar"
             />
-          ))}
-        </Menu>
-        <View style={styles.playerActionsRow}>
-          <IconButton
-            icon="pause"
-            mode="contained"
-            disabled={topControlsLocked || completed}
-            onPress={() => setPaused(true)}
-            containerColor={palette.chipBg}
-            iconColor={palette.text}
-            accessibilityLabel="Pausar"
-          />
-          <IconButton
-            icon="plus"
-            mode="contained"
-            disabled={topControlsLocked}
-            onPress={() => void startNewGame(difficultyKey)}
-            containerColor={palette.accent}
-            iconColor="#ffffff"
-            accessibilityLabel="Nuevo juego"
-          />
+          </View>
         </View>
       </View>
 
@@ -218,69 +208,27 @@ export function HomeSudokuSection() {
         getNumberCount={(num) => correctCounts[num] ?? 0}
       />
 
-
-
       <Portal>
-        <Dialog visible={showResumePrompt} onDismiss={() => undefined} style={styles.dialogNoRadius}>
-          <Dialog.Title>Partida pendiente</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">
-              Encontramos una partida anterior de Sudoku. Puedes continuarla o empezar una nueva.
-            </Text>
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => void discardSavedGame()}>Nueva partida</Button>
-            <Button onPress={resumeSavedGame}>Continuar</Button>
-          </Dialog.Actions>
-        </Dialog>
+        {/* Partida pendiente dialog removed — resume is handled in HomePage */}
 
-        <Dialog
-          visible={completed}
-          onDismiss={() => void startNewGame(difficultyKey)}
-          style={styles.dialogNoRadius}
-        >
-          <Dialog.Title>Sudoku completado</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">Puntaje: {score}</Text>
-            <Text variant="bodyMedium">
-              Tiempo: {formatSudokuTime(seconds)} | Errores: {errorCount} | Pistas: {hintsUsed}
-            </Text>
-            {completionRewards.state === 'pending' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                Sincronizando resultados...
-              </Text>
-            ) : null}
-            {completionRewards.state === 'ready' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                XP: {completionRewards.xpGain} | ELO:{' '}
-                {completionRewards.eloChange > 0
-                  ? `+${completionRewards.eloChange}`
-                  : completionRewards.eloChange}{' '}
-                ({completionRewards.result})
-              </Text>
-            ) : null}
-            {completionRewards.state === 'unavailable' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                Inicia sesion para sincronizar puntaje, XP y ELO.
-              </Text>
-            ) : null}
-            {completionRewards.state === 'failed' ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                La partida se completo, pero no pudimos sincronizar las recompensas.
-              </Text>
-            ) : null}
-            {streakMessage ? (
-              <Text variant="bodyMedium" style={styles.dialogMetaText}>
-                {streakMessage}
-              </Text>
-            ) : null}
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button onPress={() => void startNewGame(difficultyKey)}>Jugar otra vez</Button>
-          </Dialog.Actions>
-        </Dialog>
+        <CompletionDialog
+          visible={completed && !isClosedManually}
+          score={score}
+          seconds={seconds}
+          errorCount={errorCount}
+          hintsUsed={hintsUsed}
+          difficultyLabel={difficulty.label}
+          completionRewards={completionRewards}
+          streakMessage={streakMessage}
+          improvedBestTime={improvedBestTime}
+          onPlayAgain={() => {
+            setIsClosedManually(false);
+            void startNewGame(difficultyKey);
+          }}
+          onClose={() => setIsClosedManually(true)}
+        />
 
-        <Dialog
+        {/* <Dialog
           visible={showAchievementPopup}
           onDismiss={() => setShowAchievementPopup(false)}
           style={styles.dialogNoRadius}
@@ -304,7 +252,7 @@ export function HomeSudokuSection() {
           <Dialog.Actions>
             <Button onPress={() => setShowAchievementPopup(false)}>Cerrar</Button>
           </Dialog.Actions>
-        </Dialog>
+        </Dialog>*/}
       </Portal>
     </View>
   );
@@ -312,21 +260,20 @@ export function HomeSudokuSection() {
 
 const styles = StyleSheet.create({
   content: {
-    gap: 10,
+    flex: 1,
+    gap: 20,
     paddingHorizontal: 12,
-    paddingTop: 10,
     paddingBottom: 8,
+  },
+  topControls: {
+    paddingTop: 80,
+    gap: 8,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -386,3 +333,5 @@ const styles = StyleSheet.create({
     gap: 2,
   },
 });
+
+

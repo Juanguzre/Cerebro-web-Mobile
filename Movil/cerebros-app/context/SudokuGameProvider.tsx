@@ -1,3 +1,5 @@
+// context/SudokuGameProvider.tsx
+
 import {
   createContext,
   useContext,
@@ -10,43 +12,30 @@ import {
 } from 'react';
 
 import { useAppPreferences } from '@/context/AppPreferencesContext';
-import { clearNotesCell, createEmptyNotes, toggleNote, type SudokuBoard, type SudokuNotes } from '@/services';
+import { clearNotesCell, createEmptyNotes, toggleNote } from '@/services';
 
-export type SudokuSelectedCell = {
-  row: number;
-  col: number;
-};
+import { defaultEditableRule, noteViolatesCurrentBoard } from '@/domain/sudoku/sudokuRules';
+import { cloneNotes, getCellKey } from '@/domain/sudoku/sudokuUtils';
+import {
+  type SudokuBoard,
+  type SudokuCellErrors,
+  type SudokuEditableRuleParams,
+  type SudokuEditableState,
+  type SudokuErrorMode,
+  type SudokuGameHydration,
+  type SudokuNotes,
+  type SudokuSelectedCell,
+} from '@/domain/sudoku/types';
 
-export type SudokuCellErrors = Record<string, boolean>;
-
-export type SudokuEditableState = {
-  editable: boolean;
-  message?: string;
-};
-
-export type SudokuErrorMode = 'solution' | 'tracked' | 'none';
-
-export type SudokuEditableRuleParams = {
-  row: number;
-  col: number;
-  puzzle: SudokuBoard;
-  solution: SudokuBoard;
-  board: SudokuBoard;
-  notes: SudokuNotes;
-  selectedCell: SudokuSelectedCell | null;
-  noteMode: boolean;
-  cellErrors: SudokuCellErrors;
-};
-
-export type SudokuGameHydration = {
-  puzzle?: SudokuBoard;
-  solution?: SudokuBoard;
-  board?: SudokuBoard;
-  notes?: SudokuNotes;
-  selectedCell?: SudokuSelectedCell | null;
-  noteMode?: boolean;
-  highlightEnabled?: boolean;
-  cellErrors?: SudokuCellErrors;
+export type {
+  SudokuBoard,
+  SudokuCellErrors,
+  SudokuEditableRuleParams,
+  SudokuEditableState,
+  SudokuErrorMode,
+  SudokuGameHydration,
+  SudokuNotes,
+  SudokuSelectedCell
 };
 
 export type SudokuGameContextValue = {
@@ -84,57 +73,9 @@ type SudokuGameProviderProps = PropsWithChildren<{
   getEditableState?: (params: SudokuEditableRuleParams) => SudokuEditableState;
 }>;
 
-const SudokuGameContext = createContext<SudokuGameContextValue | undefined>(undefined);
-
-export function cloneNotes(notes: SudokuNotes): SudokuNotes {
-  return notes.map((row) => row.map((cell) => new Set<number>(cell)));
-}
-
-export function formatSudokuTime(totalSeconds: number) {
-  const seconds = Math.max(0, Number(totalSeconds) || 0);
-  const mm = String(Math.floor(seconds / 60)).padStart(2, '0');
-  const ss = String(seconds % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
-}
-
-export function noteViolatesCurrentBoard(
-  board: SudokuBoard,
-  row: number,
-  col: number,
-  num: number,
-) {
-  for (let currentCol = 0; currentCol < 9; currentCol += 1) {
-    if (currentCol !== col && board[row]?.[currentCol] === num) return 'ya existe en la fila';
-  }
-
-  for (let currentRow = 0; currentRow < 9; currentRow += 1) {
-    if (currentRow !== row && board[currentRow]?.[col] === num) return 'ya existe en la columna';
-  }
-
-  const startRow = Math.floor(row / 3) * 3;
-  const startCol = Math.floor(col / 3) * 3;
-
-  for (let currentRow = startRow; currentRow < startRow + 3; currentRow += 1) {
-    for (let currentCol = startCol; currentCol < startCol + 3; currentCol += 1) {
-      if (currentRow === row && currentCol === col) continue;
-      if (board[currentRow]?.[currentCol] === num) return 'ya existe en el bloque 3x3';
-    }
-  }
-
-  return null;
-}
-
-function defaultEditableRule({ row, col, puzzle }: SudokuEditableRuleParams): SudokuEditableState {
-  if (puzzle[row]?.[col] !== 0) {
-    return { editable: false, message: 'No puedes modificar una celda fija.' };
-  }
-
-  return { editable: true, message: '' };
-}
-
-function getCellKey(row: number, col: number) {
-  return `${row}-${col}`;
-}
+const SudokuGameContext = createContext<SudokuGameContextValue | undefined>(
+  undefined,
+);
 
 export function SudokuGameProvider({
   children,
@@ -145,6 +86,7 @@ export function SudokuGameProvider({
     highlightEnabled: preferredHighlightEnabled,
     setHighlightEnabled: setPreferredHighlightEnabled,
   } = useAppPreferences();
+
   const [puzzle, setPuzzle] = useState<SudokuBoard>([]);
   const [solution, setSolution] = useState<SudokuBoard>([]);
   const [board, setBoard] = useState<SudokuBoard>([]);
@@ -161,10 +103,10 @@ export function SudokuGameProvider({
   }, [preferredHighlightEnabled]);
 
   const setHighlightEnabled: Dispatch<SetStateAction<boolean>> = (value) => {
-    setHighlightEnabledState((currentValue) => {
-      const nextValue = typeof value === 'function' ? value(currentValue) : value;
-      setPreferredHighlightEnabled(nextValue);
-      return nextValue;
+    setHighlightEnabledState((current) => {
+      const next = typeof value === 'function' ? value(current) : value;
+      setPreferredHighlightEnabled(next);
+      return next;
     });
   };
 
@@ -193,11 +135,6 @@ export function SudokuGameProvider({
     setCellErrors(nextCellErrors);
   }
 
-  function getSelectedValue() {
-    if (!selectedCell) return 0;
-    return board[selectedCell.row]?.[selectedCell.col] || 0;
-  }
-
   function resolveEditableState(row: number, col: number) {
     return getEditableState({
       row,
@@ -217,7 +154,6 @@ export function SudokuGameProvider({
 
     setCellErrors((current) => {
       if (!current[cellKey]) return current;
-
       const next = { ...current };
       delete next[cellKey];
       return next;
@@ -230,16 +166,12 @@ export function SudokuGameProvider({
     setCellErrors((current) => {
       if (!isError) {
         if (!current[cellKey]) return current;
-
         const next = { ...current };
         delete next[cellKey];
         return next;
       }
 
-      return {
-        ...current,
-        [cellKey]: true,
-      };
+      return { ...current, [cellKey]: true };
     });
   }
 
@@ -254,18 +186,18 @@ export function SudokuGameProvider({
       return false;
     }
 
-    setBoard((currentBoard) => {
-      const nextBoard = currentBoard.map((line) => [...line]);
-      if (nextBoard[row]) {
-        nextBoard[row][col] = 0;
-      }
-      return nextBoard;
+    setBoard((current) => {
+      const next = current.map((line) => [...line]);
+      if (next[row]) next[row][col] = 0;
+      return next;
     });
-    setNotes((currentNotes) => {
-      const nextNotes = cloneNotes(currentNotes);
-      clearNotesCell(nextNotes, row, col);
-      return nextNotes;
+
+    setNotes((current) => {
+      const next = cloneNotes(current);
+      clearNotesCell(next, row, col);
+      return next;
     });
+
     clearCellError(row, col);
     setGameStatus('Celda borrada');
     return true;
@@ -289,17 +221,21 @@ export function SudokuGameProvider({
       return false;
     }
 
-    setNotes((currentNotes) => {
-      const nextNotes = cloneNotes(currentNotes);
-      const result = toggleNote(nextNotes, board, row, col, num);
+    setNotes((current) => {
+      const next = cloneNotes(current);
+      const result = toggleNote(next, board, row, col, num);
 
       if (!result.ok) {
         setGameStatus(result.message || 'No se pudo actualizar la nota.');
-        return currentNotes;
+        return current;
       }
 
-      setGameStatus(result.action === 'added' ? `Nota ${num} agregada.` : `Nota ${num} eliminada.`);
-      return nextNotes;
+      setGameStatus(
+        result.action === 'added'
+          ? `Nota ${num} agregada.`
+          : `Nota ${num} eliminada.`,
+      );
+      return next;
     });
 
     return true;
@@ -320,7 +256,12 @@ export function SudokuGameProvider({
     return false;
   }
 
-  const value: SudokuGameContextValue = useMemo(
+  function getSelectedValue() {
+    if (!selectedCell) return 0;
+    return board[selectedCell.row]?.[selectedCell.col] || 0;
+  }
+
+  const value = useMemo<SudokuGameContextValue>(
     () => ({
       puzzle,
       solution,
@@ -364,7 +305,11 @@ export function SudokuGameProvider({
     ],
   );
 
-  return <SudokuGameContext.Provider value={value}>{children}</SudokuGameContext.Provider>;
+  return (
+    <SudokuGameContext.Provider value={value}>
+      {children}
+    </SudokuGameContext.Provider>
+  );
 }
 
 export function useSudokuGame() {

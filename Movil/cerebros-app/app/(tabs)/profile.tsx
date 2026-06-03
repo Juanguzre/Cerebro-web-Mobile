@@ -1,4 +1,4 @@
-import { ProfilePage } from '@/pages';
+import ProfilePage from '@/pages/ProfilePage';
 
 export default function ProfileTabRoute() {
   return <ProfilePage />;

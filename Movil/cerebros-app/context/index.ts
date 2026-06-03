@@ -1,3 +1,2 @@
-export * from './AuthContext';
-export * from './AppPreferencesContext';
-export * from './SudokuGameContext';
+export * from "./AppPreferencesContext";
+export * from "./SudokuGameProvider";

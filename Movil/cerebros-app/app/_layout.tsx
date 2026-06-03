@@ -7,7 +7,8 @@ import { PaperProvider } from 'react-native-paper';
 
 import { ThemeMode, ThemeModeContext, darkTheme, lightTheme } from '@/constants/theme';
 import { AppPreferencesProvider } from '@/context';
-import { AuthProvider } from '@/context/AuthContext';
+import { AuthProvider } from '@/context/AuthProvider';
+import { ProfileProvider } from '@/context/ProfileProvider';
 import { rootStackScreens } from '@/routes';
 
 export default function RootLayout() {
@@ -31,6 +32,7 @@ export default function RootLayout() {
       }}
     >
       <AuthProvider>
+        <ProfileProvider>
         <AppPreferencesProvider>
           <PaperProvider theme={theme}>
             <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -49,6 +51,7 @@ export default function RootLayout() {
             </Stack>
           </PaperProvider>
         </AppPreferencesProvider>
+        </ProfileProvider>
       </AuthProvider>
     </ThemeModeContext.Provider>
   );

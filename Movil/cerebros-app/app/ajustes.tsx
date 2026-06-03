@@ -4,7 +4,8 @@ import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { List, Surface, Switch, Text } from "react-native-paper";
 
 import { useAppTheme, useThemeMode } from "@/constants/theme";
-import { useAppPreferences, useAuth } from "@/context";
+import { useAppPreferences } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import { appRoutes } from "@/routes";
 
 const PRIVACY_URL = "https://cerebro.uninorte.edu.co/politica-de-privacidad";

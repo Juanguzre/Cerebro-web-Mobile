@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ActivityIndicator, Button, Menu, Text } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { apiClient, difficultyLevels, getDifficultyByKey } from "@/services";
 

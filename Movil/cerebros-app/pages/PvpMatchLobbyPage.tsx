@@ -1,7 +1,7 @@
+import { useNavigation } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
-import { useNavigation } from "@react-navigation/native";
 import {
   ActivityIndicator,
   Button,
@@ -16,16 +16,15 @@ import {
 import { SudokuBoard } from "@/components/sudoku/SudokuBoard";
 import { SudokuControlsPanel } from "@/components/sudoku/SudokuControlsPanel";
 import { useAppTheme } from "@/constants/theme";
+import { useAppPreferences } from "@/context/AppPreferencesContext";
+import { useAuth } from "@/context/AuthProvider";
 import {
   SudokuGameProvider,
-  type SudokuCellErrors,
-  cloneNotes,
-  formatSudokuTime,
-  noteViolatesCurrentBoard,
-  useAppPreferences,
   useSudokuGame,
-} from "@/context";
-import { useAuth } from "@/context";
+  type SudokuCellErrors,
+} from "@/context/SudokuGameProvider";
+import { noteViolatesCurrentBoard } from "@/domain/sudoku/sudokuRules";
+import { cloneNotes, formatSudokuTime } from "@/domain/sudoku/sudokuUtils";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { appRoutes } from "@/routes";
 import {
@@ -105,11 +104,11 @@ function normalizeBoard(value: unknown): SudokuBoardType {
 
   return normalizeBoard(
     record.boardState ??
-      record.board ??
-      record.tablero ??
-      record.currentBoard ??
-      record.grid ??
-      [],
+    record.board ??
+    record.tablero ??
+    record.currentBoard ??
+    record.grid ??
+    [],
   );
 }
 
@@ -268,11 +267,11 @@ function getMatchDifficultyKey(match: PvpMatchRecord | null) {
 
   return toText(
     match?.difficultyKey ||
-      match?.dificultadClave ||
-      match?.difficultySlug ||
-      difficultyRecord?.key ||
-      difficultyRecord?.difficultyKey ||
-      difficultyRecord?.slug,
+    match?.dificultadClave ||
+    match?.difficultySlug ||
+    difficultyRecord?.key ||
+    difficultyRecord?.difficultyKey ||
+    difficultyRecord?.slug,
   );
 }
 
@@ -456,9 +455,9 @@ function PvpMatchPageContent({
   const opponentDisplayName = toText(opponent?.displayName, "Rival");
   const winnerDisplayName = toText(
     match?.winnerDisplayName ||
-      (toText(match?.ganadorId) && toText(match?.ganadorId) === currentUserId
-        ? myDisplayName
-        : opponentDisplayName),
+    (toText(match?.ganadorId) && toText(match?.ganadorId) === currentUserId
+      ? myDisplayName
+      : opponentDisplayName),
     "Jugador",
   );
   const matchStatus = getMatchStatus(match);
@@ -991,6 +990,7 @@ function PvpMatchPageContent({
                     onToggleHighlight={() => setHighlightEnabled((current) => !current)}
                     getNumberHidden={(num) => correctCounts[num] >= 9}
                     getNumberDisabled={(num) => correctCounts[num] >= 9}
+                    getNumberCount={(num) => correctCounts[num] ?? 0}
                   >
                     <View
                       style={[
