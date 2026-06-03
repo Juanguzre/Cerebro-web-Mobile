@@ -1,4 +1,4 @@
-import TournamentOwnedPage from '@/pages/TournamentOwnedPage';
+import { TournamentOwnedPage } from "@/pages";
 
 export default function TournamentOwnedRoute() {
   return <TournamentOwnedPage />;

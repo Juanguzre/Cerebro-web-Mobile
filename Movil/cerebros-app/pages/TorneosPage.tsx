@@ -10,7 +10,7 @@ import { SceneRendererProps, TabBar, TabView } from "react-native-tab-view";
 
 import { TournamentCollectionPage } from "@/components/tournaments/TournamentCollectionPage";
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context/AuthProvider";
+import { useAuth } from "@/context";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 
 type TournamentsTabKey = "owned" | "explore";

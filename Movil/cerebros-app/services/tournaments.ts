@@ -3,6 +3,8 @@ export type TournamentFormType =
   | "SERIE_TIEMPO"
   | "PVP";
 
+export type TournamentState = "BORRADOR" | "PROGRAMADO" | "ACTIVO";
+
 type TournamentPayloadType = "SERIE" | "PVP";
 
 type DateParseKind = "schedule" | "system";
@@ -22,6 +24,12 @@ export const tournamentRecurrenceOptions = [
   { value: "DIARIA", label: "Diaria" },
   { value: "SEMANAL", label: "Semanal" },
   { value: "MENSUAL", label: "Mensual" },
+] as const;
+
+export const tournamentStateOptions = [
+  { value: "BORRADOR", label: "Borrador" },
+  { value: "PROGRAMADO", label: "Programado" },
+  { value: "ACTIVO", label: "Activo" },
 ] as const;
 
 export const sudokuDifficultyOptions = [
@@ -60,6 +68,7 @@ export type TournamentFormValues = {
   nombre: string;
   descripcion: string;
   esPublico: boolean;
+  estado: TournamentState;
   tipo: TournamentFormType;
   fechaInicioLocal: string;
   fechaFinLocal: string;
@@ -162,6 +171,7 @@ export function getTournamentFormDefaults(): TournamentFormValues {
     nombre: "",
     descripcion: "",
     esPublico: true,
+    estado: "ACTIVO",
     tipo: "SERIE_ASCENDENTE",
     fechaInicioLocal: toDateTimeLocal(start.toISOString()),
     fechaFinLocal: toDateTimeLocal(end.toISOString()),
