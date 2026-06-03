@@ -20,7 +20,7 @@ import {
 } from "react-native-paper";
 
 import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { appRoutes, buildTournamentGameRoute } from "@/routes";
 import { apiClient, type ApiError, type SessionUser } from "@/services";
@@ -701,7 +701,7 @@ export default function TournamentDetailPage() {
     : rawTournamentId ?? "";
   const normalizedTournamentId = String(tournamentId).trim();
 
-const [tabIndex, setTabIndex] = useState(0);
+  const [tabIndex, setTabIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actionsMenuVisible, setActionsMenuVisible] = useState(false);
@@ -776,9 +776,9 @@ const [tabIndex, setTabIndex] = useState(0);
               ),
             canUsePublicCollections
               ? () =>
-                  apiClient.getPublicTournamentParticipants(
-                    normalizedTournamentId,
-                  )
+                apiClient.getPublicTournamentParticipants(
+                  normalizedTournamentId,
+                )
               : undefined,
           ),
           loadProtectedOrPublic(
@@ -854,7 +854,7 @@ const [tabIndex, setTabIndex] = useState(0);
     Alert.alert("Copiado", successMessage);
   }
 
-async function handleOpenTournamentInWeb() {
+  async function handleOpenTournamentInWeb() {
     const tournamentId =
       toText(tournament?._id) ||
       toText(tournament?.id) ||
@@ -1017,128 +1017,128 @@ async function handleOpenTournamentInWeb() {
         }
       >
         <View style={styles.topSection}>
-        <View
-          style={[
-            styles.heroCard,
-            {
-              backgroundColor: "transparent",
-            },
-          ]}
-        >
-          <View style={styles.heroMain}>
-            <Text style={[styles.heroTitle, { color: theme.colors.onSurface }]}>
-              {toText(tournament.nombre) || "Torneo sin nombre"}
-            </Text>
-            <Text
-              style={[
-                styles.heroDescription,
-                { color: theme.colors.onSurfaceVariant },
-              ]}
-            >
-              {getTournamentDescription(tournament)}
-            </Text>
-            <View
-              style={[
-                styles.heroChip,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outline + "55",
-                },
-              ]}
-            >
-              <Text
-                style={[styles.heroChipLabel, { color: theme.colors.onSurface }]}
-              >
-                {formatTournamentState(tournament.estado)}
-              </Text>
-            </View>
-
-            <Text
-              style={[styles.heroSummaryLabel, { color: theme.colors.primary }]}
-            >
-              Resumen
-            </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.detailRail}
-            >
-              {[
-                {
-                  key: "creador",
-                  label: `Creador: ${getTournamentOwnerLabel(tournament, user)}`,
-                  tone: "detail" as const,
-                },
-                {
-                  key: "inicio",
-                  label: `Inicio: ${formatTournamentDate(tournament.fechaInicio)}`,
-                  tone: "detail" as const,
-                },
-                {
-                  key: "fin",
-                  label: `Fin: ${formatTournamentDate(tournament.fechaFin)}`,
-                  tone: "detail" as const,
-                },
-                {
-                  key: "recurrencia",
-                  label: `Recurrencia: ${getTournamentRecurrenceLabel(tournament.recurrencia)}`,
-                  tone: "detail" as const,
-                },
-                {
-                  key: "visibilidad",
-                  label: getTournamentVisibilityLabel(tournament),
-                  tone: "summary" as const,
-                },
-                {
-                  key: "modo",
-                  label: formatTournamentModeLabel(tournament),
-                  tone: "summary" as const,
-                },
-              ].map((item) => (
-                <View
-                  key={item.key}
-                  style={[
-                    item.tone === "summary"
-                      ? styles.heroChip
-                      : styles.detailRailChip,
-                    {
-                      backgroundColor:
-                        item.tone === "summary"
-                          ? theme.colors.surfaceVariant
-                          : theme.colors.background,
-                      borderColor: theme.colors.outline + "55",
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      item.tone === "summary"
-                        ? styles.heroChipLabel
-                        : styles.detailRailChipLabel,
-                      { color: theme.colors.onSurface },
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-
-        {screenError ? (
           <View
             style={[
-              styles.warningBanner,
-              { backgroundColor: theme.colors.primary + "15" },
+              styles.heroCard,
+              {
+                backgroundColor: "transparent",
+              },
             ]}
           >
-            <Text style={[styles.warningBannerText, { color: theme.colors.onSurface }]}>
-              {screenError}
-            </Text>
+            <View style={styles.heroMain}>
+              <Text style={[styles.heroTitle, { color: theme.colors.onSurface }]}>
+                {toText(tournament.nombre) || "Torneo sin nombre"}
+              </Text>
+              <Text
+                style={[
+                  styles.heroDescription,
+                  { color: theme.colors.onSurfaceVariant },
+                ]}
+              >
+                {getTournamentDescription(tournament)}
+              </Text>
+              <View
+                style={[
+                  styles.heroChip,
+                  {
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderColor: theme.colors.outline + "55",
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.heroChipLabel, { color: theme.colors.onSurface }]}
+                >
+                  {formatTournamentState(tournament.estado)}
+                </Text>
+              </View>
+
+              <Text
+                style={[styles.heroSummaryLabel, { color: theme.colors.primary }]}
+              >
+                Resumen
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.detailRail}
+              >
+                {[
+                  {
+                    key: "creador",
+                    label: `Creador: ${getTournamentOwnerLabel(tournament, user)}`,
+                    tone: "detail" as const,
+                  },
+                  {
+                    key: "inicio",
+                    label: `Inicio: ${formatTournamentDate(tournament.fechaInicio)}`,
+                    tone: "detail" as const,
+                  },
+                  {
+                    key: "fin",
+                    label: `Fin: ${formatTournamentDate(tournament.fechaFin)}`,
+                    tone: "detail" as const,
+                  },
+                  {
+                    key: "recurrencia",
+                    label: `Recurrencia: ${getTournamentRecurrenceLabel(tournament.recurrencia)}`,
+                    tone: "detail" as const,
+                  },
+                  {
+                    key: "visibilidad",
+                    label: getTournamentVisibilityLabel(tournament),
+                    tone: "summary" as const,
+                  },
+                  {
+                    key: "modo",
+                    label: formatTournamentModeLabel(tournament),
+                    tone: "summary" as const,
+                  },
+                ].map((item) => (
+                  <View
+                    key={item.key}
+                    style={[
+                      item.tone === "summary"
+                        ? styles.heroChip
+                        : styles.detailRailChip,
+                      {
+                        backgroundColor:
+                          item.tone === "summary"
+                            ? theme.colors.surfaceVariant
+                            : theme.colors.background,
+                        borderColor: theme.colors.outline + "55",
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        item.tone === "summary"
+                          ? styles.heroChipLabel
+                          : styles.detailRailChipLabel,
+                        { color: theme.colors.onSurface },
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
           </View>
-        ) : null}
-</View>
+
+          {screenError ? (
+            <View
+              style={[
+                styles.warningBanner,
+                { backgroundColor: theme.colors.primary + "15" },
+              ]}
+            >
+              <Text style={[styles.warningBannerText, { color: theme.colors.onSurface }]}>
+                {screenError}
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
         {!isParticipant && !isClosedState && tournament?.esPublico === false && !isOwner ? (
           <View style={[styles.joinCodeBox, { backgroundColor: theme.dark ? theme.colors.elevation.level2 : theme.colors.surface }]}>
@@ -1160,7 +1160,7 @@ async function handleOpenTournamentInWeb() {
           </View>
         ) : null}
 
-<View style={styles.actionsRow}>
+        <View style={styles.actionsRow}>
           {canPlayTournament ? (
             <Button
               mode="contained"
@@ -1313,9 +1313,9 @@ async function handleOpenTournamentInWeb() {
                     styles.tabButton,
                     focused
                       ? {
-                          borderBottomColor: theme.colors.primary,
-                          borderBottomWidth: 3,
-                        }
+                        borderBottomColor: theme.colors.primary,
+                        borderBottomWidth: 3,
+                      }
                       : null,
                   ]}
                 >

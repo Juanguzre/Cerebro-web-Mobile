@@ -1,7 +1,7 @@
+import { useNavigation } from "@react-navigation/native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
-import { useNavigation } from "@react-navigation/native";
 import {
   ActivityIndicator,
   Button,
@@ -24,7 +24,7 @@ import {
   useSudokuGame,
   type SudokuCellErrors,
 } from "@/context";
-import { useAuth } from "@/context";
+import { useAuth } from "@/context/AuthProvider";
 import AuthRequiredPage from "@/pages/AuthRequiredPage";
 import { buildTournamentDetailRoute } from "@/routes";
 import {
@@ -413,7 +413,7 @@ function TournamentSudokuPageContent() {
           );
           setTournament(
             unwrapPayload(tournamentPayload, ["tournament", "torneo"]) ??
-              (tournamentPayload as TournamentRecord),
+            (tournamentPayload as TournamentRecord),
           );
         } catch {
           /* non-critical */

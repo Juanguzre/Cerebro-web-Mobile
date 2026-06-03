@@ -1,40 +1,49 @@
-import { useHeaderHeight } from "@react-navigation/elements";
-import { useState } from "react";
+// pages/TorneosPage.tsx
+
+import { useHeaderHeight } from '@react-navigation/elements';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
-  Text as NativeText,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions,
-} from "react-native";
-import { SceneRendererProps, TabBar, TabView } from "react-native-tab-view";
+} from 'react-native';
+import {
+  ActivityIndicator,
+  Button,
+  Text,
+} from 'react-native-paper';
 
-import { TournamentCollectionPage } from "@/components/tournaments/TournamentCollectionPage";
-import { useAppTheme } from "@/constants/theme";
-import { useAuth } from "@/context";
-import AuthRequiredPage from "@/pages/AuthRequiredPage";
-
-type TournamentsTabKey = "owned" | "explore";
-
-type TournamentRoute = {
-  key: TournamentsTabKey;
-  title: string;
-};
-
-const tournamentRoutes: TournamentRoute[] = [
-  { key: "owned", title: "Mis torneos" },
-  { key: "explore", title: "Explorar" },
-];
-
-function TournamentsTabScene({ route }: { route: TournamentRoute }) {
-  return <TournamentCollectionPage kind={route.key} />;
-}
+import { TournamentJoinDialog } from '@/components/tournaments/TournamentJoinDialog';
+import { TournamentSection } from '@/components/tournaments/TournamentSection';
+import { useAppTheme } from '@/constants/theme';
+import { useAuth } from '@/context/AuthProvider';
+import { type TournamentRecord } from '@/domain/tournament/types';
+import { useTournaments } from '@/hooks/useTournaments';
+import AuthRequiredPage from '@/pages/AuthRequiredPage';
+import { buildTournamentDetailRoute } from '@/routes';
 
 export default function TorneosPage() {
   const theme = useAppTheme();
   const headerHeight = useHeaderHeight();
-  const layout = useWindowDimensions();
-  const { isAuthenticated } = useAuth();
-  const [tabIndex, setTabIndex] = useState(0);
+  const router = useRouter();
+  const { isAuthenticated, user } = useAuth();
+  const {
+    loading,
+    refreshing,
+    errorMessage,
+    official,
+    owned,
+    joined,
+    explore,
+    refresh,
+    joinWithCode,
+    joinDirect,
+  } = useTournaments();
+
+  const [joinDialogVisible, setJoinDialogVisible] = useState(false);
+  const [joiningWithCode, setJoiningWithCode] = useState(false);
 
   if (!isAuthenticated) {
     return (
@@ -45,73 +54,132 @@ export default function TorneosPage() {
     );
   }
 
-  function renderScene({ route }: { route: TournamentRoute }) {
-    return <TournamentsTabScene route={route} />;
+  function handleOpenTournament(tournament: TournamentRecord) {
+    const tournamentId =
+      String(tournament._id ?? '').trim() ||
+      String(tournament.id ?? '').trim();
+
+    if (!tournamentId) return;
+    router.push(buildTournamentDetailRoute(tournamentId));
   }
 
-  function renderTabBar(
-    props: SceneRendererProps & {
-      navigationState: {
-        index: number;
-        routes: TournamentRoute[];
-      };
-    },
-  ) {
-    const tabOptions = Object.fromEntries(
-      props.navigationState.routes.map((route) => [
-        route.key,
-        {
-          label: ({ color }: { color: string }) => (
-            <NativeText style={[styles.tabLabel, { color }]}>
-              {route.title}
-            </NativeText>
-          ),
-        },
-      ]),
-    );
+  function handleJoinPress(tournament: TournamentRecord) {
+    const isPrivate = tournament.esPublico === false;
+    if (isPrivate) {
+      setJoinDialogVisible(true);
+    } else {
+      void joinDirect(tournament);
+    }
+  }
 
-    return (
-      <TabBar
-        {...props}
-        activeColor={theme.colors.onSurface}
-        inactiveColor={theme.colors.onSurfaceVariant}
-        options={tabOptions}
-        style={[
-          styles.tabsBar,
-          {
-            backgroundColor: theme.colors.background,
-            borderBottomColor: theme.colors.outline + "88",
-          },
-        ]}
-        indicatorStyle={[
-          styles.tabsIndicator,
-          { backgroundColor: theme.colors.primary },
-        ]}
-        pressColor={theme.colors.primary + "14"}
-      />
-    );
+  async function handleJoinWithCode(code: string): Promise<boolean> {
+    setJoiningWithCode(true);
+    try {
+      const success = await joinWithCode(code);
+      if (success) setJoinDialogVisible(false);
+      return success;
+    } finally {
+      setJoiningWithCode(false);
+    }
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.colors.background }]}>
-      <View
-        style={[
+    <View
+      style={[styles.screen, { backgroundColor: theme.colors.background }]}
+    >
+      <ScrollView
+        contentContainerStyle={[
           styles.content,
-          {
-            paddingTop: headerHeight + 12,
-          },
+          { paddingTop: headerHeight + 12 },
         ]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={refresh}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
+            progressBackgroundColor={theme.colors.surface}
+          />
+        }
       >
-        <TabView
-          lazy
-          navigationState={{ index: tabIndex, routes: tournamentRoutes }}
-          renderScene={renderScene}
-          renderTabBar={renderTabBar}
-          onIndexChange={setTabIndex}
-          initialLayout={{ width: layout.width }}
-          style={styles.tabView}
-        />
-      </View>
+        {/* ─── Join with code button ──────────────────────────────────── */}
+        <Button
+          mode="outlined"
+          icon="key-outline"
+          onPress={() => setJoinDialogVisible(true)}
+          style={styles.joinCodeButton}
+          contentStyle={styles.joinCodeButtonContent}
+        >
+          Unirse con codigo
+        </Button>
+
+        {/* ─── Loading ────────────────────────────────────────────────── */}
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color={theme.colors.primary} />
+          </View>
+        ) : errorMessage ? (
+          <View style={styles.errorBox}>
+            <Text style={[styles.errorTitle, { color: theme.colors.onSurface }]}>
+              No pudimos cargar los torneos
+            </Text>
+            <Text style={[styles.errorText, { color: theme.colors.onSurfaceVariant }]}>
+              {errorMessage}
+            </Text>
+            <Button mode="outlined" onPress={refresh} style={styles.retryButton}>
+              Reintentar
+            </Button>
+          </View>
+        ) : (
+          <View style={styles.sections}>
+            {/* ─── Oficiales ─────────────────────────────────────────── */}
+            <TournamentSection
+              title="Oficiales"
+              rows={official}
+              user={user}
+              onPress={handleOpenTournament}
+              onJoin={handleJoinPress}
+            />
+
+            {/* ─── Tus torneos ───────────────────────────────────────── */}
+            <TournamentSection
+              title="Tus torneos"
+              rows={owned}
+              user={user}
+              onPress={handleOpenTournament}
+              onJoin={handleJoinPress}
+            />
+
+            {/* ─── Inscritos ─────────────────────────────────────────── */}
+            <TournamentSection
+              title="Inscritos"
+              rows={joined}
+              user={user}
+              onPress={handleOpenTournament}
+              onJoin={handleJoinPress}
+            />
+
+            {/* ─── Explorar ──────────────────────────────────────────── */}
+            <TournamentSection
+              title="Explorar"
+              rows={explore}
+              user={user}
+              emptyText="No hay torneos disponibles con tu filtro actual."
+              onPress={handleOpenTournament}
+              onJoin={handleJoinPress}
+            />
+          </View>
+        )}
+      </ScrollView>
+
+      {/* ─── Join dialog ────────────────────────────────────────────── */}
+      <TournamentJoinDialog
+        visible={joinDialogVisible}
+        loading={joiningWithCode}
+        onDismiss={() => setJoinDialogVisible(false)}
+        onConfirm={handleJoinWithCode}
+      />
     </View>
   );
 }
@@ -121,24 +189,46 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
+    padding: 16,
+    paddingBottom: 140,
+    gap: 8,
   },
-  tabView: {
-    flex: 1,
-  },
-  tabsBar: {
-    elevation: 0,
-    shadowOpacity: 0,
-    borderBottomWidth: 1,
-  },
-  tabsIndicator: {
-    height: 3,
+  joinCodeButton: {
     borderRadius: 999,
+    marginBottom: 8,
   },
-  tabLabel: {
-    fontSize: 17,
-    lineHeight: 22,
-    fontWeight: "800",
-    textTransform: "none",
+  joinCodeButtonContent: {
+    minHeight: 48,
+  },
+  loadingBox: {
+    minHeight: 240,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  errorBox: {
+    minHeight: 240,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    paddingHorizontal: 12,
+  },
+  errorTitle: {
+    fontSize: 18,
+    lineHeight: 26,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  errorText: {
+    fontSize: 15,
+    lineHeight: 24,
+    textAlign: 'center',
+  },
+  retryButton: {
+    borderRadius: 999,
+    marginTop: 4,
+  },
+  sections: {
+    gap: 24,
   },
 });
+

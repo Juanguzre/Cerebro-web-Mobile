@@ -84,7 +84,7 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen
+      {/*  <Tabs.Screen
         name="torneos"
         options={{
           title: 'Torneos',
@@ -120,7 +120,7 @@ export default function TabsLayout() {
             />
           ),
         }}
-      />
+      /> */}
       <Tabs.Screen
         name="profile"
         options={{
