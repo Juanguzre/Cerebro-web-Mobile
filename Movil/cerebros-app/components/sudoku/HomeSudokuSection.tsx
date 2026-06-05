@@ -7,9 +7,8 @@ import { Button, Chip, IconButton, Portal, ProgressBar, Text, useTheme } from 'r
 import { formatSudokuTime } from '@/domain/sudoku/sudokuUtils';
 import { useLocalSudokuGame } from '@/hooks/useLocalSudokuGame';
 
-import { useHeaderHeight } from '@react-navigation/elements';
 import React from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { CompletionDialog } from './CompletionDialog';
 import { SudokuBoard } from './SudokuBoard';
 import { SudokuControlsPanel } from './SudokuControlsPanel';
@@ -39,7 +38,6 @@ type HomeSudokuSectionProps = {
 export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionProps) {
   const theme = useTheme();
   const palette = theme.dark ? darkPalette : lightPalette;
-  const headerHeight = useHeaderHeight();
   const {
     difficulty,
     difficultyKey,
@@ -79,154 +77,155 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
   const pauseOverlayVisible = paused && !completed;
   const topControlsLocked = pauseOverlayVisible;
   const [isClosedManually, setIsClosedManually] = React.useState(false);
-  const insets = useSafeAreaInsets();
+
 
   return (
-    <View style={[styles.content, { paddingTop: headerHeight + 10 }]}>
+    <SafeAreaView style={{ flex: 1 }}>
+      <View style={[styles.content]}>
 
-      <View style={styles.topControls}>
+        <View style={styles.topControls}>
 
-        <View style={styles.topRow}>
-          <Text
-            variant="titleMedium"
-            style={{ color: palette.text, fontWeight: '700' }}
-          >
-            {difficulty.label}
-          </Text>
-          <View style={styles.playerActionsRow}>
-            <IconButton
-              icon="pause"
-              mode="contained"
-              disabled={topControlsLocked || completed}
-              onPress={() => setPaused(true)}
-              containerColor={palette.chipBg}
-              iconColor={palette.text}
-              accessibilityLabel="Pausar"
-            />
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.actionsRow}>
-        <Chip
-          icon="timer-outline"
-          style={{ backgroundColor: palette.chipBg, borderColor: palette.border, borderWidth: 1 }}
-          textStyle={{ color: palette.text }}
-        >
-          {formatSudokuTime(seconds)}
-        </Chip>
-        <Chip
-          icon="alert-circle-outline"
-          style={{ backgroundColor: palette.chipBg, borderColor: palette.border, borderWidth: 1 }}
-          textStyle={{ color: palette.text }}
-        >
-          {errorCount}
-        </Chip>
-        <Chip
-          icon="lightbulb-on-outline"
-          style={{ backgroundColor: palette.chipBg, borderColor: palette.border, borderWidth: 1 }}
-          textStyle={{ color: palette.text }}
-        >
-          {hintsUsed}
-        </Chip>
-      </View>
-
-      <View style={styles.boardShell}>
-        <SudokuBoard disabled={locked} />
-
-        {pauseOverlayVisible ? (
-          <View style={styles.pauseOverlay}>
-            <BlurView
-              intensity={36}
-              tint={theme.dark ? 'dark' : 'light'}
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFillObject}
-              pointerEvents="none"
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                styles.pauseTint,
-                { backgroundColor: theme.dark ? 'rgba(12, 16, 24, 0.34)' : 'rgba(255, 255, 255, 0.26)' },
-              ]}
-            />
-            <View
-              style={[
-                styles.pauseCard,
-                {
-                  backgroundColor: palette.surface,
-                  borderColor: palette.border,
-                  shadowColor: '#000000',
-                },
-              ]}
+          <View style={styles.topRow}>
+            <Text
+              variant="titleMedium"
+              style={{ color: palette.text, fontWeight: '700' }}
             >
-              <Text variant="titleMedium" style={{ color: palette.text }}>
-                Juego en pausa
-              </Text>
-              <Text variant="bodyMedium" style={{ color: palette.mutedText, textAlign: 'center' }}>
-                El tiempo esta detenido. Pulsa reanudar para continuar.
-              </Text>
-              <Button mode="contained" onPress={() => setPaused(false)}>
-                Reanudar
-              </Button>
+              {difficulty.label}
+            </Text>
+            <View style={styles.playerActionsRow}>
+              <IconButton
+                icon="pause"
+                mode="contained"
+                disabled={topControlsLocked || completed}
+                onPress={() => setPaused(true)}
+                containerColor={palette.chipBg}
+                iconColor={palette.text}
+                accessibilityLabel="Pausar"
+              />
             </View>
           </View>
-        ) : null}
-      </View>
+        </View>
 
-      <View style={styles.progressWrap}>
-        <ProgressBar
-          progress={progress.percentage / 100}
-          color={palette.accent}
-          style={{ backgroundColor: palette.chipBg, borderWidth: 1, borderColor: palette.border }}
+        <View style={styles.actionsRow}>
+          <Chip
+            icon="timer-outline"
+            style={{ backgroundColor: palette.chipBg, borderColor: palette.border, borderWidth: 1 }}
+            textStyle={{ color: palette.text }}
+          >
+            {formatSudokuTime(seconds)}
+          </Chip>
+          <Chip
+            icon="alert-circle-outline"
+            style={{ backgroundColor: palette.chipBg, borderColor: palette.border, borderWidth: 1 }}
+            textStyle={{ color: palette.text }}
+          >
+            {errorCount}
+          </Chip>
+          <Chip
+            icon="lightbulb-on-outline"
+            style={{ backgroundColor: palette.chipBg, borderColor: palette.border, borderWidth: 1 }}
+            textStyle={{ color: palette.text }}
+          >
+            {hintsUsed}
+          </Chip>
+        </View>
+
+        <View style={styles.boardShell}>
+          <SudokuBoard disabled={locked} />
+
+          {pauseOverlayVisible ? (
+            <View style={styles.pauseOverlay}>
+              <BlurView
+                intensity={36}
+                tint={theme.dark ? 'dark' : 'light'}
+                experimentalBlurMethod="dimezisBlurView"
+                style={StyleSheet.absoluteFillObject}
+                pointerEvents="none"
+              />
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.pauseTint,
+                  { backgroundColor: theme.dark ? 'rgba(12, 16, 24, 0.34)' : 'rgba(255, 255, 255, 0.26)' },
+                ]}
+              />
+              <View
+                style={[
+                  styles.pauseCard,
+                  {
+                    backgroundColor: palette.surface,
+                    borderColor: palette.border,
+                    shadowColor: '#000000',
+                  },
+                ]}
+              >
+                <Text variant="titleMedium" style={{ color: palette.text }}>
+                  Juego en pausa
+                </Text>
+                <Text variant="bodyMedium" style={{ color: palette.mutedText, textAlign: 'center' }}>
+                  El tiempo esta detenido. Pulsa reanudar para continuar.
+                </Text>
+                <Button mode="contained" onPress={() => setPaused(false)}>
+                  Reanudar
+                </Button>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.progressWrap}>
+          <ProgressBar
+            progress={progress.percentage / 100}
+            color={palette.accent}
+            style={{ backgroundColor: palette.chipBg, borderWidth: 1, borderColor: palette.border }}
+          />
+          <Text variant="bodySmall" style={{ color: palette.mutedText }}>
+            {progress.correct}/{progress.editable} celdas correctas ({progress.percentage}%)
+          </Text>
+        </View>
+
+        <SudokuControlsPanel
+          noteMode={noteMode}
+          highlightEnabled={highlightEnabled}
+          hintCount={hintsUsed}
+          onUndo={undoLastMove}
+          keypadDisabled={locked}
+          undoDisabled={locked || !canUndo}
+          clearDisabled={locked}
+          noteDisabled={locked}
+          highlightDisabled={locked}
+          hintDisabled={locked}
+          onApplyValue={(num) => applyValue(num, noteMode)}
+          onClearCell={clearSelectedCell}
+          onHint={applyHint}
+          onToggleNoteMode={() => setNoteMode((current) => !current)}
+          onToggleHighlight={() => setHighlightEnabled((current) => !current)}
+          getNumberHidden={(num) => correctCounts[num] >= 9}
+          getNumberDisabled={(num) => correctCounts[num] >= 9}
+          getNumberCount={(num) => correctCounts[num] ?? 0}
         />
-        <Text variant="bodySmall" style={{ color: palette.mutedText }}>
-          {progress.correct}/{progress.editable} celdas correctas ({progress.percentage}%)
-        </Text>
-      </View>
 
-      <SudokuControlsPanel
-        noteMode={noteMode}
-        highlightEnabled={highlightEnabled}
-        hintCount={hintsUsed}
-        onUndo={undoLastMove}
-        keypadDisabled={locked}
-        undoDisabled={locked || !canUndo}
-        clearDisabled={locked}
-        noteDisabled={locked}
-        highlightDisabled={locked}
-        hintDisabled={locked}
-        onApplyValue={(num) => applyValue(num, noteMode)}
-        onClearCell={clearSelectedCell}
-        onHint={applyHint}
-        onToggleNoteMode={() => setNoteMode((current) => !current)}
-        onToggleHighlight={() => setHighlightEnabled((current) => !current)}
-        getNumberHidden={(num) => correctCounts[num] >= 9}
-        getNumberDisabled={(num) => correctCounts[num] >= 9}
-        getNumberCount={(num) => correctCounts[num] ?? 0}
-      />
+        <Portal>
+          {/* Partida pendiente dialog removed — resume is handled in HomePage */}
 
-      <Portal>
-        {/* Partida pendiente dialog removed — resume is handled in HomePage */}
+          <CompletionDialog
+            visible={completed && !isClosedManually}
+            score={score}
+            seconds={seconds}
+            errorCount={errorCount}
+            hintsUsed={hintsUsed}
+            difficultyLabel={difficulty.label}
+            completionRewards={completionRewards}
+            streakMessage={streakMessage}
+            improvedBestTime={improvedBestTime}
+            onPlayAgain={() => {
+              setIsClosedManually(false);
+              void startNewGame(difficultyKey);
+            }}
+            onClose={() => setIsClosedManually(true)}
+          />
 
-        <CompletionDialog
-          visible={completed && !isClosedManually}
-          score={score}
-          seconds={seconds}
-          errorCount={errorCount}
-          hintsUsed={hintsUsed}
-          difficultyLabel={difficulty.label}
-          completionRewards={completionRewards}
-          streakMessage={streakMessage}
-          improvedBestTime={improvedBestTime}
-          onPlayAgain={() => {
-            setIsClosedManually(false);
-            void startNewGame(difficultyKey);
-          }}
-          onClose={() => setIsClosedManually(true)}
-        />
-
-        {/* <Dialog
+          {/* <Dialog
           visible={showAchievementPopup}
           onDismiss={() => setShowAchievementPopup(false)}
           style={styles.dialogNoRadius}
@@ -251,8 +250,9 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
             <Button onPress={() => setShowAchievementPopup(false)}>Cerrar</Button>
           </Dialog.Actions>
         </Dialog>*/}
-      </Portal>
-    </View>
+        </Portal>
+      </View>
+    </SafeAreaView>
   );
 }
 
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   topControls: {
-    paddingTop: 80,
+    paddingTop: 10,
     gap: 8,
   },
   topRow: {
