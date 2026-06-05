@@ -11,7 +11,6 @@ import { useHeaderHeight } from '@react-navigation/elements';
 import React from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CompletionDialog } from './CompletionDialog';
-import { DebugFinishButton } from './DebugFinishButton';
 import { SudokuBoard } from './SudokuBoard';
 import { SudokuControlsPanel } from './SudokuControlsPanel';
 
@@ -86,7 +85,6 @@ export function HomeSudokuSection({ initialDifficultyKey }: HomeSudokuSectionPro
     <View style={[styles.content, { paddingTop: headerHeight + 10 }]}>
 
       <View style={styles.topControls}>
-        <DebugFinishButton onFinish={() => void finishGame(solution)} />
 
         <View style={styles.topRow}>
           <Text
