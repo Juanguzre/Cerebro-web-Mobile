@@ -16,10 +16,10 @@ const palette = {
   darkBackground: '#222831',
   lightSurface: '#ffffff',
   darkSurface: '#2b313b',
-  lightPrimary: '#1a3b7a',
-  darkPrimary: '#d8e2ff',
-  lightAccent: '#4464a7',
-  darkAccent: '#9fb7ff',
+  lightPrimary: '#76abae',
+  darkPrimary: '#76abae',
+  lightAccent: '#d9e8ea',
+  darkAccent: '#d9e8ea',
 };
 
 export const lightTheme = {

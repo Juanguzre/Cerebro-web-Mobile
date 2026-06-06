@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type Dispatch,
@@ -8,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 
+import { useAppPreferences } from '@/context/AppPreferencesContext';
 import { clearNotesCell, createEmptyNotes, toggleNote, type SudokuBoard, type SudokuNotes } from '@/services';
 
 export type SudokuSelectedCell = {
@@ -139,16 +141,32 @@ export function SudokuGameProvider({
   errorMode = 'solution',
   getEditableState = defaultEditableRule,
 }: SudokuGameProviderProps) {
+  const {
+    highlightEnabled: preferredHighlightEnabled,
+    setHighlightEnabled: setPreferredHighlightEnabled,
+  } = useAppPreferences();
   const [puzzle, setPuzzle] = useState<SudokuBoard>([]);
   const [solution, setSolution] = useState<SudokuBoard>([]);
   const [board, setBoard] = useState<SudokuBoard>([]);
   const [notes, setNotes] = useState<SudokuNotes>(() => createEmptyNotes());
   const [selectedCell, setSelectedCell] = useState<SudokuSelectedCell | null>(null);
   const [noteMode, setNoteMode] = useState(false);
-  const [highlightEnabled, setHighlightEnabled] = useState(true);
+  const [highlightEnabled, setHighlightEnabledState] = useState(preferredHighlightEnabled);
   const [cellErrors, setCellErrors] = useState<SudokuCellErrors>({});
   const [status, setStatus] = useState('');
   const [statusOk, setStatusOk] = useState(false);
+
+  useEffect(() => {
+    setHighlightEnabledState(preferredHighlightEnabled);
+  }, [preferredHighlightEnabled]);
+
+  const setHighlightEnabled: Dispatch<SetStateAction<boolean>> = (value) => {
+    setHighlightEnabledState((currentValue) => {
+      const nextValue = typeof value === 'function' ? value(currentValue) : value;
+      setPreferredHighlightEnabled(nextValue);
+      return nextValue;
+    });
+  };
 
   function setGameStatus(message: string, ok = false) {
     setStatus(message);
@@ -162,7 +180,7 @@ export function SudokuGameProvider({
     notes: nextNotes = createEmptyNotes(),
     selectedCell: nextSelectedCell = null,
     noteMode: nextNoteMode = false,
-    highlightEnabled: nextHighlightEnabled = true,
+    highlightEnabled: nextHighlightEnabled = preferredHighlightEnabled,
     cellErrors: nextCellErrors = {},
   }: SudokuGameHydration) {
     setPuzzle(nextPuzzle);

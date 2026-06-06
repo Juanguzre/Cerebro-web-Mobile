@@ -6,11 +6,12 @@ import { useSudokuGame } from '@/context';
 
 type SudokuBoardProps = {
   ariaLabel?: string;
+  disabled?: boolean;
 };
 
 const lightPalette = {
   cellBg: '#ffffff',
-  cellPrefilled: '#f5f5f5',
+  cellPrefilled: '#ffffff',
   cellBorder: '#d0d0d0',
   subgridLine: '#404040',
   text: '#222831',
@@ -20,11 +21,12 @@ const lightPalette = {
   errorText: '#941b1b',
   noteText: '#4a5565',
   noteHighlightText: '#2a6f74',
+  noteBadgeBg: '#b8e0e4', 
 };
 
 const darkPalette = {
   cellBg: '#222831',
-  cellPrefilled: '#31363f',
+  cellPrefilled: '#222831',
   cellBorder: '#3d4450',
   subgridLine: '#76abae',
   text: '#e8edf3',
@@ -34,26 +36,41 @@ const darkPalette = {
   errorText: '#ffd4d4',
   noteText: '#aeb7c5',
   noteHighlightText: '#d9f4f6',
+   noteBadgeBg: '#2a5a60',
 };
 
-function renderNotes(notes: Set<number>, selectedValue: number, noteColor: string, highlightColor: string) {
-  return Array.from({ length: 9 }, (_, index) => index + 1).map((note) => (
-    <View key={note} style={styles.noteSlot}>
-      <Text
-        style={[
-          styles.noteText,
-          {
-            color: selectedValue !== 0 && selectedValue === note ? highlightColor : noteColor,
-          },
-        ]}
-      >
-        {notes.has(note) ? note : ''}
-      </Text>
-    </View>
-  ));
+function renderNotes(
+  notes: Set<number>,
+  selectedValue: number,
+  noteColor: string,
+  highlightColor: string,
+  badgeColor: string,  // ← nuevo parámetro
+) {
+  return Array.from({ length: 9 }, (_, index) => index + 1).map((note) => {
+    const isHighlighted = selectedValue !== 0 && selectedValue === note && notes.has(note);
+
+    return (
+      <View key={note} style={styles.noteSlot}>
+        {notes.has(note) ? (
+          <View style={[styles.noteBadge, isHighlighted && { backgroundColor: badgeColor }]}>
+            <Text
+              style={[
+                styles.noteText,
+                { color: isHighlighted ? highlightColor : noteColor },
+                isHighlighted && styles.noteTextHighlighted,
+              ]}
+            >
+              {note}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+    );
+  });
 }
 
-export function SudokuBoard({ ariaLabel = 'Tablero Sudoku' }: SudokuBoardProps) {
+
+export function SudokuBoard({ ariaLabel = 'Tablero Sudoku', disabled = false }: SudokuBoardProps) {
   const theme = useTheme();
   const palette = theme.dark ? darkPalette : lightPalette;
   const [boardWidth, setBoardWidth] = useState(0);
@@ -78,74 +95,77 @@ export function SudokuBoard({ ariaLabel = 'Tablero Sudoku' }: SudokuBoardProps) 
         {board.map((rowValues, rowIndex) => (
           <View key={`row-${rowIndex}`} style={styles.row}>
             {rowValues.map((value, colIndex) => {
-            const isPrefilled = puzzle[rowIndex]?.[colIndex] !== 0;
-            const isSelected = selectedCell?.row === rowIndex && selectedCell?.col === colIndex;
-            const isPeer =
-              Boolean(highlightEnabled) &&
-              Boolean(selectedCell) &&
-              (selectedCell?.row === rowIndex || selectedCell?.col === colIndex);
-            const isSameValue =
-              Boolean(highlightEnabled) && selectedValue !== 0 && value !== 0 && value === selectedValue;
-            const hasNotes = Boolean(notes[rowIndex]?.[colIndex]?.size);
-            const showError = isCellError(rowIndex, colIndex, value);
+              const isPrefilled = puzzle[rowIndex]?.[colIndex] !== 0;
+              const isSelected = selectedCell?.row === rowIndex && selectedCell?.col === colIndex;
+              const isPeer =
+                Boolean(highlightEnabled) &&
+                Boolean(selectedCell) &&
+                (selectedCell?.row === rowIndex || selectedCell?.col === colIndex);
+              const isSameValue =
+                Boolean(highlightEnabled) && selectedValue !== 0 && value !== 0 && value === selectedValue;
+              const hasNotes = Boolean(notes[rowIndex]?.[colIndex]?.size);
+              const showError = isCellError(rowIndex, colIndex, value);
 
-            return (
-              <Pressable
-                key={`${rowIndex}-${colIndex}`}
-                accessibilityRole="button"
-                accessibilityLabel={`Celda fila ${rowIndex + 1} columna ${colIndex + 1}`}
-                onPress={() => setSelectedCell({ row: rowIndex, col: colIndex })}
-                style={[
-                  styles.cell,
-                  {
-                    width: cellSize,
-                    height: cellSize,
-                    borderColor: palette.cellBorder,
-                    borderRightWidth: 1,
-                    borderBottomWidth: 1,
-                    backgroundColor: palette.cellBg,
-                  },
-                  isPrefilled && { backgroundColor: palette.cellPrefilled },
-                  isPeer && { backgroundColor: palette.peerBg },
-                  isSameValue && { backgroundColor: palette.sameBg },
-                  showError && { backgroundColor: palette.errorBg },
-                ]}
-              >
-                {value !== 0 ? (
-                  <Text
-                    style={[
-                      styles.valueText,
-                      {
-                        color: showError
-                          ? palette.errorText
-                          : isPrefilled
-                            ? palette.text
-                            : palette.text,
-                        fontWeight: isPrefilled ? '700' : '600',
-                      },
-                    ]}
-                  >
-                    {value}
-                  </Text>
-                ) : hasNotes ? (
-                  <View style={styles.notesGrid}>
-                    {renderNotes(
-                      notes[rowIndex][colIndex],
-                      selectedValue,
-                      palette.noteText,
-                      palette.noteHighlightText,
-                    )}
-                  </View>
-                ) : null}
+              return (
+                <Pressable
+                  key={`${rowIndex}-${colIndex}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Celda fila ${rowIndex + 1} columna ${colIndex + 1}`}
+                  accessibilityState={{ disabled }}
+                  disabled={disabled}
+                  onPress={() => setSelectedCell({ row: rowIndex, col: colIndex })}
+                  style={[
+                    styles.cell,
+                    {
+                      width: cellSize,
+                      height: cellSize,
+                      borderColor: palette.cellBorder,
+                      borderRightWidth: 1,
+                      borderBottomWidth: 1,
+                      backgroundColor: palette.cellBg,
+                    },
+                    isPrefilled && { backgroundColor: palette.cellPrefilled },
+                    isPeer && { backgroundColor: palette.peerBg },
+                    isSameValue && { backgroundColor: palette.sameBg },
+                    showError && { backgroundColor: palette.errorBg },
+                  ]}
+                >
+                  {value !== 0 ? (
+                    <Text
+                      style={[
+                        styles.valueText,
+                        {
+                          color: showError
+                            ? palette.errorText
+                            : isPrefilled
+                              ? palette.text
+                              : palette.text,
+                          fontWeight: '600',
+                        },
+                      ]}
+                    >
+                      {value}
+                    </Text>
+                  ) : hasNotes ? (
+                    <View style={styles.notesGrid}>
+                      {renderNotes(
+                        notes[rowIndex][colIndex],
+                        selectedValue,
+                        palette.noteText,
+                        palette.noteHighlightText,
+                        palette.noteBadgeBg, 
+                      )}
+                    </View>
+                  ) : null}
 
-                {isSelected ? (
-                  <View
-                    pointerEvents="none"
-                    style={[styles.selectedOverlay, { borderColor: palette.subgridLine }]}
-                  />
-                ) : null}
-              </Pressable>
-            );
+                  {isSelected ? (
+                    <View
+                      pointerEvents="none"
+                      style={[styles.selectedOverlay, { borderColor: palette.subgridLine }]}
+                    />
+                  ) : null}
+                </Pressable>
+              );
             })}
           </View>
         ))}
@@ -246,5 +266,16 @@ const styles = StyleSheet.create({
     fontSize: 9,
     lineHeight: 11,
     textAlign: 'center',
+  },
+    noteBadge: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  noteTextHighlighted: {
+    fontWeight: '700',
   },
 });
