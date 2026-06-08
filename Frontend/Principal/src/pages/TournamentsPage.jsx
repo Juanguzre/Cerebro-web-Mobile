@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import {
@@ -89,8 +89,19 @@ function TournamentsPage() {
   const [privateJoinCode, setPrivateJoinCode] = useState('')
   const [privateJoinBusy, setPrivateJoinBusy] = useState(false)
 
-  async function loadTournaments() {
-    setLoading(true)
+  const [pullDistance, setPullDistance] = useState(0)
+  const [pullRefreshing, setPullRefreshing] = useState(false)
+
+  const touchStartYRef = useRef(0)
+  const pullingRef = useRef(false)
+
+  async function loadTournaments(options = {}) {
+    const isRefresh = options.silent === true
+
+    if (!isRefresh) {
+      setLoading(true)
+    }
+
     setFetchError('')
     setPageStatus('')
 
@@ -105,10 +116,16 @@ function TournamentsPage() {
       )
 
       setTournaments(sortTournaments(visibleByDefault, user))
+
+      if (isRefresh) {
+        setPageStatus('Lista actualizada.')
+      }
     } catch (error) {
       setFetchError(error.message || 'No se pudieron cargar los torneos.')
     } finally {
-      setLoading(false)
+      if (!isRefresh) {
+        setLoading(false)
+      }
     }
   }
 
@@ -150,6 +167,62 @@ function TournamentsPage() {
     }
   }
 
+  async function triggerPullRefresh() {
+    if (pullRefreshing) return
+
+    setPullRefreshing(true)
+    setPageStatus('')
+    setFetchError('')
+
+    try {
+      await loadTournaments({ silent: true })
+    } finally {
+      setPullDistance(0)
+      setPullRefreshing(false)
+    }
+  }
+
+  function handleTouchStart(event) {
+    if (window.scrollY > 0 || pullRefreshing) return
+
+    const touch = event.touches?.[0]
+    if (!touch) return
+
+    touchStartYRef.current = touch.clientY
+    pullingRef.current = true
+  }
+
+  function handleTouchMove(event) {
+    if (!pullingRef.current || pullRefreshing) return
+    if (window.scrollY > 0) return
+
+    const touch = event.touches?.[0]
+    if (!touch) return
+
+    const delta = touch.clientY - touchStartYRef.current
+
+    if (delta <= 0) {
+      setPullDistance(0)
+      return
+    }
+
+    const limitedDistance = Math.min(delta * 0.45, 90)
+    setPullDistance(limitedDistance)
+  }
+
+  function handleTouchEnd() {
+    if (!pullingRef.current) return
+
+    pullingRef.current = false
+
+    if (pullDistance >= 60) {
+      triggerPullRefresh()
+      return
+    }
+
+    setPullDistance(0)
+  }
+
   function renderRowTags(tournament) {
     const isOwner = canManageTournament(tournament, user)
     const isJoined = tournament?.inscrito === true && !isOwner
@@ -173,7 +246,27 @@ function TournamentsPage() {
   }
 
   return (
-    <main className="tournaments-page">
+    <main
+      className="tournaments-page"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      <div
+        className={`pull-refresh-indicator${pullRefreshing ? ' is-refreshing' : ''}`}
+        style={{ height: `${pullRefreshing ? 56 : pullDistance}px` }}
+      >
+        <span>
+          {pullRefreshing
+            ? 'Actualizando...'
+            : pullDistance >= 60
+              ? 'Suelta para actualizar'
+              : pullDistance > 0
+                ? 'Desliza para actualizar'
+                : ''}
+        </span>
+      </div>
+
       <section className="board-card tournament-panel">
         <div className="section-heading tournament-panel-heading">
           <div>
@@ -182,53 +275,60 @@ function TournamentsPage() {
           <span className="chip">{tournaments.length} visibles</span>
         </div>
 
-        <div className="tournament-filters">
-          <button
-            className="btn primary"
-            type="button"
-            onClick={() => {
-              if (!isAuthenticated) {
-                navigate('/login', { state: { from: { pathname: '/torneos/crear' } } })
-                return
-              }
-
-              navigate('/torneos/crear')
-            }}
-          >
-            Crear torneo
-          </button>
-
-          <button
-            className="btn ghost"
-            type="button"
-            onClick={loadTournaments}
-            disabled={loading}
-          >
-            {loading ? 'Actualizando...' : 'Actualizar'}
-          </button>
-
+        <div className="tournament-actions-grid">
           {isAuthenticated ? (
-            <>
-              <input
-                className="tournament-toolbar-code-input"
-                type="text"
-                value={privateJoinCode}
-                onChange={(event) => setPrivateJoinCode(event.target.value.toUpperCase())}
-                placeholder="Código"
-                autoComplete="off"
-                disabled={privateJoinBusy}
-              />
+            <section className="tournament-action-card">
+              <div className="tournament-action-card__copy">
+                <h2>Entrar con código</h2>
+                <p>Abre un torneo privado con su código de acceso.</p>
+              </div>
 
-              <button
-                className="btn ghost"
-                type="button"
-                disabled={privateJoinBusy}
-                onClick={handleOpenPrivateTournamentByCode}
-              >
-                {privateJoinBusy ? 'Buscando...' : 'Abrir'}
-              </button>
-            </>
+              <div className="tournament-action-card__controls">
+                <input
+                  className="tournament-toolbar-code-input"
+                  type="text"
+                  value={privateJoinCode}
+                  onChange={(event) => setPrivateJoinCode(event.target.value.toUpperCase())}
+                  placeholder="Código"
+                  autoComplete="off"
+                  disabled={privateJoinBusy}
+                />
+
+                <button
+                  className="btn ghost"
+                  type="button"
+                  disabled={privateJoinBusy}
+                  onClick={handleOpenPrivateTournamentByCode}
+                >
+                  {privateJoinBusy ? 'Buscando...' : 'Abrir'}
+                </button>
+              </div>
+            </section>
           ) : null}
+
+          <section className="tournament-action-card">
+            <div className="tournament-action-card__copy">
+              <h2>Crear torneo</h2>
+              <p>Organiza un torneo privado e invita a otros jugadores.</p>
+            </div>
+
+            <div className="tournament-action-card__controls">
+              <button
+                className="btn primary"
+                type="button"
+                onClick={() => {
+                  if (!isAuthenticated) {
+                    navigate('/login', { state: { from: { pathname: '/torneos/crear' } } })
+                    return
+                  }
+
+                  navigate('/torneos/crear')
+                }}
+              >
+                Crear
+              </button>
+            </div>
+          </section>
         </div>
 
         {pageStatus ? <p className="status ok">{pageStatus}</p> : null}
