@@ -42,7 +42,7 @@ function buildInitialFormState(initialTournament) {
   return {
     nombre: String(initialTournament.nombre || ''),
     descripcion: String(initialTournament.descripcion || ''),
-    esPublico: initialTournament.esPublico !== false,
+    esPublico: false,
     tipo: tournamentFormType,
     fechaInicioLocal: toDateTimeLocal(initialTournament.fechaInicio) || defaults.fechaInicioLocal,
     fechaFinLocal: toDateTimeLocal(initialTournament.fechaFin) || defaults.fechaFinLocal,
@@ -98,8 +98,8 @@ function TournamentForm({
       return {
         ...current,
         [name]: nextValue,
-        ...(name === 'fechaInicioLocal' ? { fechaInicioDirty: true } : null),
-        ...(name === 'fechaFinLocal' ? { fechaFinDirty: true } : null),
+        ...(name === 'fechaInicioLocal' ? { fechaInicioDirty: true } : {}),
+        ...(name === 'fechaFinLocal' ? { fechaFinDirty: true } : {}),
       }
     })
   }
@@ -321,28 +321,6 @@ function TournamentForm({
             ))}
           </select>
         </label>
-
-        <div className="auth-field tournament-visibility-toggle">
-          <span>Visibilidad</span>
-          <div className="tournament-toggle-row">
-            <input
-              id={`tournament-public-${mode}`}
-              type="checkbox"
-              name="esPublico"
-              checked={formData.esPublico}
-              onChange={handleInputChange}
-              disabled={busy}
-            />
-            <label htmlFor={`tournament-public-${mode}`}>
-              {formData.esPublico ? 'Torneo publico' : 'Torneo privado'}
-            </label>
-          </div>
-          <small>
-            {formData.esPublico
-              ? 'Cualquier usuario autenticado puede inscribirse.'
-              : 'El backend generara un codigo de acceso automaticamente.'}
-          </small>
-        </div>
       </div>
 
       <div className="tournament-form-section">
@@ -481,72 +459,76 @@ function TournamentForm({
                   <div className="tournament-static-field tournament-static-field--stacked">
                     <strong>Todos juegan la misma serie oficial de Sudokus.</strong>
                     <span>El puntaje final es la suma de los tableros que logres completar.</span>
-                    <span>Si el tiempo se acaba, conservas el puntaje acumulado hasta ese momento.</span>
+                    <span>
+                      Si el tiempo se acaba, conservas el puntaje acumulado hasta ese momento.
+                    </span>
                   </div>
                 </div>
               </>
             ) : (
               <>
-            <label className="auth-field">
-              <span>Serie de tableros</span>
-              <select
-                name="numeroTableros"
-                value={formData.numeroTableros}
-                onChange={handleInputChange}
-                disabled={busy}
-                required
-              >
-                {serieBoardCountOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {currentSerieBoardCount === 1 ? (
-              <label className="auth-field">
-                <span>Dificultad</span>
-                <select
-                  name="dificultad"
-                  value={formData.dificultad}
-                  onChange={handleInputChange}
-                  disabled={busy}
-                  required
-                >
-                  {sudokuDifficultyOptions
-                    .filter((option) => option.value)
-                    .map((option) => (
+                <label className="auth-field">
+                  <span>Serie de tableros</span>
+                  <select
+                    name="numeroTableros"
+                    value={formData.numeroTableros}
+                    onChange={handleInputChange}
+                    disabled={busy}
+                    required
+                  >
+                    {serieBoardCountOptions.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
                     ))}
-                </select>
-              </label>
-            ) : (
-              <div className="auth-field">
-                <span>Dificultad</span>
-                <div className="tournament-static-field">
-                  {currentSerieBoardCount === 18
-                    ? 'Ascendente: tres tableros por cada dificultad.'
-                    : currentSerieBoardCount === 12
-                      ? 'Ascendente: dos tableros por cada dificultad.'
-                      : 'Ascendente: un tablero por cada dificultad.'}
-                </div>
-              </div>
-            )}
+                  </select>
+                </label>
 
-            <div className="auth-field tournament-form-field-full">
-              <span>Reglas fijas</span>
-              <div className="tournament-static-field tournament-static-field--stacked">
-                <strong>Todos juegan la misma serie oficial de Sudokus.</strong>
-                <span>1 tablero: eliges la dificultad manualmente.</span>
-                <span>6 tableros: una partida por cada dificultad.</span>
-                <span>12 tableros: dos partidas por cada dificultad.</span>
-                <span>18 tableros: tres partidas por cada dificultad.</span>
-                <span>Si dejas un reto inactivo por 4 horas, queda en 0 y avanza al siguiente.</span>
-              </div>
-            </div>
+                {currentSerieBoardCount === 1 ? (
+                  <label className="auth-field">
+                    <span>Dificultad</span>
+                    <select
+                      name="dificultad"
+                      value={formData.dificultad}
+                      onChange={handleInputChange}
+                      disabled={busy}
+                      required
+                    >
+                      {sudokuDifficultyOptions
+                        .filter((option) => option.value)
+                        .map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                ) : (
+                  <div className="auth-field">
+                    <span>Dificultad</span>
+                    <div className="tournament-static-field">
+                      {currentSerieBoardCount === 18
+                        ? 'Ascendente: tres tableros por cada dificultad.'
+                        : currentSerieBoardCount === 12
+                          ? 'Ascendente: dos tableros por cada dificultad.'
+                          : 'Ascendente: un tablero por cada dificultad.'}
+                    </div>
+                  </div>
+                )}
+
+                <div className="auth-field tournament-form-field-full">
+                  <span>Reglas fijas</span>
+                  <div className="tournament-static-field tournament-static-field--stacked">
+                    <strong>Todos juegan la misma serie oficial de Sudokus.</strong>
+                    <span>1 tablero: eliges la dificultad manualmente.</span>
+                    <span>6 tableros: una partida por cada dificultad.</span>
+                    <span>12 tableros: dos partidas por cada dificultad.</span>
+                    <span>18 tableros: tres partidas por cada dificultad.</span>
+                    <span>
+                      Si dejas un reto inactivo por 4 horas, queda en 0 y avanza al siguiente.
+                    </span>
+                  </div>
+                </div>
               </>
             )}
           </div>
@@ -559,6 +541,7 @@ function TournamentForm({
         <button className="btn primary" type="submit" disabled={busy}>
           {busy ? 'Guardando...' : submitLabel}
         </button>
+
         <button
           className="btn ghost"
           type="button"

@@ -190,7 +190,7 @@ function SudokuPageContent() {
       <section className="games-list">
         <div className="game-header">
           <div>
-            <h1 className="sudoku-page-title">Partida actual</h1>
+            <h1 className="sudoku-page-title">Partida actual...</h1>
             {availableOfficialTournament ? (
               <Link
                 className="btn primary btn--tournament-signal sudoku-official-tournament-cta"

@@ -12,6 +12,7 @@ import ProfilePage from '../pages/ProfilePage.jsx'
 import PrivacyPolicyPage from '../pages/PrivacyPolicyPage.jsx'
 import TermsOfUsePage from '../pages/TermsOfUsePage.jsx'
 import TournamentsPage from '../pages/TournamentsPage.jsx'
+import CreateTournamentPage from '../pages/CreateTournamentPage.jsx'
 import TournamentManagePage from '../pages/TournamentManagePage.jsx'
 import TournamentSudokuPage from '../pages/TournamentSudokuPage.jsx'
 import VerifyEmailPage from '../pages/VerifyEmailPage.jsx'
@@ -80,6 +81,10 @@ const router = createBrowserRouter(
             {
               path: 'pvp/:matchId',
               element: <PvpMatchPage />,
+            },
+            {
+              path: 'torneos/crear',
+              element: <CreateTournamentPage />,
             },
             {
               path: 'torneos/:tournamentId/jugar',
