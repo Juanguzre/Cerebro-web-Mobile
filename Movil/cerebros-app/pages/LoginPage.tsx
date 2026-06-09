@@ -1,7 +1,7 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { Button, Checkbox, HelperText, Text, TextInput } from 'react-native-paper';
+import { Button, HelperText, Switch, Text, TextInput } from 'react-native-paper';
 
 import { PasswordField } from '@/components/PasswordField';
 import { useAppTheme } from '@/constants/theme';
@@ -146,11 +146,14 @@ export default function LoginPage() {
           />
 
           <View style={styles.rememberRow}>
-            <Checkbox
-              status={rememberMe ? 'checked' : 'unchecked'}
-              onPress={() => setRememberMe((prev) => !prev)}
+            <Switch
+              value={rememberMe}
+              onValueChange={setRememberMe}
             />
-            <Text onPress={() => setRememberMe((prev) => !prev)}>
+            <Text
+              style={styles.rememberText}
+              onPress={() => setRememberMe((prev) => !prev)}
+            >
               Recordarme
             </Text>
           </View>
@@ -213,7 +216,11 @@ const styles = StyleSheet.create({
   rememberRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
+  },
+  rememberText: {
+    fontSize: 15,
+    lineHeight: 22,
   },
   eyebrow: {
     fontSize: 13,
@@ -223,3 +230,4 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
 });
+
