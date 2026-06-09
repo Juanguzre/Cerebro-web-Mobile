@@ -1,14 +1,13 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { Button, HelperText, Text, TextInput } from 'react-native-paper';
+import { Button, Checkbox, HelperText, Text, TextInput } from 'react-native-paper';
 
 import { PasswordField } from '@/components/PasswordField';
 import { useAppTheme } from '@/constants/theme';
 import { useAuth } from '@/context/AuthProvider';
-import { useAppStyles } from '@/hooks/useAppStyles';
 import { appRoutes } from '@/routes';
+import { rememberMeStorage } from '@/services/storage/rememberMeStorage';
 
 function normalizeApiError(error: unknown) {
   if (error instanceof Error && error.message.trim()) {
@@ -21,14 +20,31 @@ function normalizeApiError(error: unknown) {
 export default function LoginPage() {
   const router = useRouter();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
-  const ui = useAppStyles();
   const theme = useAppTheme();
   const { login, isAuthenticated, isVerified } = useAuth();
+
   const initialEmail = Array.isArray(params.email) ? params.email[0] ?? '' : params.email ?? '';
+
+  const passwordRef = useRef<any>(null);
+
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    async function loadRemembered() {
+      const creds = await rememberMeStorage.getRememberedCredentials();
+      if (creds) {
+        setEmail(creds.email);
+        setPassword(creds.password);
+        setRememberMe(true);
+      }
+    }
+
+    void loadRemembered();
+  }, []);
 
   useEffect(() => {
     if (isAuthenticated && isVerified === false) {
@@ -58,15 +74,27 @@ export default function LoginPage() {
     try {
       setSubmitting(true);
       setMessage('');
+
+      const normalizedEmail = email.trim().toLowerCase();
+
       const session = await login({
-        email: email.trim().toLowerCase(),
+        email: normalizedEmail,
         password,
       });
+
+      if (rememberMe) {
+        await rememberMeStorage.setRememberedCredentials({
+          email: normalizedEmail,
+          password,
+        });
+      } else {
+        await rememberMeStorage.clearRememberedCredentials();
+      }
 
       if (session.user?.isVerified === false) {
         router.replace({
           pathname: appRoutes.confirmEmail,
-          params: { email: email.trim().toLowerCase() },
+          params: { email: normalizedEmail },
         });
         return;
       }
@@ -80,19 +108,13 @@ export default function LoginPage() {
   }
 
   return (
-    <LinearGradient
-      colors={ui.gradientColors}
-      locations={ui.gradientLocations}
-      start={ui.gradientStart}
-      end={ui.gradientEnd}
-      style={ui.screenStyle}
-    >
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.screen}
       >
         <View style={[styles.card, { backgroundColor: theme.colors.elevation.level2 }]}>
-          <Text style={ui.eyebrowStyle}>Acceso</Text>
+          <Text style={[styles.eyebrow, { color: theme.colors.primary }]}>Acceso</Text>
           <Text style={styles.title}>Iniciar sesión</Text>
           <Text style={[styles.description, { color: theme.colors.onSurfaceVariant }]}>
             Entra con tu cuenta para continuar en Cerebro.
@@ -107,15 +129,31 @@ export default function LoginPage() {
             autoCorrect={false}
             keyboardType="email-address"
             textContentType="emailAddress"
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => passwordRef.current?.focus()}
           />
 
           <PasswordField
+            ref={passwordRef}
             mode="outlined"
             label="Contraseña"
             value={password}
             onChangeText={setPassword}
             textContentType="password"
+            returnKeyType="done"
+            onSubmitEditing={handleSubmit}
           />
+
+          <View style={styles.rememberRow}>
+            <Checkbox
+              status={rememberMe ? 'checked' : 'unchecked'}
+              onPress={() => setRememberMe((prev) => !prev)}
+            />
+            <Text onPress={() => setRememberMe((prev) => !prev)}>
+              Recordarme
+            </Text>
+          </View>
 
           <HelperText type="error" visible={Boolean(message)}>
             {message || ' '}
@@ -133,18 +171,21 @@ export default function LoginPage() {
 
           <Button
             mode="text"
-            onPress={() => router.push(appRoutes.signup)}
+            onPress={() => router.replace(appRoutes.signup)}
             disabled={submitting}
           >
             Crear cuenta
           </Button>
         </View>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
   screen: {
     flex: 1,
     justifyContent: 'center',
@@ -168,5 +209,17 @@ const styles = StyleSheet.create({
   },
   primaryActionContent: {
     minHeight: 52,
+  },
+  rememberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  eyebrow: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
   },
 });

@@ -8,15 +8,6 @@
     "scheme": "cerebrosapp",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
-    "version": "1.1.0",
-    "android": {
-      "versionCode": 11 // Increment this for each release on the Play Store
-    },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.uninorte.cerebro",
-      "buildNumber": "1"
-    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -26,6 +17,11 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.uninorte.cerebro"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.uninorte.cerebro",
+      "buildNumber": "1"
     },
     "web": {
       "output": "static",
@@ -46,7 +42,8 @@
         }
       ],
       "expo-web-browser",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -43,4 +43,6 @@ export const sudokuMigration = createSudokuMigration(
   sudokuProgressStorage,
 );
 
+export { rememberMeStorage } from "@/services/storage/rememberMeStorage";
+
 export { authStorage, request };

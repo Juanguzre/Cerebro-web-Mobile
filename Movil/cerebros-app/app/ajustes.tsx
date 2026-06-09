@@ -1,3 +1,4 @@
+import * as Application from "expo-application";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
@@ -50,6 +51,9 @@ export default function SettingsRoute() {
   const { isDark, setMode } = useThemeMode();
   const { highlightEnabled, setHighlightEnabled } = useAppPreferences();
   const { accessToken, isAuthenticated, logout } = useAuth();
+
+  const appVersion = Application.nativeApplicationVersion ?? "—";
+  const buildVersion = Application.nativeBuildVersion ?? "—";
 
   async function openExternalLink(url: string) {
     await Linking.openURL(url);
@@ -171,7 +175,7 @@ export default function SettingsRoute() {
         <Text
           style={[styles.footerText, { color: theme.colors.onSurfaceVariant }]}
         >
-          Cerebro
+          Cerebro v{appVersion} ({buildVersion})
         </Text>
       </View>
     </ScrollView>

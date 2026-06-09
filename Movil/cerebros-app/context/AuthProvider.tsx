@@ -1,18 +1,18 @@
 // context/AuthProvider.tsx
 
 import {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-    type PropsWithChildren,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
 } from 'react';
 
 import { type AuthSession, type SessionUser } from '@/domain/auth/types';
-import { authRepository, sudokuMigration } from '@/services/instances';
+import { authRepository, rememberMeStorage, sudokuMigration } from '@/services/instances';
 
 type LoginCredentials = {
   email: string;
@@ -56,29 +56,52 @@ export function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let mounted = true;
 
-    async function restoreSession() {
+    async function bootstrapAuth() {
       try {
         const restored = await authRepository.restoreSession();
-        if (mounted) setSession(restored);
+
+        if (restored) {
+          if (mounted) setSession(restored);
+          return;
+        }
+
+        const remembered = await rememberMeStorage.getRememberedCredentials();
+
+        if (remembered) {
+          try {
+            const relogged = await authRepository.login({
+              email: remembered.email,
+              password: remembered.password,
+            });
+
+            if (mounted) setSession(relogged);
+            return;
+          } catch {
+            await rememberMeStorage.clearRememberedCredentials();
+          }
+        }
+
+        if (mounted) setSession(null);
       } finally {
         if (mounted) setIsLoading(false);
       }
     }
 
-    void restoreSession();
+    void bootstrapAuth();
 
     return () => {
       mounted = false;
     };
   }, []);
 
+
   const login = useCallback(async (credentials: LoginCredentials) => {
     const hydrated = await authRepository.login(credentials);
     setSession(hydrated);
-      const accessToken = hydrated.c1AccessToken || hydrated.accessToken;
-  if (accessToken) {
-    void sudokuMigration.migrateLocalProgress(accessToken);
-  }
+    const accessToken = hydrated.c1AccessToken || hydrated.accessToken;
+    if (accessToken) {
+      void sudokuMigration.migrateLocalProgress(accessToken);
+    }
     return hydrated;
   }, []);
 
@@ -104,8 +127,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       '';
 
     await authRepository.logout(accessToken);
+    await rememberMeStorage.clearRememberedCredentials();
     setSession(null);
   }, []);
+
 
   const value = useMemo<AuthContextValue>(
     () => ({
