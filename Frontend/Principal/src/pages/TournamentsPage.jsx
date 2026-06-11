@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Eye, Pencil } from 'lucide-react'
 import { useAuth } from '../context/AuthContext.jsx'
 import {
   canManageTournament,
@@ -364,15 +365,15 @@ function TournamentsPage() {
 
                   return (
                     <tr key={tournament._id}>
-                      <td>
+                      <td data-label="Torneo">
                         <div className="tournament-table-name-cell">
                           <strong>{tournament.nombre || 'Torneo sin nombre'}</strong>
                         </div>
                       </td>
 
-                      <td>{formatTournamentModeLabel(tournament)}</td>
+                      <td data-label="Tipo">{formatTournamentModeLabel(tournament)}</td>
 
-                      <td>
+                      <td data-label="Estado">
                         <span
                           className={`tournament-badge tournament-badge--${getTournamentStatusTone(
                             tournament.estado,
@@ -383,30 +384,38 @@ function TournamentsPage() {
                         </span>
                       </td>
 
-                      <td>{formatTournamentDate(tournament.fechaInicio, { kind: 'schedule' })}</td>
+                      <td data-label="Inicio">{formatTournamentDate(tournament.fechaInicio, { kind: 'schedule' })}</td>
 
-                      <td>{formatTournamentDate(tournament.fechaFin, { kind: 'schedule' })}</td>
+                      <td data-label="Fin">{formatTournamentDate(tournament.fechaFin, { kind: 'schedule' })}</td>
 
-                      <td>{isOfficial ? '—' : getTournamentOwnerLabel(tournament, user)}</td>
+                      <td data-label="Creador">{isOfficial ? '—' : getTournamentOwnerLabel(tournament, user)}</td>
 
-                      <td>{renderRowTags(tournament)}</td>
+                      <td data-label="Marcas">{renderRowTags(tournament)}</td>
 
-                      <td>
-                        <div className="tournament-table-actions">
-                          <Link className="btn ghost" to={`/torneos/${tournament._id}`}>
-                            Ver
+                      <td data-label="Acciones">
+                        <div className="tournament-table-actions tournament-table-actions--icons">
+                          <Link
+                            className="btn ghost tournament-icon-btn"
+                            to={`/torneos/${tournament._id}`}
+                            aria-label="Ver torneo"
+                            title="Ver torneo"
+                          >
+                            <Eye size={18} aria-hidden="true" />
                           </Link>
 
                           {isOwner ? (
                             <Link
-                              className="btn ghost"
+                              className="btn ghost tournament-icon-btn"
                               to={`/torneos/${tournament._id}/editar`}
+                              aria-label="Editar torneo"
+                              title="Editar torneo"
                             >
-                              Editar
+                              <Pencil size={18} aria-hidden="true" />
                             </Link>
                           ) : null}
                         </div>
                       </td>
+
                     </tr>
                   )
                 })}

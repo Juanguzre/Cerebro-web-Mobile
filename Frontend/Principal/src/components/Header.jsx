@@ -135,28 +135,31 @@ function Header() {
           >
             Jugar Sudoku
           </NavLink>
+
           <NavLink
             to="/simulacion"
             className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
           >
             PvP
           </NavLink>
+
           <NavLink
             to="/torneos"
             className={({ isActive }) =>
-              `nav-btn${isActive ? ' active' : ''}${hasAvailableOfficialTournament ? ' nav-btn--tournament-signal' : ''
+              `nav-btn${isActive ? ' active' : ''}${hasAvailableOfficialTournament
+                ? ' nav-btn--tournament-signal'
+                : ''
               }`
             }
           >
             Torneos
           </NavLink>
-        </nav>
-        <div className="session-actions">
+
           {isAuthenticated ? (
             <NavLink
               to="/profile"
               className={({ isActive }) =>
-                `nav-btn session-btn user-profile-link${isActive ? ' active' : ''}`
+                `nav-btn user-profile-link${isActive ? ' active' : ''}`
               }
             >
               <UserCircleIcon />
@@ -164,14 +167,15 @@ function Header() {
             </NavLink>
           ) : (
             <button
-              className="btn ghost theme-toggle-btn session-btn"
+              className="nav-btn"
               onClick={handleLoginAction}
               type="button"
             >
-              Iniciar sesion
+              Iniciar sesión
             </button>
           )}
-        </div>
+        </nav>
+
       </header>
       <button
         id="theme-toggle"
