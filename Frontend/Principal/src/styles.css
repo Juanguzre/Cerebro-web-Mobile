@@ -763,6 +763,10 @@ main,
   line-height: 1.6;
 }
 
+.mobile-menu-btn {
+  display: none;
+}
+
 .auth-page {
   padding-top: 0.5rem;
 }
@@ -1834,48 +1838,39 @@ main,
   font-size: 0.95rem;
 }
 
-@media (max-width: 930px) {
-  nav {
-    display: flex;
-    width: 100%;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-
-  .hero,
-  .section-heading {
-    grid-template-columns: 1fr;
+@media (max-width: 768px) {
+  .topbar {
     display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
   }
 
-  .section-heading {
-    justify-content: stretch;
+  .mobile-menu-btn {
+    display: block;
+    border: none;
+    background: transparent;
+    font-size: 1.8rem;
+    cursor: pointer;
+    color: var(--text);
+    padding: 0.25rem;
+  }
+
+  nav {
+    display: none;
+  }
+
+  nav.mobile-open {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    grid-column: 1 / -1;
+    margin-top: 1rem;
   }
 
   .session-actions {
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .user-profile-link {
-    max-width: min(100%, 18rem);
-  }
-
-  .sudoku-top-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .sudoku-top-right {
-    justify-content: flex-start;
-  }
-
-  .simulation-card--pvp {
-    gap: 1.5rem;
-  }
-
-  .simulation-pvp-layout {
-    grid-template-columns: 1fr;
+    grid-column: 1 / -1;
+    justify-content: center;
+    margin-left: 0;
   }
 }
 

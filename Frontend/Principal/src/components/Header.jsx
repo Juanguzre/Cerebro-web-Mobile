@@ -57,6 +57,7 @@ function Header() {
   const [hasAvailableOfficialTournament, setHasAvailableOfficialTournament] = useState(false)
   const logoCerebro = theme === 'dark' ? logoCerebroDark : logoCerebroLight
   const userLabel = getHeaderUserLabel(user)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   useEffect(() => {
     applyTheme(theme)
@@ -119,7 +120,14 @@ function Header() {
             Cere<span>bro</span>
           </span>
         </NavLink>
-        <nav>
+        <button
+          className="mobile-menu-btn"
+          onClick={() => setMobileMenuOpen((v) => !v)}
+          aria-label="Open menu"
+        >
+          ☰
+        </button>
+        <nav className={mobileMenuOpen ? 'mobile-open' : ''}>
           <NavLink
             to="/"
             end
@@ -136,8 +144,7 @@ function Header() {
           <NavLink
             to="/torneos"
             className={({ isActive }) =>
-              `nav-btn${isActive ? ' active' : ''}${
-                hasAvailableOfficialTournament ? ' nav-btn--tournament-signal' : ''
+              `nav-btn${isActive ? ' active' : ''}${hasAvailableOfficialTournament ? ' nav-btn--tournament-signal' : ''
               }`
             }
           >
