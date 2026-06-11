@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import TournamentForm from '../components/TournamentForm.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import {
   buildTournamentInviteLink,
@@ -11,12 +10,12 @@ import {
   formatTournamentRecurrence,
   formatTournamentState,
   getAllowedTournamentTransitions,
-  hasTournamentStarted,
-  isAvailableOfficialTournament,
-  isOfficialTournament,
   getTournamentOwnerLabel,
   getTournamentStatusTone,
   getTournamentVisibilityLabel,
+  hasTournamentStarted,
+  isAvailableOfficialTournament,
+  isOfficialTournament,
   shouldUseCompactTimeRanking,
   summarizeTournamentConfig,
 } from '../lib/tournaments.js'
@@ -74,16 +73,16 @@ function TournamentManagePage() {
   const { tournamentId } = useParams()
   const [searchParams] = useSearchParams()
   const { accessToken, isAuthenticated, user } = useAuth()
+
   const [tournament, setTournament] = useState(null)
-  const [participants, setParticipants] = useState([])
   const [ranking, setRanking] = useState([])
   const [bracket, setBracket] = useState(null)
   const [loading, setLoading] = useState(true)
   const [pageError, setPageError] = useState('')
   const [pageStatus, setPageStatus] = useState('')
-  const [saving, setSaving] = useState(false)
   const [actionBusy, setActionBusy] = useState(false)
   const [joinCode, setJoinCode] = useState('')
+
   const inviteCodeFromQuery = String(searchParams.get('codigo') || '').trim()
   const loginTarget = {
     pathname: location.pathname,
@@ -98,7 +97,6 @@ function TournamentManagePage() {
 
     setLoading(true)
     setPageError('')
-    setParticipants([])
     setRanking([])
     setBracket(null)
 
@@ -114,8 +112,7 @@ function TournamentManagePage() {
         const tournamentData = tournamentPayload || null
         const currentType = String(tournamentData?.tipo || '').trim().toUpperCase()
 
-        const [participantsPayload, rankingPayload, bracketPayload] = await Promise.all([
-          apiClient.getPublicTournamentParticipants(tournamentId).catch(() => []),
+        const [rankingPayload, bracketPayload] = await Promise.all([
           apiClient.getPublicTournamentRanking(tournamentId).catch(() => []),
           currentType === 'PVP'
             ? apiClient.getPublicTournamentBracket(tournamentId).catch(() => null)
@@ -123,7 +120,6 @@ function TournamentManagePage() {
         ])
 
         setTournament(tournamentData)
-        setParticipants(participantsPayload || [])
         setRanking(rankingPayload || [])
         setBracket(bracketPayload || null)
       } catch (error) {
@@ -143,8 +139,7 @@ function TournamentManagePage() {
       const tournamentData = tournamentPayload || null
       const currentType = String(tournamentData?.tipo || '').trim().toUpperCase()
 
-      const [participantsPayload, rankingPayload, bracketPayload] = await Promise.all([
-        apiClient.getTournamentParticipants(tournamentId, accessToken).catch(() => []),
+      const [rankingPayload, bracketPayload] = await Promise.all([
         apiClient.getTournamentRanking(tournamentId, accessToken).catch(() => []),
         currentType === 'PVP'
           ? apiClient.getTournamentBracket(tournamentId, accessToken).catch(() => null)
@@ -152,7 +147,6 @@ function TournamentManagePage() {
       ])
 
       setTournament(tournamentData)
-      setParticipants(participantsPayload || [])
       setRanking(rankingPayload || [])
       setBracket(bracketPayload || null)
     } catch (error) {
@@ -174,7 +168,7 @@ function TournamentManagePage() {
 
   const isManager = canManageTournament(tournament, user)
   const currentUserId = String(user?.sub || user?.id || '').trim()
-  const isParticipant = participants.some((participant) => String(participant?.usuarioId || '').trim() === currentUserId)
+  const isParticipant = tournament?.inscrito === true
   const allowedTransitions = getAllowedTournamentTransitions(tournament?.estado)
   const visibleTransitions = allowedTransitions.filter((state) => state !== 'CANCELADO')
   const configSummary = summarizeTournamentConfig(tournament?.configuracion, tournament?.tipo)
@@ -192,12 +186,21 @@ function TournamentManagePage() {
     isPvpTournament
       ? bracketRounds
           .flatMap((round) => (Array.isArray(round?.matches) ? round.matches : []))
-          .find((match) => String(match?.status || '').trim().toUpperCase() === 'LISTO' && isUserInBracketMatch(match, currentUserId)) || null
+          .find(
+            (match) =>
+              String(match?.status || '').trim().toUpperCase() === 'LISTO' &&
+              isUserInBracketMatch(match, currentUserId),
+          ) || null
       : null
   const isClosedState = currentState === 'FINALIZADO' || currentState === 'CANCELADO'
-  const shouldSignalOfficialJoin = isAvailableOfficialTournament(tournament) && !isParticipant && !isClosedState
+  const shouldSignalOfficialJoin =
+    isAvailableOfficialTournament(tournament) && !isParticipant && !isClosedState
   const canPlayTournament =
-    isAuthenticated && isParticipant && currentState === 'ACTIVO' && tournamentStarted && !isPvpTournament
+    isAuthenticated &&
+    isParticipant &&
+    currentState === 'ACTIVO' &&
+    tournamentStarted &&
+    !isPvpTournament
   const canOpenPvpMatch =
     isAuthenticated &&
     isParticipant &&
@@ -205,20 +208,11 @@ function TournamentManagePage() {
     tournamentStarted &&
     isPvpTournament &&
     Boolean(currentUserPvpMatch)
+
   const inviteLink =
     tournament?.esPublico === false
       ? buildTournamentInviteLink(tournament?._id, tournament?.codigoAcceso)
       : ''
-  function getParticipantLabel(row) {
-    const displayName = String(row?.usuarioNombre || '').trim()
-    const userId = String(row?.usuarioId || '').trim()
-    if (displayName && displayName !== userId) return displayName
-    if (userId && userId === currentUserId) {
-      const currentUserName = String(user?.name || '').trim()
-      if (currentUserName) return currentUserName
-    }
-    return userId || 'Usuario'
-  }
 
   async function handleCopyValue(value, successMessage) {
     const normalizedValue = String(value || '').trim()
@@ -237,26 +231,17 @@ function TournamentManagePage() {
     }
   }
 
-  async function handleUpdateTournament(payload) {
-    setSaving(true)
-    setPageStatus('')
-
-    try {
-      const updated = await apiClient.updateTournament(tournamentId, payload, accessToken)
-      setTournament(updated)
-      setPageStatus('Torneo actualizado correctamente.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   async function handleChangeState(nextState) {
     setActionBusy(true)
     setPageStatus('')
     setPageError('')
 
     try {
-      const updated = await apiClient.updateTournamentState(tournamentId, { estado: nextState }, accessToken)
+      const updated = await apiClient.updateTournamentState(
+        tournamentId,
+        { estado: nextState },
+        accessToken,
+      )
       setTournament(updated)
       setPageStatus(`Estado actualizado a ${String(nextState || '').toLowerCase()}.`)
     } catch (error) {
@@ -293,18 +278,24 @@ function TournamentManagePage() {
     try {
       const requiresCode = tournament?.esPublico === false || Boolean(inviteCodeFromQuery)
       const resolvedJoinCode =
-        requiresCode && !joinCode.trim() && isManager ? String(tournament?.codigoAcceso || '').trim() : joinCode.trim()
+        requiresCode && !joinCode.trim() && isManager
+          ? String(tournament?.codigoAcceso || '').trim()
+          : joinCode.trim()
+
       await apiClient.joinTournament(
         tournamentId,
         requiresCode ? { codigoAcceso: resolvedJoinCode } : {},
         accessToken,
       )
+
       window.dispatchEvent(new Event('cerebro:tournaments-updated'))
       setPageStatus('Te uniste al torneo correctamente.')
       setJoinCode('')
+
       if (inviteCodeFromQuery) {
         navigate(`/torneos/${tournamentId}`, { replace: true })
       }
+
       await loadTournamentData()
     } catch (error) {
       setPageError(error.message || 'No fue posible unirte al torneo.')
@@ -321,6 +312,7 @@ function TournamentManagePage() {
     try {
       const response = await apiClient.openTournamentPvpMatch(tournamentId, accessToken)
       const matchPath = String(response?.matchPath || '').trim()
+
       if (!matchPath) {
         throw new Error('No se pudo resolver la ruta del cruce PvP.')
       }
@@ -338,7 +330,7 @@ function TournamentManagePage() {
       <main className="tournaments-page">
         <section className="board-card tournament-empty">
           <h2>Cargando detalle del torneo...</h2>
-          <p>Estamos recuperando participantes, ranking y configuración actual.</p>
+          <p>Estamos recuperando ranking y configuración actual.</p>
         </section>
       </main>
     )
@@ -352,7 +344,7 @@ function TournamentManagePage() {
           <p>
             {inviteCodeFromQuery
               ? 'Te compartieron un enlace con código precargado. Inicia sesión y volveremos a este torneo para que puedas unirte sin perder la invitación.'
-              : 'Los detalles del torneo, participantes y ranking ahora requieren autenticación.'}
+              : 'Los detalles del torneo y el ranking ahora requieren autenticación.'}
           </p>
           <button
             className="btn primary"
@@ -382,497 +374,467 @@ function TournamentManagePage() {
 
   return (
     <main className="tournaments-page">
-      <section className="board-card tournament-detail-hero">
-        <div className="tournament-detail-copy">
-          <Link className="tournament-back-link" to="/torneos">
-            Volver a torneos
-          </Link>
-          <p className="eyebrow">Gestión de torneo</p>
-          <h1>{tournament?.nombre || 'Torneo sin nombre'}</h1>
-          <p className="lead">{tournament?.descripcion || 'Sin descripción.'}</p>
-
-          <div className="tournament-badge-row">
-            {isOfficialTournament(tournament) ? (
-              <span className="tournament-badge tournament-badge--warning">Oficial</span>
-            ) : null}
-            <span className={`tournament-badge tournament-badge--${getTournamentStatusTone(tournament?.estado, tournament)}`}>
-              {formatTournamentState(tournament?.estado, tournament)}
-            </span>
-            <span className="tournament-badge tournament-badge--outline">
-              {formatTournamentModeLabel(tournament)}
-            </span>
-            <span className="tournament-badge tournament-badge--outline">
-              {getTournamentVisibilityLabel(tournament)}
-            </span>
+      <section className="board-card tournament-panel">
+        <div className="section-heading tournament-panel-heading">
+          <div>
+            <Link className="tournament-back-link" to="/torneos">
+              Volver a torneos
+            </Link>
+            <h1>{tournament?.nombre || 'Torneo sin nombre'}</h1>
+            <p className="lead">{tournament?.descripcion || 'Sin descripción.'}</p>
           </div>
         </div>
 
-        <aside className="tournament-hero-aside">
-          <dl className="tournament-meta-list tournament-meta-list--stacked">
-            <div>
-              <dt>Creador</dt>
-              <dd>{getTournamentOwnerLabel(tournament, user)}</dd>
-            </div>
-            <div>
-              <dt>Inicio</dt>
-              <dd>{formatTournamentDate(tournament?.fechaInicio, { kind: 'schedule' })}</dd>
-            </div>
-            <div>
-              <dt>Fin</dt>
-              <dd>{formatTournamentDate(tournament?.fechaFin, { kind: 'schedule' })}</dd>
-            </div>
-            <div>
-              <dt>Recurrencia</dt>
-              <dd>{formatTournamentRecurrence(tournament?.recurrencia)}</dd>
-            </div>
-          </dl>
-
-          {isManager && tournament?.esPublico === false && tournament?.codigoAcceso ? (
-            <div className="tournament-secret-box tournament-secret-box--large">
-              <span>Codigo privado</span>
-              <strong>{tournament.codigoAcceso}</strong>
-              <div className="tournament-actions-stack">
-                <button
-                  className="btn ghost"
-                  type="button"
-                  onClick={() =>
-                    handleCopyValue(
-                      tournament.codigoAcceso,
-                      'Codigo privado copiado al portapapeles.',
-                    )
-                  }
-                >
-                  Copiar código
-                </button>
-                <button
-                  className="btn ghost"
-                  type="button"
-                  onClick={() =>
-                    handleCopyValue(
-                      inviteLink,
-                      'Enlace de invitación copiado al portapapeles.',
-                    )
-                  }
-                >
-                  Copiar invitación
-                </button>
-              </div>
-            </div>
+        <div className="tournament-badge-row">
+          {isOfficialTournament(tournament) ? (
+            <span className="tournament-badge tournament-badge--warning">Oficial</span>
           ) : null}
-        </aside>
-      </section>
+          <span
+            className={`tournament-badge tournament-badge--${getTournamentStatusTone(
+              tournament?.estado,
+              tournament,
+            )}`}
+          >
+            {formatTournamentState(tournament?.estado, tournament)}
+          </span>
+          <span className="tournament-badge tournament-badge--outline">
+            {formatTournamentModeLabel(tournament)}
+          </span>
+          <span className="tournament-badge tournament-badge--outline">
+            {getTournamentVisibilityLabel(tournament)}
+          </span>
+          {isParticipant ? (
+            <span className="tournament-badge tournament-badge--success">Inscrito</span>
+          ) : null}
+        </div>
 
-      {pageStatus ? <p className="status ok">{pageStatus}</p> : null}
-      {pageError ? <p className="status error">{pageError}</p> : null}
-
-      <section className="tournament-detail-grid">
-        <article className="board-card tournament-panel">
-          <div className="section-heading tournament-panel-heading">
-            <div>
-              <p className="section-kicker">Configuracion</p>
-              <h2>{isManager ? 'Edita tu torneo' : 'Resumen del torneo'}</h2>
-            </div>
-            <span className="chip">{isManager ? 'Editable' : 'Solo lectura'}</span>
+        <dl className="tournament-config-list">
+          <div className="tournament-config-item">
+            <dt>Creador</dt>
+            <dd>{getTournamentOwnerLabel(tournament, user)}</dd>
           </div>
-
-          {isManager ? (
-            <TournamentForm
-              mode="edit"
-              initialTournament={tournament}
-              busy={saving}
-              submitLabel="Guardar cambios"
-              onSubmit={handleUpdateTournament}
-            />
-          ) : (
-            <div className="tournament-readonly">
-              {configSummary.length ? (
-                <div className="tournament-chip-row">
-                  {configSummary.map((item) => (
-                    <span key={item} className="stat-chip">
-                      {item}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-
-              {configDetails.length ? (
-                <dl className="tournament-config-list">
-                  {configDetails.map((item) => (
-                    <div key={item.key} className="tournament-config-item">
-                      <dt>{item.label}</dt>
-                      <dd>{item.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <div className="tournament-chip-row">
-                  <span className="stat-chip">Sin reglas base configuradas</span>
-                </div>
-              )}
-            </div>
-          )}
-        </article>
-
-        <aside className="board-card tournament-panel tournament-actions-panel">
-          <div className="section-heading tournament-panel-heading">
-            <div>
-              <p className="section-kicker">Acciones</p>
-              <h2>{isManager ? 'Administra el torneo' : 'Participación'}</h2>
-            </div>
+          <div className="tournament-config-item">
+            <dt>Inicio</dt>
+            <dd>{formatTournamentDate(tournament?.fechaInicio, { kind: 'schedule' })}</dd>
           </div>
+          <div className="tournament-config-item">
+            <dt>Fin</dt>
+            <dd>{formatTournamentDate(tournament?.fechaFin, { kind: 'schedule' })}</dd>
+          </div>
+          <div className="tournament-config-item">
+            <dt>Recurrencia</dt>
+            <dd>{formatTournamentRecurrence(tournament?.recurrencia)}</dd>
+          </div>
+        </dl>
 
-          {isManager ? (
-            <>
-              <p className="mode-copy">
-                El backend valida las transiciones permitidas. Solo veras acciones compatibles con
-                el estado actual.
-              </p>
-              <div className="tournament-actions-stack">
-                {visibleTransitions.length ? (
-                  visibleTransitions.map((nextState) => (
-                    <button
-                      key={nextState}
-                      className="btn ghost"
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={() => handleChangeState(nextState)}
-                    >
-                      Pasar a {String(nextState).toLowerCase()}
-                    </button>
-                  ))
-                ) : (
-                  <p className="status">Este estado ya no admite transiciones manuales.</p>
-                )}
-                {isClosedState ? null : (
-                  <button className="btn danger" type="button" disabled={actionBusy} onClick={handleCancelTournament}>
-                    Cancelar torneo
-                  </button>
-                )}
+        {configSummary.length ? (
+          <div className="tournament-chip-row">
+            {configSummary.map((item) => (
+              <span key={item} className="stat-chip">
+                {item}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {configDetails.length ? (
+          <dl className="tournament-config-list">
+            {configDetails.map((item) => (
+              <div key={item.key} className="tournament-config-item">
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
               </div>
-              {isParticipant ? (
-                <p className="status ok">Tambien estas inscrito como jugador en este torneo.</p>
-              ) : isClosedState ? (
-                <p className="status">El torneo ya no admite nuevas inscripciones.</p>
-              ) : (
+            ))}
+          </dl>
+        ) : null}
+
+        {pageStatus ? <p className="status ok">{pageStatus}</p> : null}
+        {pageError ? <p className="status error">{pageError}</p> : null}
+
+        {isManager && tournament?.esPublico === false && tournament?.codigoAcceso ? (
+          <div className="tournament-secret-box">
+            <span>Codigo privado</span>
+            <strong>{tournament.codigoAcceso}</strong>
+            <div className="tournament-actions-stack">
+              <button
+                className="btn ghost"
+                type="button"
+                onClick={() =>
+                  handleCopyValue(
+                    tournament.codigoAcceso,
+                    'Codigo privado copiado al portapapeles.',
+                  )
+                }
+              >
+                Copiar código
+              </button>
+              <button
+                className="btn ghost"
+                type="button"
+                onClick={() =>
+                  handleCopyValue(
+                    inviteLink,
+                    'Enlace de invitación copiado al portapapeles.',
+                  )
+                }
+              >
+                Copiar invitación
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {!isAuthenticated ? (
+          <div className="tournament-actions-stack">
+            <p className="mode-copy">
+              Puedes revisar este torneo libremente. Para unirte o crear el tuyo, necesitas iniciar
+              sesión.
+            </p>
+            <button
+              className="btn primary"
+              type="button"
+              onClick={() => navigate('/login', { state: { from: loginTarget } })}
+            >
+              Iniciar sesión
+            </button>
+          </div>
+        ) : isManager ? (
+          <div className="tournament-actions-stack">
+            {visibleTransitions.length ? (
+              visibleTransitions.map((nextState) => (
+                <button
+                  key={nextState}
+                  className="btn ghost"
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleChangeState(nextState)}
+                >
+                  Pasar a {String(nextState).toLowerCase()}
+                </button>
+              ))
+            ) : (
+              <p className="status">Este estado ya no admite transiciones manuales.</p>
+            )}
+
+            {isClosedState ? null : (
+              <button
+                className="btn danger"
+                type="button"
+                disabled={actionBusy}
+                onClick={handleCancelTournament}
+              >
+                Cancelar torneo
+              </button>
+            )}
+
+            {isParticipant ? (
+              <p className="status ok">Ya estas inscrito como jugador en este torneo.</p>
+            ) : isClosedState ? (
+              <p className="status">El torneo ya no admite nuevas inscripciones.</p>
+            ) : (
+              <button
+                className={`btn primary${shouldSignalOfficialJoin ? ' btn--tournament-signal' : ''}`}
+                type="button"
+                disabled={actionBusy}
+                onClick={handleJoinTournament}
+              >
+                {actionBusy ? 'Inscribiendote...' : 'Inscribirme para jugar'}
+              </button>
+            )}
+
+            {canPlayTournament ? (
+              <button
+                className="btn primary"
+                type="button"
+                onClick={() => navigate(`/torneos/${tournamentId}/jugar`)}
+              >
+                Jugar torneo
+              </button>
+            ) : null}
+
+            {canOpenPvpMatch ? (
+              <button
+                className="btn primary"
+                type="button"
+                disabled={actionBusy}
+                onClick={handleOpenPvpMatch}
+              >
+                Abrir cruce PvP
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <div className="tournament-actions-stack">
+            {isParticipant ? (
+              <p className="status ok">Ya estas inscrito en este torneo.</p>
+            ) : isClosedState ? (
+              <p className="status">Este torneo ya no acepta nuevas inscripciones.</p>
+            ) : (
+              <>
+                {tournament?.esPublico === false ? (
+                  <div className="tournament-join-box">
+                    <label className="auth-field">
+                      <span>Codigo de acceso</span>
+                      <input
+                        type="text"
+                        value={joinCode}
+                        onChange={(event) => setJoinCode(event.target.value)}
+                        placeholder="Ingresa el código"
+                        disabled={actionBusy}
+                      />
+                    </label>
+                    <p className="status">
+                      {inviteCodeFromQuery
+                        ? 'Abriste una invitación privada: el código ya viene precargado.'
+                        : 'Pide al creador el código o el enlace de invitación para poder unirte.'}
+                    </p>
+                  </div>
+                ) : null}
+
                 <button
                   className={`btn primary${shouldSignalOfficialJoin ? ' btn--tournament-signal' : ''}`}
                   type="button"
                   disabled={actionBusy}
                   onClick={handleJoinTournament}
                 >
-                  {actionBusy ? 'Inscribiendote...' : 'Inscribirme para jugar'}
+                  {actionBusy ? 'Uniéndote...' : 'Unirme al torneo'}
                 </button>
-              )}
-              {canPlayTournament ? (
-                <button className="btn primary" type="button" onClick={() => navigate(`/torneos/${tournamentId}/jugar`)}>
-                  Jugar torneo
-                </button>
-              ) : null}
-              {canOpenPvpMatch ? (
-                <button className="btn primary" type="button" disabled={actionBusy} onClick={handleOpenPvpMatch}>
-                  Abrir cruce PvP
-                </button>
-              ) : null}
-            </>
-          ) : !isAuthenticated ? (
-            <>
-              <p className="mode-copy">
-                Puedes revisar este torneo libremente. Para unirte o crear el tuyo, necesitas iniciar
-                sesión.
-              </p>
+              </>
+            )}
+
+            {canPlayTournament ? (
               <button
                 className="btn primary"
                 type="button"
-                onClick={() => navigate('/login', { state: { from: loginTarget } })}
+                onClick={() => navigate(`/torneos/${tournamentId}/jugar`)}
               >
-                Iniciar sesión
+                Jugar torneo
               </button>
-            </>
-          ) : (
-            <>
-              <p className="mode-copy">
-                {isParticipant
-                  ? canPlayTournament
-                    ? 'Ya estas inscrito. Puedes entrar a jugar este torneo ahora mismo.'
-                    : currentState === 'ACTIVO' && !tournamentStarted
-                      ? 'Ya estas inscrito. El torneo aun no ha iniciado; podras jugar cuando llegue la fecha configurada.'
-                    : 'Ya estas inscrito en este torneo.'
-                  : isClosedState
-                    ? 'Este torneo ya no acepta nuevas inscripciones.'
-                    : 'Puedes unirte si el torneo sigue disponible.'}
-              </p>
+            ) : null}
 
-              {canPlayTournament ? (
-                <button className="btn primary" type="button" onClick={() => navigate(`/torneos/${tournamentId}/jugar`)}>
-                  Jugar torneo
-                </button>
-              ) : null}
-              {canOpenPvpMatch ? (
-                <button className="btn primary" type="button" disabled={actionBusy} onClick={handleOpenPvpMatch}>
-                  Abrir cruce PvP
-                </button>
-              ) : null}
-
-              {isParticipant || isClosedState ? null : (
-                <div className="tournament-join-box">
-                  {tournament?.esPublico === false ? (
-                    <>
-                      <label className="auth-field">
-                        <span>Codigo de acceso</span>
-                        <input
-                          type="text"
-                          value={joinCode}
-                          onChange={(event) => setJoinCode(event.target.value)}
-                          placeholder="Ingresa el código"
-                          disabled={actionBusy}
-                        />
-                      </label>
-                      <p className="status">
-                        {inviteCodeFromQuery
-                          ? 'Abriste una invitación privada: el código ya viene precargado.'
-                          : 'Pide al creador el código o el enlace de invitación para poder unirte.'}
-                      </p>
-                    </>
-                  ) : null}
-
-                  <button
-                    className={`btn primary${shouldSignalOfficialJoin ? ' btn--tournament-signal' : ''}`}
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={handleJoinTournament}
-                  >
-                    {actionBusy ? 'Uniéndote...' : 'Unirme al torneo'}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </aside>
+            {canOpenPvpMatch ? (
+              <button
+                className="btn primary"
+                type="button"
+                disabled={actionBusy}
+                onClick={handleOpenPvpMatch}
+              >
+                Abrir cruce PvP
+              </button>
+            ) : null}
+          </div>
+        )}
       </section>
 
-      <section className="tournament-detail-grid">
-        <article className="board-card tournament-panel">
+      {currentType === 'PVP' ? (
+        <section className="board-card tournament-panel">
           <div className="section-heading tournament-panel-heading">
             <div>
-              <p className="section-kicker">Participantes</p>
-              <h2>Jugadores inscritos</h2>
+              <p className="section-kicker">Bracket</p>
+              <h2>Llave del torneo PvP</h2>
             </div>
-            <span className="chip">{participants.length}</span>
+            <span className="chip">{bracketRounds.length}</span>
           </div>
 
-          {participants.length ? (
-            <div className="tournament-table-wrap">
-              <table className="tournament-table">
-                <thead>
-                  <tr>
-                    <th>Usuario</th>
-                    <th>Fecha de unión</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {participants.map((participant) => (
-                    <tr key={participant._id || `${participant.usuarioId}-${participant.fechaUnion}`}>
-                      <td>{getParticipantLabel(participant)}</td>
-                      <td>{formatTournamentDate(participant.fechaUnion)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="tournament-empty tournament-empty--compact">
-              <h3>Aún no hay inscripciones</h3>
-              <p>Cuando un jugador se una al torneo, aparecerá listado aquí.</p>
-            </div>
-          )}
-        </article>
-
-        {currentType === 'PVP' ? (
-          <article className="board-card tournament-panel">
-            <div className="section-heading tournament-panel-heading">
-              <div>
-                <p className="section-kicker">Bracket</p>
-                <h2>Llave del torneo PvP</h2>
+          {bracketRounds.length ? (
+            <div className="tournament-bracket">
+              <div className="tournament-chip-row">
+                <span className="stat-chip">
+                  Bracket: {String(bracket?.bracketMode || 'ELIMINACION_SIMPLE').replaceAll('_', ' ').toLowerCase()}
+                </span>
+                <span className="stat-chip">Cupos: {bracket?.bracketSize || '-'}</span>
               </div>
-              <span className="chip">{bracketRounds.length}</span>
-            </div>
 
-            {bracketRounds.length ? (
-              <div className="tournament-bracket">
-                <div className="tournament-chip-row">
-                  <span className="stat-chip">
-                    Bracket: {String(bracket?.bracketMode || 'ELIMINACION_SIMPLE').replaceAll('_', ' ').toLowerCase()}
-                  </span>
-                  <span className="stat-chip">Cupos: {bracket?.bracketSize || '-'}</span>
+              {bracketChampionName || currentUserPvpMatch ? (
+                <div className="tournament-bracket-summary-grid">
+                  {bracketChampionName ? (
+                    <article className="tournament-bracket-summary-card tournament-bracket-summary-card--champion">
+                      <span>Campeón actual</span>
+                      <strong>{bracketChampionName}</strong>
+                      <p>
+                        {bracketChampionMatch?.roundTitle
+                          ? `Ganó la ${String(bracketChampionMatch.roundTitle).toLowerCase()}.`
+                          : 'Ganó el torneo PvP.'}
+                      </p>
+                    </article>
+                  ) : null}
+
+                  {currentUserPvpMatch ? (
+                    <article className="tournament-bracket-summary-card">
+                      <span>Tu cruce actual</span>
+                      <strong>
+                        {currentUserPvpMatch.roundTitle} · Match {currentUserPvpMatch.matchNumber}
+                      </strong>
+                      <p>
+                        {currentUserPvpMatch.playerA.name} vs {currentUserPvpMatch.playerB.name}
+                      </p>
+                    </article>
+                  ) : null}
                 </div>
+              ) : null}
 
-                {bracketChampionName || currentUserPvpMatch ? (
-                  <div className="tournament-bracket-summary-grid">
-                    {bracketChampionName ? (
-                      <article className="tournament-bracket-summary-card tournament-bracket-summary-card--champion">
-                        <span>Campeón actual</span>
-                        <strong>{bracketChampionName}</strong>
-                        <p>
-                          {bracketChampionMatch?.roundTitle
-                            ? `Ganó la ${String(bracketChampionMatch.roundTitle).toLowerCase()}.`
-                            : 'Ganó el torneo PvP.'}
-                        </p>
-                      </article>
-                    ) : null}
+              <div className="tournament-bracket-rounds">
+                {bracketRounds.map((round) => (
+                  <section key={round.roundNumber} className="tournament-bracket-round">
+                    <header className="tournament-bracket-round-head">
+                      <strong>{round.title}</strong>
+                      <span>Ronda {round.roundNumber}</span>
+                    </header>
 
-                    {currentUserPvpMatch ? (
-                      <article className="tournament-bracket-summary-card">
-                        <span>Tu cruce actual</span>
-                        <strong>
-                          {currentUserPvpMatch.roundTitle} · Match {currentUserPvpMatch.matchNumber}
-                        </strong>
-                        <p>
-                          {currentUserPvpMatch.playerA.name} vs {currentUserPvpMatch.playerB.name}
-                        </p>
-                      </article>
-                    ) : null}
-                  </div>
-                ) : null}
+                    <div className="tournament-bracket-match-list">
+                      {round.matches.map((match) => (
+                        <article
+                          key={match.matchId || `${round.roundNumber}-${match.matchNumber}`}
+                          className={[
+                            'tournament-bracket-match',
+                            isUserInBracketMatch(match, currentUserId)
+                              ? 'tournament-bracket-match--mine'
+                              : '',
+                            String(match?.winner?.userId || '').trim()
+                              ? 'tournament-bracket-match--finished'
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                        >
+                          <div className="tournament-bracket-match-head">
+                            <span>Match {match.matchNumber}</span>
+                            <span
+                              className={`tournament-bracket-status tournament-bracket-status--${getBracketStatusTone(
+                                match.status,
+                              )}`}
+                            >
+                              {getBracketStatusLabel(match.status)}
+                            </span>
+                          </div>
 
-                <div className="tournament-bracket-rounds">
-                  {bracketRounds.map((round) => (
-                    <section key={round.roundNumber} className="tournament-bracket-round">
-                      <header className="tournament-bracket-round-head">
-                        <strong>{round.title}</strong>
-                        <span>Ronda {round.roundNumber}</span>
-                      </header>
+                          {isUserInBracketMatch(match, currentUserId) ? (
+                            <span className="tournament-bracket-flag">Tu cruce</span>
+                          ) : null}
 
-                      <div className="tournament-bracket-match-list">
-                        {round.matches.map((match) => (
-                          <article
-                            key={match.matchId || `${round.roundNumber}-${match.matchNumber}`}
-                            className={[
-                              'tournament-bracket-match',
-                              isUserInBracketMatch(match, currentUserId) ? 'tournament-bracket-match--mine' : '',
-                              String(match?.winner?.userId || '').trim() ? 'tournament-bracket-match--finished' : '',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                          >
-                            <div className="tournament-bracket-match-head">
-                              <span>Match {match.matchNumber}</span>
-                              <span className={`tournament-bracket-status tournament-bracket-status--${getBracketStatusTone(match.status)}`}>
-                                {getBracketStatusLabel(match.status)}
-                              </span>
-                            </div>
-                            {isUserInBracketMatch(match, currentUserId) ? (
-                              <span className="tournament-bracket-flag">Tu cruce</span>
-                            ) : null}
-                            <div className="tournament-bracket-player-row">
-                              <span
-                                className={
-                                  match.winner?.userId &&
-                                  match.winner.userId === match.playerA.userId
-                                    ? 'tournament-bracket-player tournament-bracket-player--winner'
-                                    : 'tournament-bracket-player'
-                                }
+                          <div className="tournament-bracket-player-row">
+                            <span
+                              className={
+                                match.winner?.userId &&
+                                match.winner.userId === match.playerA.userId
+                                  ? 'tournament-bracket-player tournament-bracket-player--winner'
+                                  : 'tournament-bracket-player'
+                              }
+                            >
+                              {match.playerA.name}
+                            </span>
+                            <span className="tournament-bracket-vs">vs</span>
+                            <span
+                              className={
+                                match.winner?.userId &&
+                                match.winner.userId === match.playerB.userId
+                                  ? 'tournament-bracket-player tournament-bracket-player--winner'
+                                  : 'tournament-bracket-player'
+                              }
+                            >
+                              {match.playerB.name}
+                            </span>
+                          </div>
+
+                          {match.winner?.userId ? (
+                            <p className="tournament-bracket-winner">
+                              Ganador: <strong>{match.winner.name}</strong>
+                            </p>
+                          ) : null}
+
+                          {match.pvpMatchId ? (
+                            <p className="tournament-bracket-meta">Match PvP: {match.pvpMatchId}</p>
+                          ) : null}
+
+                          {canOpenPvpMatch &&
+                          currentUserPvpMatch?.roundNumber === match.roundNumber &&
+                          currentUserPvpMatch?.matchNumber === match.matchNumber ? (
+                            <div className="tournament-bracket-inline-actions">
+                              <button
+                                className="btn primary"
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={handleOpenPvpMatch}
                               >
-                                {match.playerA.name}
-                              </span>
-                              <span className="tournament-bracket-vs">vs</span>
-                              <span
-                                className={
-                                  match.winner?.userId &&
-                                  match.winner.userId === match.playerB.userId
-                                    ? 'tournament-bracket-player tournament-bracket-player--winner'
-                                    : 'tournament-bracket-player'
-                                }
-                                >
-                                {match.playerB.name}
-                              </span>
+                                Abrir cruce PvP
+                              </button>
                             </div>
-                            {match.winner?.userId ? (
-                              <p className="tournament-bracket-winner">
-                                Ganador: <strong>{match.winner.name}</strong>
-                              </p>
-                            ) : null}
-                            {match.pvpMatchId ? (
-                              <p className="tournament-bracket-meta">Match PvP: {match.pvpMatchId}</p>
-                            ) : null}
-                            {canOpenPvpMatch && currentUserPvpMatch?.roundNumber === match.roundNumber && currentUserPvpMatch?.matchNumber === match.matchNumber ? (
-                              <div className="tournament-bracket-inline-actions">
-                                <button className="btn primary" type="button" disabled={actionBusy} onClick={handleOpenPvpMatch}>
-                                  Abrir cruce PvP
-                                </button>
-                              </div>
-                            ) : null}
-                          </article>
-                        ))}
-                      </div>
-                    </section>
-                  ))}
-                </div>
+                          ) : null}
+                        </article>
+                      ))}
+                    </div>
+                  </section>
+                ))}
               </div>
-            ) : (
-              <div className="tournament-empty tournament-empty--compact">
-                <h3>La llave aun no esta lista</h3>
-                <p>
-                  {currentState === 'ACTIVO' && !tournamentStarted
-                    ? 'El torneo aun no ha iniciado; los cruces se podran jugar desde la fecha configurada.'
-                    : currentState === 'ACTIVO'
-                      ? 'Estamos preparando los cruces del torneo PvP.'
-                      : 'La llave se generara automaticamente cuando el torneo pase a ACTIVO y complete su cupo.'}
-                </p>
-              </div>
-            )}
-          </article>
-        ) : null}
-
-        <article className="board-card tournament-panel">
-          <div className="section-heading tournament-panel-heading">
-            <div>
-              <p className="section-kicker">Ranking</p>
-              <h2>Resultados del torneo</h2>
-            </div>
-            <span className="chip">{ranking.length}</span>
-          </div>
-
-          {ranking.length ? (
-            <div className="tournament-table-wrap">
-              <table className="tournament-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Usuario</th>
-                    {!compactTimeRanking ? <th>{isPvpTournament ? 'Victorias' : 'Puntaje'}</th> : null}
-                    <th>{isPvpTournament ? 'Resultado' : 'Tiempo'}</th>
-                    {!compactTimeRanking ? <th>{isPvpTournament ? 'Cierre' : 'Registro'}</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {ranking.map((row, index) => {
-                    const position = row?.puestoFinal || index + 1
-
-                    return (
-                      <tr
-                        key={row._id || `${row.usuarioId}-${row.fechaRegistro}`}
-                        className={getRankingPodiumClass(position)}
-                      >
-                        <td>{position}</td>
-                        <td>{getParticipantLabel(row)}</td>
-                        {!compactTimeRanking ? (
-                          <td>{isPvpTournament ? row?.victorias ?? row?.puntaje ?? 0 : row.puntaje}</td>
-                        ) : null}
-                        <td>{isPvpTournament ? row?.resultadoPvp || 'Sin definir' : formatElapsedSeconds(row.tiempo)}</td>
-                        {!compactTimeRanking ? <td>{formatTournamentDate(row.fechaRegistro)}</td> : null}
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
             </div>
           ) : (
             <div className="tournament-empty tournament-empty--compact">
-              <h3>No hay resultados todavía</h3>
-              <p>El ranking aparecerá automáticamente cuando se registren puntajes.</p>
+              <h3>La llave aun no esta lista</h3>
+              <p>
+                {currentState === 'ACTIVO' && !tournamentStarted
+                  ? 'El torneo aun no ha iniciado; los cruces se podran jugar desde la fecha configurada.'
+                  : currentState === 'ACTIVO'
+                    ? 'Estamos preparando los cruces del torneo PvP.'
+                    : 'La llave se generara automaticamente cuando el torneo pase a ACTIVO y complete su cupo.'}
+              </p>
             </div>
           )}
-        </article>
+        </section>
+      ) : null}
+
+      <section className="board-card tournament-panel">
+        <div className="section-heading tournament-panel-heading">
+          <div>
+            <p className="section-kicker">Ranking</p>
+            <h2>Resultados del torneo</h2>
+          </div>
+          <span className="chip">{ranking.length}</span>
+        </div>
+
+        {ranking.length ? (
+          <div className="tournament-table-wrapper">
+            <table className="tournament-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Usuario</th>
+                  {!compactTimeRanking ? <th>{isPvpTournament ? 'Victorias' : 'Puntaje'}</th> : null}
+                  <th>{isPvpTournament ? 'Resultado' : 'Tiempo'}</th>
+                  {!compactTimeRanking ? <th>{isPvpTournament ? 'Cierre' : 'Registro'}</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {ranking.map((row, index) => {
+                  const position = row?.puestoFinal || index + 1
+
+                  return (
+                    <tr
+                      key={row._id || `${row.usuarioId}-${row.fechaRegistro}`}
+                      className={getRankingPodiumClass(position)}
+                    >
+                      <td>{position}</td>
+                      <td>{row?.usuarioNombre || row?.usuarioId || 'Usuario'}</td>
+                      {!compactTimeRanking ? (
+                        <td>{isPvpTournament ? row?.victorias ?? row?.puntaje ?? 0 : row.puntaje}</td>
+                      ) : null}
+                      <td>
+                        {isPvpTournament
+                          ? row?.resultadoPvp || 'Sin definir'
+                          : formatElapsedSeconds(row.tiempo)}
+                      </td>
+                      {!compactTimeRanking ? <td>{formatTournamentDate(row.fechaRegistro)}</td> : null}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="tournament-empty tournament-empty--compact">
+            <h3>No hay resultados todavía</h3>
+            <p>El ranking aparecerá automáticamente cuando se registren puntajes.</p>
+          </div>
+        )}
       </section>
     </main>
   )

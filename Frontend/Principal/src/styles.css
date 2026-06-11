@@ -566,14 +566,14 @@ main,
   gap: 1rem;
   padding: 1.1rem;
   border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); 
   background: color-mix(in srgb, var(--surface) 92%, var(--primary) 8%);
 }
 
 .simulation-pvp-panel--join {
-  background:
+  /* background:
     radial-gradient(circle at top right, color-mix(in srgb, var(--primary) 20%, transparent), transparent 42%),
-    color-mix(in srgb, var(--surface) 88%, var(--primary) 12%);
+    color-mix(in srgb, var(--surface) 88%, var(--primary) 12%); */
 }
 
 .simulation-subtitle {

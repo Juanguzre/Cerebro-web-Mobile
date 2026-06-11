@@ -16,6 +16,7 @@ import CreateTournamentPage from '../pages/CreateTournamentPage.jsx'
 import TournamentManagePage from '../pages/TournamentManagePage.jsx'
 import TournamentSudokuPage from '../pages/TournamentSudokuPage.jsx'
 import VerifyEmailPage from '../pages/VerifyEmailPage.jsx'
+import TournamentEditPage from '../pages/TournamentEditPage.jsx'
 
 const router = createBrowserRouter(
   [
@@ -72,6 +73,10 @@ const router = createBrowserRouter(
           element: <TournamentManagePage />,
         },
         {
+          path: 'torneos/:tournamentId/editar',
+          element: <TournamentEditPage />,
+        },
+        {
           element: <RequireAuth />,
           children: [
             {
@@ -85,6 +90,10 @@ const router = createBrowserRouter(
             {
               path: 'torneos/crear',
               element: <CreateTournamentPage />,
+            },
+            {
+              path: 'torneos/:tournamentId/editar',
+              element: <TournamentManagePage />,
             },
             {
               path: 'torneos/:tournamentId/jugar',

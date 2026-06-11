@@ -136,10 +136,7 @@ function SimulationPage() {
                   onChange={setDifficultyKey}
                   disabled={creating || joining}
                 />
-                <span className="difficulty-label">Tablero PvP: {difficulty.label}</span>
-                <span className="difficulty-label">
-                  En single player esta dificultad permite {hintLimit} pista(s). En PvP las pistas siguen deshabilitadas para ambos jugadores.
-                </span>
+
               </div>
 
               <label className="simulation-field" htmlFor="pvp-max-errores">
@@ -171,9 +168,6 @@ function SimulationPage() {
             <section className="simulation-pvp-panel simulation-pvp-panel--join">
               <p className="section-kicker">Unirse rápido</p>
               <h2 className="simulation-subtitle">Ingresa el código del host</h2>
-              <p className="simulation-panel-copy">
-                Escribe el código que te compartieron para unirte a la partida.
-              </p>
 
               <label className="simulation-field" htmlFor="pvp-join-code">
                 <span>Código PvP</span>
@@ -198,7 +192,7 @@ function SimulationPage() {
               </label>
 
               <button
-                className="btn light simulation-cta"
+                className="btn primary simulation-cta"
                 type="button"
                 disabled={creating || joining || normalizedJoinCode.length < 4}
                 onClick={handleJoinByCode}
