@@ -15,6 +15,7 @@ function CreateTournamentPage() {
     setError('')
 
     try {
+      console.log('Creating tournament with payload:', payload)
       const created = await apiClient.createTournament(payload, accessToken)
       navigate(`/torneos/${created._id}`)
     } catch (err) {

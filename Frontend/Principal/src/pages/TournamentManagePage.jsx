@@ -131,6 +131,7 @@ function TournamentManagePage() {
     }
 
     try {
+      console.log('Loading tournament with ID:', tournamentId, 'and invite code:', inviteCodeFromQuery)
       const tournamentPayload = await apiClient.getTournament(
         tournamentId,
         accessToken,
@@ -145,7 +146,7 @@ function TournamentManagePage() {
           ? apiClient.getTournamentBracket(tournamentId, accessToken).catch(() => null)
           : Promise.resolve(null),
       ])
-
+      console.log('Loaded tournament data:', tournamentData)
       setTournament(tournamentData)
       setRanking(rankingPayload || [])
       setBracket(bracketPayload || null)
@@ -374,6 +375,14 @@ function TournamentManagePage() {
 
   return (
     <main className="tournaments-page">
+        {actionBusy ? (
+      <div className="loading-overlay">
+        <div className="loading-overlay__content">
+          <div className="loading-spinner" />
+          <p>Procesando...</p>
+        </div>
+      </div>
+    ) : null}
       <section className="board-card tournament-panel">
         <div className="section-heading tournament-panel-heading">
           <div>
@@ -538,7 +547,8 @@ function TournamentManagePage() {
                 disabled={actionBusy}
                 onClick={handleJoinTournament}
               >
-                {actionBusy ? 'Inscribiendote...' : 'Inscribirme para jugar'}
+                Inscribirme para jugar
+                {/* {actionBusy ? 'Inscribiendote...' : 'Inscribirme para jugar'} */}
               </button>
             )}
 

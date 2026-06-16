@@ -183,7 +183,7 @@ function TournamentForm({
     const payload = {
       nombre,
       descripcion,
-      esPublico: Boolean(formData.esPublico),
+      esPublico: Boolean(false), // actualmente no se permite crear torneos publicos desde la UI
       tipo: tournamentType,
       fechaInicio: fromDateTimeLocal(formData.fechaInicioLocal, {
         keepOriginal: !formData.fechaInicioDirty,
@@ -224,6 +224,7 @@ function TournamentForm({
     }
 
     try {
+      payload.esPublico = Boolean(false)
       await onSubmit(payload)
     } catch (error) {
       setErrorMessage(error.message || 'No se pudo guardar el torneo.')

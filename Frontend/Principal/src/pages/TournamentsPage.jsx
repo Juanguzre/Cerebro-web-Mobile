@@ -112,6 +112,8 @@ function TournamentsPage() {
           ? await apiClient.getTournaments(accessToken)
           : await apiClient.getPublicTournaments()
 
+      console.log('Torneos obtenidos:', payload)
+
       const visibleByDefault = (payload || []).filter((row) =>
         shouldShowTournamentByDefault(row, user),
       )

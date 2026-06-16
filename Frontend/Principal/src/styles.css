@@ -606,7 +606,7 @@ main,
   font-weight: 700;
 }
 
-.simulation-code-input {
+.simulation-code-input {  
   width: 100%;
   border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
   border-radius: 16px;
